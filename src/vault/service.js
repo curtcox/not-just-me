@@ -5,6 +5,8 @@
  */
 import { dbaSettings, signsStatement } from '../auth.js';
 import { check } from './errors.js';
+import { notify } from './notices.js';
+import { cleanSubscription, vapidKeys } from './push.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
 const publicKeys = (keys) => keys.map(({ key_id, label, public_key, backup_eligible, backup_state }) => ({ key_id, label, public_key, backup_eligible, backup_state }));
@@ -28,7 +30,10 @@ const secretId = (params) => {
   return params.id;
 };
 
-/** @type {Record<string, (ctx: {auth: any, body: any, params: Record<string, string>, query: URLSearchParams, deps: Deps, env: Record<string, any>}) => Promise<any>>} */
+/**
+ * `defer` runs work after the response (ctx.waitUntil in the Worker).
+ * @type {Record<string, (ctx: {auth: any, body: any, params: Record<string, string>, query: URLSearchParams, deps: Deps, env: Record<string, any>, defer: (p: Promise<unknown>) => void}) => Promise<any>>}
+ */
 export const VAULT_HANDLERS = {
   // What a client needs before it signs in: DBA's address and this deployment's audience (for
   // statements' `aud`), and the vault's public key (for dealing).
@@ -39,6 +44,13 @@ export const VAULT_HANDLERS = {
 
   'me-get': async ({ auth, deps }) => ({ ...(await deps.person(auth.account).profile(auth.account)), device: auth.device }),
   'me-put': async ({ auth, body, deps }) => deps.person(auth.account).setName(auth.account, body?.name),
+  'push-key': async ({ env }) => {
+    const keys = await vapidKeys(env);
+    check(keys, 503, 'not_configured', 'Notices by Web Push are not configured');
+    return { public_key: keys.publicKey };
+  },
+  'me-push-add': async ({ auth, body, deps, env }) => deps.person(auth.account).addSubscription(auth.account, cleanSubscription(body?.subscription, env), auth.device),
+  'me-push-remove': async ({ auth, params, deps }) => deps.person(auth.account).removeSubscription(auth.account, params.sid),
   'me-keys': async ({ auth, body, deps }) => deps.person(auth.account).addKey(auth.account, auth.device, body || {}, Date.now()),
 
   'secret-create': async ({ auth, body, deps }) => {
@@ -68,14 +80,27 @@ export const VAULT_HANDLERS = {
   'secret-audit': async ({ auth, params, query, deps }) => ({ entries: await deps.secret(secretId(params)).audit(auth.account, { after: Number(query.get('after') ?? -1) }) }),
 
   'request-list': async ({ auth, params, deps }) => ({ requests: await deps.secret(secretId(params)).listRequests(auth.account) }),
-  'request-open': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).open(auth.account, auth.device, body || {}),
+  'request-open': async ({ auth, params, body, deps, env, defer }) => {
+    const view = await deps.secret(secretId(params)).open(auth.account, auth.device, body || {});
+    defer(notify(env, deps, params.id, view.digest, 'opened'));
+    return view;
+  },
   'request-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).requestView(auth.account, params.digest),
-  'request-statement': async ({ auth, params, body, deps }) => {
+  'request-statement': async ({ auth, params, body, deps, env, defer }) => {
     check(signsStatement(auth, body), 401, 'statement_not_signed', "The DPoP proof's nonce must be the statement's digest (spec/statements.md §2)");
-    return deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, proof: auth.proof }, params.digest, body);
+    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, proof: auth.proof }, params.digest, body);
+    // Tell the requester when the request becomes ready, or ends.
+    if (view.state === 'ready' && body.typ === 'notjustme-release/1') defer(notify(env, deps, params.id, params.digest, 'ready'));
+    if (['denied', 'vetoed'].includes(view.state)) defer(notify(env, deps, params.id, params.digest, 'closed'));
+    return view;
   },
   'request-cancel': async ({ auth, params, deps }) => deps.secret(secretId(params)).cancel(auth.account, params.digest),
-  'request-release': async ({ auth, params, deps }) => deps.secret(secretId(params)).release(auth.account, params.digest),
+  'request-release': async ({ auth, params, deps, env, defer }) => {
+    const released = await deps.secret(secretId(params)).release(auth.account, params.digest);
+    // Every other custodian hears that the secret was used (R10.2).
+    defer(notify(env, deps, params.id, params.digest, 'released'));
+    return released;
+  },
   'request-rekey': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
     return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)));

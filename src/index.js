@@ -12,6 +12,7 @@ export default {
   /**
    * @param {Request} request
    * @param {Record<string, any>} env
+   * @param {{waitUntil: (p: Promise<unknown>) => void}} ctx
    */
-  fetch: (request, env) => handle(request, env),
+  fetch: (request, env, ctx) => handle(request, env, { ctx }),
 };

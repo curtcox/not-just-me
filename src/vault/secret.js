@@ -300,6 +300,33 @@ export class SecretRecord {
     return this.requestView(account, digest);
   }
 
+  /**
+   * Who should hear about a request event, as {person, account, name} (internal: called by the
+   * router after the event, not by custodians).
+   * @param {string} digest
+   * @param {'opened' | 'ready' | 'closed' | 'released'} event
+   */
+  async noticeTargets(digest, event) {
+    const meta = await this.meta();
+    const r = await this.loadRequest(digest);
+    const all = Object.entries(meta.custodians).filter(([, c]) => c.account).map(([person, c]) => ({ person, account: c.account }));
+    const requester = r.request.requester;
+    const targets = event === 'ready' || event === 'closed' ? all.filter((t) => t.person === requester) : all.filter((t) => t.person !== requester);
+    return { label: meta.label, requester: meta.custodians[requester]?.name || requester, kind: r.request.kind, targets };
+  }
+
+  /**
+   * Records what happened to notices about a request (R10.2): a failed delivery is shown, and never
+   * counts as consent or as silence.
+   * @param {string} digest
+   * @param {{person: string, event: string, sent: number, failed: number, statuses: number[]}[]} results
+   */
+  async recordNotices(digest, results) {
+    const meta = await this.meta();
+    for (const r of results) await this.log(meta, r.sent && !r.failed ? 'notice.delivered' : 'notice.failed', { digest, ...r });
+    await this.storage.put('meta', meta);
+  }
+
   /** The requester cancels an open request. */
   async cancel(account, digest) {
     const meta = await this.meta();

@@ -41,10 +41,19 @@ GitHub environment secrets or your own shell.
    openssl rand -hex 32 | npx wrangler secret put VAULT_HPKE_SECRET
    ```
 
-6. Run **Deploy staging** (Actions → Deploy staging → Run workflow). It deploys
+6. Give each Worker a **VAPID key** for Web Push notices (STATUS V3): a private P-256 key as a JWK.
+   Without it the app works, but nobody hears about requests.
+
+   ```bash
+   node -e "crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']).then(k=>crypto.subtle.exportKey('jwk',k.privateKey)).then(j=>console.log(JSON.stringify(j)))" | npx wrangler secret put PUSH_VAPID_KEY --env staging
+   ```
+
+   Repeat without `--env staging` for production, with a new key.
+
+7. Run **Deploy staging** (Actions → Deploy staging → Run workflow). It deploys
    `staging.notjustme.us` as a Workers custom domain, so Cloudflare creates the DNS record, and checks
    that the site serves the commit.
-7. Run **Deploy production** on `main` and approve it. It refuses unless staging already serves the
+8. Run **Deploy production** on `main` and approve it. It refuses unless staging already serves the
    same commit. The holding page is then live at https://notjustme.us.
 
 ## 3. devicebasedauth.org audience (F5)

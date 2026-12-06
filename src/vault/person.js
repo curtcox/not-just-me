@@ -4,6 +4,7 @@
  * authenticator derives them (spec/keys.md §2).
  */
 import { check } from './errors.js';
+import { MAX_SUBSCRIPTIONS } from './push.js';
 
 const MAX_KEYS = 16;
 const HEX_POINT = /^04[0-9a-f]{128}$/;
@@ -48,6 +49,30 @@ export class PersonRecord {
     p.keys.push(key);
     await this.storage.put('profile', p);
     return key;
+  }
+
+  /**
+   * Registers a browser for Web Push notices (an already cleaned PushSubscription).
+   * @param {string} account
+   * @param {{endpoint: string, keys: {p256dh: string, auth: string}}} subscription
+   * @param {string} device the DBA device that registered it
+   */
+  async addSubscription(account, subscription, device) {
+    const p = await this.profile(account);
+    p.subscriptions ||= [];
+    p.subscriptions = p.subscriptions.filter((s) => s.endpoint !== subscription.endpoint);
+    check(p.subscriptions.length < MAX_SUBSCRIPTIONS, 409, 'too_many_subscriptions', `At most ${MAX_SUBSCRIPTIONS} browsers get notices; remove one first`);
+    const entry = { id: `sub_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`, ...subscription, device };
+    p.subscriptions.push(entry);
+    await this.storage.put('profile', p);
+    return { id: entry.id };
+  }
+
+  async removeSubscription(account, id) {
+    const p = await this.profile(account);
+    p.subscriptions = (p.subscriptions || []).filter((s) => s.id !== id);
+    await this.storage.put('profile', p);
+    return { ok: true };
   }
 
   async addSecret(account, secret) {

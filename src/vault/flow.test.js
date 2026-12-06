@@ -66,7 +66,7 @@ describe('phase 2 vault flow', () => {
     expect((await w.reveal(me, id, opened)).released.body.code).toBe('not_ready');
     expect((await wife.call('GET', `/api/v1/secrets/${id}/requests`)).body.requests).toMatchObject([{ digest, state: 'released', requester: 'me', my_answer: 'approve' }]);
 
-    const audit = (await wife.call('GET', `/api/v1/secrets/${id}/audit`)).body.entries.map((e) => e.kind);
+    const audit = (await wife.call('GET', `/api/v1/secrets/${id}/audit`)).body.entries.map((e) => e.kind).filter((k) => !k.startsWith('notice.'));
     expect(audit).toEqual(['secret.created', 'custodian.invited', 'custodian.joined', 'custodian.invited', 'custodian.joined', 'version.committed', 'request.opened', 'statement.accepted', 'statement.accepted', 'statement.accepted', 'statement.accepted', 'request.released', 'version.committed']);
   });
 

@@ -12,6 +12,7 @@ import { api, getConfig, getDevice } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
 import { secretView } from './secret-view.js';
 import { requestView } from './request-view.js';
+import { noticesSection } from './notices.js';
 
 let me = null;
 
@@ -83,6 +84,7 @@ async function homeView() {
       ? h('ul.cards', null, secrets.filter(Boolean).map((s) => h('li', null, h('a', { href: `#/s/${s.id}` }, s.label), ' ', h('span.badge', null, s.status === 'draft' ? 'setting up' : 'active'))))
       : h('p', null, 'None yet. Create one, or open the invitation link someone gave you.'),
     h('p', null, h('a.button', { href: '#/new' }, 'New secret')),
+    noticesSection(me, act, route),
     h('h2', null, 'Your authenticators'),
     h('ul', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.backup_eligible ? 'transferable via your platform account' : 'this device only'))),
   );

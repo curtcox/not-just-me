@@ -24,6 +24,9 @@ export const ROUTES = [
   { method: 'GET', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-get' },
   { method: 'PUT', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-put' },
   { method: 'POST', path: `${V1}/me/keys`, access: ACCESS.PERSON, handler: 'me-keys' },
+  { method: 'GET', path: `${V1}/push/key`, access: PUBLIC, handler: 'push-key' },
+  { method: 'POST', path: `${V1}/me/push`, access: ACCESS.PERSON, handler: 'me-push-add' },
+  { method: 'DELETE', path: `${V1}/me/push/:sid`, access: ACCESS.PERSON, handler: 'me-push-remove' },
   { method: 'POST', path: `${V1}/secrets`, access: ACCESS.MANAGE, handler: 'secret-create' },
   { method: 'POST', path: `${V1}/invites/accept`, access: ACCESS.PERSON, handler: 'invite-accept' },
   { method: 'GET', path: S, access: ACCESS.PERSON, handler: 'secret-get' },
@@ -119,7 +122,8 @@ async function readBody(request) {
  * Handles a request that no static asset matched.
  * @param {Request} request
  * @param {Record<string, any>} env
- * @param {{verifier?: any, deps?: import('./vault/service.js').Deps}} [overrides] tests pass these
+ * @param {{verifier?: any, deps?: import('./vault/service.js').Deps, ctx?: {waitUntil: (p: Promise<unknown>) => void}}} [overrides]
+ *   the Worker passes ctx; tests pass the rest
  * @returns {Promise<Response>}
  */
 export async function handle(request, env, overrides = {}) {
@@ -139,7 +143,7 @@ export async function handle(request, env, overrides = {}) {
     }
     const deps = overrides.deps || stubs(env);
     const body = await readBody(request);
-    return json(await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, deps, env }));
+    return json(await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, deps, env, defer: (p) => overrides.ctx?.waitUntil(p) }));
   } catch (error) {
     if (error instanceof VaultError) return json({ error: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) }, error.status);
     console.error(JSON.stringify({ level: 'error', route: route.handler, message: error.message }));

@@ -12,7 +12,9 @@ describe('routes', () => {
       expect([PUBLIC, ...Object.values(ACCESS)], `${route.path} access`).toContain(route.access);
       const path = route.path.replace(':id', 'sec_00000000000000000000').replace(':digest', 'd');
       const response = await call(path, { DBA_ACCOUNT: 'acct_x', VAULT_HPKE_SECRET: '11'.repeat(32) }, route.method);
-      expect(response.status, route.path).toBeLessThan(500);
+      // Unconfigured optional services answer 503 not_configured; nothing else may fail.
+      if (response.status === 503) expect((await response.clone().json()).code, route.path).toBe('not_configured');
+      else expect(response.status, route.path).toBeLessThan(500);
       // Without a DBA credential, only public routes answer.
       if (route.access !== PUBLIC) expect(response.status, route.path).toBe(401);
     }
