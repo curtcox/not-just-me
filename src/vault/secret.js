@@ -19,6 +19,8 @@ const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const HEX = /^[0-9a-f]+$/;
 const MAX_VALUE_HEX = 2 * 8192;
 const REKEY_WINDOW_MS = 3600 * 1000;
+/** Open requests one person may have on one secret at a time (prompt fatigue, R3.10). */
+export const MAX_OPEN_REQUESTS = 2;
 const pad = (n, width) => String(n).padStart(width, '0');
 const sha256Hex = async (text) => bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
 const people = (procedure) => [...new Set(leaves(effectiveTree(procedure)).filter((l) => l.holder.startsWith('person:')).map((l) => l.holder.slice(7)))];
@@ -209,6 +211,11 @@ export class SecretRecord {
     const me = this.personOf(meta, account);
     check(meta.status === 'active', 409, 'not_active', 'The secret has no version yet');
     check(KINDS.includes(kind) && ['reveal', 'drill'].includes(kind), 400, 'bad_kind', 'Phase 2 supports reveal and drill requests');
+    let open = 0;
+    for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
+      if (r.request.requester === me && !FINAL.includes((await this.stateOf(meta, r)).state)) open++;
+    }
+    check(open < MAX_OPEN_REQUESTS, 429, 'too_many_requests', `You already have ${open} open requests for this secret; finish or cancel one first`);
     const request = {
       format: 'notjustme-request/1', secret: meta.id, procedure_version: meta.version, kind, purpose: typeof purpose === 'string' ? purpose.trim() : purpose,
       requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / 1000), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),

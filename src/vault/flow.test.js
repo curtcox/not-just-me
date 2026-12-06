@@ -100,6 +100,11 @@ describe('phase 2 vault flow', () => {
     w.tick(60000);
     expect((await w.approve(wife, id, denied.digest, { answer: 'deny' })).body.state).toBe('denied');
 
+    // One person cannot flood the others with requests (R3.10).
+    const extra = [(await w.openRequest(me, id)).body, (await w.openRequest(me, id)).body];
+    expect((await w.openRequest(me, id)).body.code).toBe('too_many_requests');
+    for (const r of extra) await me.call('POST', `/api/v1/secrets/${id}/requests/${r.digest}/cancel`);
+
     const drill = await w.openRequest(me, id, { kind: 'drill' });
     w.tick(60000);
     await w.approve(wife, id, drill.body.digest);
