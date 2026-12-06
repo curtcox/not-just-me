@@ -27,7 +27,7 @@ export function checkDealing({ meta, version, dealing: { procedure, ciphertext, 
   check(!problems.length, 400, 'bad_procedure', 'The procedure is not valid', { problems });
   if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
   if (procedure.liveness) check(meta.custodians[procedure.liveness.person]?.account, 400, 'not_custodian', `${procedure.liveness.person} has not joined this secret`);
-  for (const p of people(procedure)) check(meta.custodians[p]?.account, 400, 'not_custodian', `${p} has not joined this secret`);
+  for (const p of people(procedure)) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 400, 'not_custodian', `${p} has not joined this secret as an approver`);
   check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 400, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
   check(Array.isArray(shares), 400, 'bad_shares', 'shares must be a list');
   const tree = effectiveTree(procedure);

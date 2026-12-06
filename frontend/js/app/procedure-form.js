@@ -145,7 +145,7 @@ function changeLines(before, after, names) {
  */
 export function procedureForm(secret, witness, before) {
   const initial = formOf(before) || {};
-  const joined = secret.custodians.filter((c) => c.joined);
+  const joined = secret.custodians.filter((c) => c.joined && c.role !== 'observer');
   const timing = timeControls(witness, initial.time, initial.wait || 0);
   const placing = placeControls(() => update(), secret.anchors || [], initial.place);
   const living = livenessControls(joined, initial.liveness);

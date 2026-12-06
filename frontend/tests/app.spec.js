@@ -368,3 +368,40 @@ test('a value is replaced once approved, and a secret can be destroyed (L4)', as
   await expect(wife.page.locator('#state')).toHaveText('State: vetoed');
   for (const p of [me, wife]) await p.context.close();
 });
+
+test('an observer sees requests but cannot answer, until the owner removes them (L5)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_ome', 'Max');
+  const wife = await person(browser, 'acct_owife', 'Nia');
+  const aunt = await person(browser, 'acct_oaunt', 'Ora');
+  await createAndInvite(me, 'Vault box', [['wife', wife, 'Nia']]);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel(/The secret/).fill('box 9');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+
+  await me.page.getByText('Let someone see activity').click();
+  await me.page.getByLabel('Short id', { exact: true }).fill('aunt');
+  await me.page.getByLabel('Name', { exact: true }).fill('Ora');
+  await me.page.getByRole('button', { name: 'Create invitation' }).click();
+  const link = await me.page.getByLabel('Invitation link for aunt').inputValue();
+  await aunt.page.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
+  await aunt.page.getByRole('button', { name: 'Accept' }).click();
+  await expect(aunt.page.getByRole('heading', { name: 'What it takes to use it' })).toBeVisible();
+
+  await me.page.getByLabel(/What for/).fill('Bank visit');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('#matching')).toBeVisible();
+  await aunt.page.evaluate((hash) => { location.hash = hash; }, new URL(me.page.url()).hash);
+  await expect(aunt.page.locator('dl.context')).toContainText('Bank visit');
+  await expect(aunt.page.getByText('You can see this request, but not answer it.')).toBeVisible();
+  await expect(aunt.page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+
+  await me.page.getByRole('link', { name: 'Back to Vault box' }).click();
+  me.page.on('dialog', (dialog) => dialog.accept());
+  await me.page.getByRole('button', { name: 'Stop Ora seeing this' }).click();
+  await expect(me.page.getByRole('button', { name: 'Stop Ora seeing this' })).toHaveCount(0);
+  await aunt.page.evaluate(() => { location.hash = '#/'; });
+  await expect(aunt.page.getByRole('heading', { name: 'Hello, Ora' })).toBeVisible();
+  await expect(aunt.page.getByRole('link', { name: 'Vault box' })).toHaveCount(0);
+  for (const p of [me, wife, aunt]) await p.context.close();
+});

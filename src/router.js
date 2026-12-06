@@ -37,6 +37,7 @@ export const ROUTES = [
   { method: 'POST', path: `${S}/anchors`, access: ACCESS.MANAGE, handler: 'secret-anchor' },
   { method: 'POST', path: `${S}/checkin`, access: ACCESS.PERSON, handler: 'secret-checkin' },
   { method: 'POST', path: `${S}/consent`, access: ACCESS.PERSON, handler: 'secret-consent' },
+  { method: 'POST', path: `${S}/custodians/:person/remove`, access: ACCESS.MANAGE, handler: 'secret-remove' },
   { method: 'GET', path: `${S}/audit`, access: ACCESS.PERSON, handler: 'secret-audit' },
   { method: 'GET', path: `${S}/requests`, access: ACCESS.PERSON, handler: 'request-list' },
   { method: 'POST', path: `${S}/requests`, access: ACCESS.REQUEST, handler: 'request-open' },

@@ -14,6 +14,7 @@ import { receiversOf } from '../../packages/core/src/vault-crypto.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { check } from './errors.js';
 import { people } from './util.js';
+import { actorOf } from './visibility.js';
 
 /** How long a new key is announced before it receives shares of a secret its owner already holds. */
 export const TRANSFER_DELAY_MS = 7 * 86400e3;
@@ -72,7 +73,7 @@ export const binding = {
    */
   async consentFinalLoss(account, procedure) {
     const meta = await this.meta();
-    const me = this.personOf(meta, account);
+    const me = actorOf(this, meta, account);
     check(procedure && typeof procedure === 'object', 400, 'bad_procedure', 'Send the procedure you agree to');
     const digest = digestOf(procedure);
     meta.final_loss = { ...meta.final_loss, [digest]: { ...meta.final_loss?.[digest], [me]: new Date(this.context.now()).toISOString() } };

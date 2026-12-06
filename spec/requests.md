@@ -109,3 +109,18 @@ Rotating or destroying a secret kept by a time witness is refused for now (`witn
 such as `any: [usual rule, all(successor, liveness of the owner after N days)]` (a dead man's
 switch, STATUS W3). A substitute after a wait is a removal change: 30 days, decided by the others
 (spec/changes.md §2).
+
+## 7. Who can see a secret (R10.3, R10.4, STATUS L5)
+
+Seeing a secret is separate from approving. A custodian has a `role`:
+
+- **approver** (the default): may be named in the procedure, ask, answer and veto. Approvers are
+  invited before the first version; later ones join through a change (spec/changes.md §2).
+- **observer**: sees the procedure, requests, their state and the audit chain, and receives
+  notices, but cannot ask, answer, veto, contribute or prove (`observer`, 403). An observer holds no
+  share and cannot be named in a procedure. The owner may invite one at any time.
+
+The owner stops someone seeing the secret at once with `POST /secrets/:id/custodians/:person/remove`
+(audited as `custodian.removed`). This applies to observers, and to anyone the procedure in force no
+longer names; removing someone it names is a removal change first (`named_in_procedure`). The owner
+cannot remove themselves. Retention after destruction is §6.

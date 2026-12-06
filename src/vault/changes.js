@@ -29,7 +29,7 @@ export function checkProposal({ meta, current, proposed, witnesses }) {
   check(!problems.length, 400, 'bad_procedure', 'The proposed procedure is not valid', { problems });
   check(digestOf(proposed) !== digestOf(current), 400, 'no_change', 'The proposal is the procedure as it stands');
   const named = leaves(effectiveTree(proposed)).filter((l) => l.holder.startsWith('person:')).map((l) => l.holder.slice(7));
-  for (const p of [...named, ...(proposed.liveness ? [proposed.liveness.person] : [])]) check(meta.custodians[p]?.account, 400, 'not_custodian', `${p} has not joined this secret`);
+  for (const p of [...named, ...(proposed.liveness ? [proposed.liveness.person] : [])]) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 400, 'not_custodian', `${p} has not joined this secret as an approver`);
   if (proposed.place?.strength === 'witnessed') check(meta.anchors?.[proposed.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${proposed.place.anchor} first`);
   if (proposed.time) check(witnesses.includes(proposed.time.witness), 400, 'unknown_witness', `This vault does not work with a time witness called ${proposed.time.witness}`);
   const rules = changeRules(current, proposed);

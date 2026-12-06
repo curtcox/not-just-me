@@ -19,6 +19,7 @@ import { pad, people } from './util.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
 import { applying } from './applying.js';
 import { binding, checkFinalLoss, receivingKeys } from './bindings.js';
+import { actorOf, ROLES, visibility } from './visibility.js';
 import { checkPossession, drillResult, pathHealth } from './health.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, checkWitnessRelease, evidenceForWitness, versionEvidence } from './witnessing.js';
@@ -79,7 +80,7 @@ export class SecretRecord {
     const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
     return {
       id: meta.id, label: meta.label, status: meta.status, owner: meta.owner === account, me, version: meta.version, head: meta.head,
-      custodians: Object.entries(meta.custodians).map(([id, c]) => ({ id, name: c.name, joined: !!c.account })),
+      custodians: Object.entries(meta.custodians).map(([id, c]) => ({ id, name: c.name, joined: !!c.account, role: c.role || 'approver' })),
       checked_in_at: meta.checkins?.[me] || null,
       anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account })),
       procedure: current?.procedure || null,
@@ -121,15 +122,17 @@ export class SecretRecord {
    * @param {string} account the owner
    * @param {{person: string, name: string}} input
    */
-  async invite(account, { person, name }) {
+  async invite(account, { person, name, role = 'approver' }) {
     const meta = await this.meta();
     check(meta.owner === account, 403, 'owner_only', 'Only the owner invites custodians');
-    check(meta.status === 'draft', 409, 'not_draft', 'Custodians are added before the first version; later, adding one is a procedure change (phase 4)');
+    check(ROLES.includes(role), 400, 'bad_role', `role is one of ${ROLES.join(', ')}`);
+    // Observers can join at any time: seeing is not a procedure change (R10.3).
+    check(meta.status === 'draft' || role === 'observer', 409, 'not_draft', 'Approvers are added before the first version; afterwards, invite an observer');
     check(ID.test(person || '') && !meta.custodians[person], 400, 'bad_person', 'Choose a new lowercase id such as "wife"');
     check(typeof name === 'string' && name.trim() && name.length <= 80, 400, 'bad_name', 'A name is 1–80 characters');
     const code = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
-    meta.custodians[person] = { account: null, name: name.trim(), invite: await sha256Hex(code) };
-    await this.log(meta, 'custodian.invited', { person, name: name.trim() });
+    meta.custodians[person] = { account: null, name: name.trim(), role, invite: await sha256Hex(code) };
+    await this.log(meta, 'custodian.invited', { person, name: name.trim(), role });
     await this.storage.put('meta', meta);
     return { person, code };
   }
@@ -189,7 +192,7 @@ export class SecretRecord {
    */
   async checkIn(account) {
     const meta = await this.meta();
-    const me = this.personOf(meta, account);
+    const me = actorOf(this, meta, account);
     meta.checkins = { ...meta.checkins, [me]: new Date(this.context.now()).toISOString() };
     await this.log(meta, 'custodian.checked_in', { person: me });
     await this.storage.put('meta', meta);
@@ -253,7 +256,7 @@ export class SecretRecord {
    */
   async open(account, device, { kind, purpose, ephemeral_key, proposal }) {
     const meta = await this.meta();
-    const me = this.personOf(meta, account);
+    const me = actorOf(this, meta, account);
     check(meta.status === 'active', 409, 'not_active', 'The secret has no version yet');
     check(KINDS.includes(kind) && ['reveal', 'drill', 'change', 'rotate', 'destroy'].includes(kind), 400, 'bad_kind', 'Requests may reveal, drill, change the procedure, rotate or destroy');
     const current = await this.version(meta.version);
@@ -352,7 +355,7 @@ export class SecretRecord {
    */
   async statement(account, auth, digest, payload) {
     const meta = await this.meta();
-    const me = this.personOf(meta, account);
+    const me = actorOf(this, meta, account);
     const r = await this.loadRequest(digest);
     const { state, version } = await this.stateOf(meta, r);
     check(!FINAL.includes(state), 409, 'request_closed', `The request is ${state}`);
@@ -489,4 +492,4 @@ export class SecretRecord {
 }
 
 // Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying, binding);
+Object.assign(SecretRecord.prototype, applying, binding, visibility);

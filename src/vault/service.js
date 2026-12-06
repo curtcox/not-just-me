@@ -98,6 +98,7 @@ export const VAULT_HANDLERS = {
     const people = await deps.secret(secretId(params)).receivers(auth.account, await peopleKeys(deps, accounts));
     return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people, custodians: accounts, witnesses, anchors };
   },
+  'secret-remove': async ({ auth, params, deps }) => deps.secret(secretId(params)).removeCustodian(auth.account, params.person),
   'secret-consent': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).consentFinalLoss(auth.account, body?.procedure),
   'secret-checkin': async ({ auth, params, deps }) => deps.secret(secretId(params)).checkIn(auth.account),
   'secret-anchor': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addAnchor(auth.account, auth.device, body || {}, (await deps.person(auth.account).profile(auth.account)).keys),

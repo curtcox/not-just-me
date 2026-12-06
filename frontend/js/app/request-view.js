@@ -195,6 +195,7 @@ export async function requestView(secret, digest, me) {
   const [view, info] = await Promise.all([api('GET', `/secrets/${secret}/requests/${digest}`), api('GET', `/secrets/${secret}`)]);
   const names = Object.fromEntries(info.custodians.map((c) => [c.id, c.name]));
   const mine = view.request.requester === view.me;
+  const observer = info.custodians.find((c) => c.id === view.me)?.role === 'observer';
   const change = view.request.kind === 'change';
   const answered = view.answers.filter((a) => a.typ === 'notjustme-answer/1').map((a) => a.person);
   const out = h('div#result');
@@ -212,13 +213,14 @@ export async function requestView(secret, digest, me) {
     change && view.proposal ? proposalBlock(view.proposal, names, view.reshare) : null,
     view.drill ? drillBlock(view.drill, names) : null,
     h('h2', null, 'Answers'),
-    h('ul', null, info.custodians.map((c) => {
+    h('ul', null, info.custodians.filter((c) => c.role !== 'observer').map((c) => {
       const a = view.answers.filter((x) => x.person === c.id && x.typ === 'notjustme-answer/1').at(-1);
       return h('li', null, `${c.name}: `, a ? (a.answer === 'approve' ? 'approved' : 'denied') : 'no answer yet');
     })),
     h('p#state', { dataset: { state: view.state } }, `State: ${view.state}`),
     view.failures.length && view.state === 'open' ? h('ul.small', null, view.failures.map((f) => h('li', null, f.message))) : null,
-    !mine && view.state === 'open' && !answered.includes(view.me) ? h('div.answer', null,
+    observer ? h('p.small', null, 'You can see this request, but not answer it.') : null,
+    !observer && !mine && view.state === 'open' && !answered.includes(view.me) ? h('div.answer', null,
       h('button.primary.big#approve', { onclick: () => approve(secret, view, me) }, 'Approve'),
       h('button.big.danger#deny', { onclick: async () => { await act('Denying', () => sendStatement(secret, digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'deny' })); route(); } }, 'Deny')) : null,
     // Weak place evidence, when this person must be at the place (R5.2).
@@ -233,7 +235,7 @@ export async function requestView(secret, digest, me) {
       route();
     } }, "I'm well: check in") : null,
     // During a wait, any custodian can stop the request (R2.4); the witness honours it too.
-    ((change && view.proposal?.wait_seconds) || view.request.kind === 'destroy' || (info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none')) && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
+    !observer && ((change && view.proposal?.wait_seconds) || view.request.kind === 'destroy' || (info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none')) && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
       if (!confirm('Stop this request? It cannot be used, and the person asking must start again.')) return;
       await act('Stopping', () => sendStatement(secret, digest, { typ: 'notjustme-veto/1', person: view.me }));
       route();

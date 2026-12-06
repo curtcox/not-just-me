@@ -13,13 +13,14 @@ import { procedureForm } from './procedure-form.js';
 
 const STATES = { open: 'waiting for approvals', ready: 'approved', released: 'revealed', rehearsed: 'drill done', denied: 'denied', vetoed: 'vetoed', expired: 'expired', cancelled: 'cancelled' };
 
-function inviteForm(secret) {
+function inviteForm(secret, { observer = false } = {}) {
   const id = h('input#invite-id', { required: true, pattern: '[a-z0-9][a-z0-9_\\-]{0,63}', placeholder: 'wife' });
+  const role = h('select#invite-role', null, h('option', { value: 'approver', selected: !observer, disabled: observer }, 'Can approve'), h('option', { value: 'observer', selected: observer }, 'Can only see activity'));
   const name = h('input#invite-name', { required: true, maxlength: 80, placeholder: 'Their name' });
   const out = h('div.invite-result');
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
-    const { person, code } = await act('Inviting', () => api('POST', `/secrets/${secret.id}/invites`, { body: { person: id.value, name: name.value } }));
+    const { person, code } = await act('Inviting', () => api('POST', `/secrets/${secret.id}/invites`, { body: { person: id.value, name: name.value, role: role.value } }));
     const link = `${location.origin}/app/#/join/${secret.id}/${code}`;
     out.replaceChildren(h('p', null, `Give this link to ${name.value} yourself, in person or by a message they expect. It works once.`), h('input.link', { readonly: true, value: link, 'aria-label': `Invitation link for ${person}` }));
     id.value = '';
@@ -28,6 +29,7 @@ function inviteForm(secret) {
   h('h3', null, 'Invite someone'),
   h('label', { for: 'invite-id' }, 'Short id'), id,
   h('label', { for: 'invite-name' }, 'Name'), name,
+  h('label', { for: 'invite-role' }, 'They'), role,
   h('button', { type: 'submit' }, 'Create invitation'), out);
 }
 
@@ -115,7 +117,14 @@ function askForm(secret) {
 /** @param {string} id @param {any} me */
 export async function secretView(id, me) {
   const secret = await api('GET', `/secrets/${id}`);
-  const people = h('ul', null, secret.custodians.map((c) => h('li', null, c.name, c.id === secret.me ? ' (you)' : '', c.joined ? '' : ' (invited)')));
+  const named = JSON.stringify(secret.procedure || {});
+  const removable = (c) => secret.owner && c.id !== secret.me && !named.includes(`"${c.id}"`);
+  const people = h('ul', null, secret.custodians.map((c) => h('li', null, c.name, c.id === secret.me ? ' (you)' : '', c.joined ? '' : ' (invited)', c.role === 'observer' ? ' (sees activity only)' : '',
+    secret.status === 'active' && removable(c) ? [' ', h('button.danger', { 'aria-label': `Stop ${c.name} seeing this`, onclick: async () => {
+      if (!confirm(`Stop ${c.name} seeing this secret? It takes effect at once.`)) return;
+      await act('Removing', () => api('POST', `/secrets/${secret.id}/custodians/${c.id}/remove`));
+      route();
+    } }, 'Remove')] : null)));
   if (secret.status === 'destroyed') {
     return show(h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Destroyed'), h('p', null, 'This secret was destroyed. Nobody can use it again. Its records are deleted two years after it was destroyed.'));
   }
@@ -132,6 +141,7 @@ export async function secretView(id, me) {
     h('h1', { tabindex: -1 }, secret.label),
     h('h2', null, 'What it takes to use it'), h('ul.preview', null, secret.description.map((line) => h('li', null, line))),
     h('h2', null, 'Custodians'), people,
+    secret.owner ? h('details', null, h('summary', null, 'Let someone see activity'), inviteForm(secret, { observer: true })) : null,
     checkInBlock(secret),
     healthBlock(secret, names),
     askForm(secret),
