@@ -6,6 +6,8 @@
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '../packages/core/src/hpke.js';
 import { deal, recover, rewrapForRequest } from '../packages/core/src/vault-crypto.js';
+import { contribute } from '../packages/core/src/reshare.js';
+import { openShare } from '../packages/core/src/keys.js';
 import { statementDigest } from '../src/auth.js';
 import { digestOf, versionDocument } from '../packages/core/src/witness-protocol.js';
 
@@ -95,11 +97,35 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/statements`, { body: full, nonce: statementDigest(full) });
   }
 
-  /** An approver's whole step: read the request, answer, and release their shares if approving. */
+  /**
+   * A holder's contribution to a re-shared change: each of their shares dealt over the proposal
+   * (spec/sharing.md §6).
+   */
+  async function contributeTo(who, id, digest, view) {
+    const keys = (await who.call('GET', `/api/v1/secrets/${id}/keys`)).body;
+    const version = view.request.procedure_version;
+    const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
+    const contributions = mine.map((s) => contribute({ secret: id, version: version + 1, from: s.path, share: openShare(who.leaf.secretKey, s, { secret: id, version }), procedure: view.proposal.procedure, keys }));
+    return statement(who, id, digest, { typ: 'notjustme-contribution/1', holder: `person:${view.me}`, contributions });
+  }
+
+  /** The proposer applies a re-shared change: their own contribution, then the new version. */
+  async function reshare(who, id, opened) {
+    const { digest } = opened.body;
+    const view = (await who.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body;
+    if (!view.my_shares.filter((s) => s.holder === `person:${view.me}`).every((s) => view.contributed_by.includes(s.path))) await contributeTo(who, id, digest, view);
+    return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/reshare`);
+  }
+
+  /**
+   * An approver's whole step: read the request, answer, and release their shares if approving, or,
+   * for a re-shared change, contribute them.
+   */
   async function approve(who, id, digest, { answer = 'approve' } = {}) {
     const view = (await who.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body;
     const answered = await statement(who, id, digest, { typ: 'notjustme-answer/1', person: view.me, answer });
     if (answered.status !== 200 || answer !== 'approve') return answered;
+    if (view.reshare) return contributeTo(who, id, digest, view);
     const wrapped = Object.fromEntries(view.my_shares.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest, commitments: view.commitments })]));
     return statement(who, id, digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
   }
@@ -109,7 +135,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const released = await who.call('POST', `/api/v1/secrets/${id}/requests/${opened.body.digest}/release`);
     if (released.status !== 200 || released.body.kind === 'drill') return { released };
     const r = released.body;
-    const { value, fingerprintKey } = recover({ secret: id, version: r.version, procedure: r.procedure, digest: r.digest, releases: r.releases, ephemeralSecretKey: opened.eph.secretKey, ciphertext: r.ciphertext, commitments: r.commitments, fingerprint: r.fingerprint });
+    const { value, fingerprintKey } = recover({ secret: id, version: r.version, procedure: r.procedure, digest: r.digest, releases: r.releases, ephemeralSecretKey: opened.eph.secretKey, ciphertext: r.ciphertext, commitments: r.commitments, fingerprint: r.fingerprint, value_version: r.value_version });
     fingerprintKeys.set(id, fingerprintKey);
     return { released, value: new TextDecoder().decode(value), bytes: value, fingerprintKey };
   }
@@ -120,5 +146,5 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return commitVersion(who, me, `/api/v1/secrets/${id}/requests/${digest}/rekey`, { id, version, procedure, value, fingerprintKey });
   }
 
-  return { call, person, createSecret, commitVersion, openRequest, proposeChange, applyChange, statement, approve, reveal, rekey };
+  return { call, person, createSecret, commitVersion, openRequest, proposeChange, applyChange, reshare, contributeTo, statement, approve, reveal, rekey };
 }

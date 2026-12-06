@@ -66,7 +66,7 @@ function changeForm(secret, witness) {
     } },
     form.nodes,
     h('label', { for: 'change-purpose' }, 'Why? Everyone involved sees this.'), purpose,
-    h('p.small', null, 'Applying a change reveals the secret to you in this browser, to deal it again under the new procedure.'),
+    h('p.small', null, 'Nobody sees the secret to apply a change, unless a time witness or an anchor takes part: then it is shown to you in this browser for a moment, to lock it again under the new procedure.'),
     h('button.primary', { type: 'submit' }, 'Propose the change')));
   return details;
 }

@@ -257,7 +257,7 @@ test("a dead man's switch holds while the owner checks in (W3)", async ({ browse
   for (const p of [me, wife]) await p.context.close();
 });
 
-test('a custodian proposes a change, which applies once approved (L1)', async ({ browser }) => {
+test('a custodian proposes a change, which is re-shared once approved (L1, L2)', async ({ browser }) => {
   test.setTimeout(90000);
   const me = await person(browser, 'acct_cme', 'Gail');
   const wife = await person(browser, 'acct_cwife', 'Hana');
@@ -276,15 +276,25 @@ test('a custodian proposes a change, which applies once approved (L1)', async ({
   await expect(me.page.locator('#change-class')).toHaveText(/harder to use/);
   const requestPath = new URL(me.page.url()).hash;
 
-  // Hana sees what is proposed; under "any one of us", Gail's proposal is enough to apply it.
+  // Hana sees what is proposed; under "any one of us", Gail's proposal is enough to apply it, and
+  // applying it re-shares the secret without showing it to anyone.
   await wife.page.evaluate((hash) => { location.hash = hash; }, requestPath);
   await expect(wife.page.getByRole('heading', { name: 'Gail proposes a change to Wifi password' })).toBeVisible();
   await expect(wife.page.locator('.proposal')).toContainText('Gail and Hana must all approve');
-  me.page.on('dialog', (dialog) => dialog.accept());
+  await expect(wife.page.locator('.proposal')).toContainText('Nobody sees the secret to apply this');
   await expect(me.page.locator('#state')).toHaveText('State: ready');
   await me.page.getByRole('button', { name: 'Apply the change' }).click();
   await expect(me.page.locator('#state')).toHaveText('State: released');
   await me.page.getByRole('link', { name: 'Back to Wifi password' }).click();
   await expect(me.page.locator('ul.preview').first()).toContainText('Gail and Hana must all approve');
+  // The new procedure is in force: Hana's approval alone no longer does (and Gail's own never counts, P1).
+  await me.page.getByLabel(/What for/).fill('Guest network');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('#matching')).toBeVisible();
+  await wife.page.evaluate((hash) => { location.hash = hash; }, new URL(me.page.url()).hash);
+  await wife.page.getByRole('button', { name: 'Approve' }).click();
+  await expect(wife.page.locator('#state')).toHaveText(/State: (open|ready)/);
+  await refresh(me.page);
+  await expect(me.page.getByText('Waiting for approval from Gail')).toBeVisible();
   for (const p of [me, wife]) await p.context.close();
 });

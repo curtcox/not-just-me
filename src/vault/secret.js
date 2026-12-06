@@ -15,18 +15,17 @@ import { checkDealing } from './dealing.js';
 import { checkStatement, matchingNumber, requestDigest, validateRequest, KINDS } from '../../packages/core/src/statements.js';
 import { FINAL, requestState } from '../../packages/core/src/requests.js';
 import { check } from './errors.js';
-import { checkProposal, judging, proposalView } from './changes.js';
+import { pad, people } from './util.js';
+import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
+import { applying } from './applying.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, checkWitnessRelease, evidenceForWitness, versionEvidence } from './witnessing.js';
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const HEX = /^[0-9a-f]+$/;
-const REKEY_WINDOW_MS = 3600 * 1000;
 /** Open requests one person may have on one secret at a time (prompt fatigue, R3.10). */
 export const MAX_OPEN_REQUESTS = 2;
-const pad = (n, width) => String(n).padStart(width, '0');
 const sha256Hex = async (text) => bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
-const people = (procedure) => [...new Set(leaves(effectiveTree(procedure)).filter((l) => l.holder.startsWith('person:')).map((l) => l.holder.slice(7)))];
 
 /**
  * @typedef {{now: () => number, audience: string, vault: {key_id: string, public_key: string, secretKey: Uint8Array}, witness: ReturnType<typeof import('./witness-client.js').witnessClient>}} Context
@@ -326,7 +325,7 @@ export class SecretRecord {
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
       description: describeProcedure(version.procedure, names),
       proposal: proposalView(r.proposal, names),
-      commitments: version.commitments || null,
+      commitments: version.commitments || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}),
       me, my_shares: version.shares.filter((s) => s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account),
     };
   }
@@ -345,7 +344,7 @@ export class SecretRecord {
     const r = await this.loadRequest(digest);
     const { state, version } = await this.stateOf(meta, r);
     check(!FINAL.includes(state), 409, 'request_closed', `The request is ${state}`);
-    const seen = new Set(r.statements.map((s) => s.payload.jti));
+    const seen = new Set([...r.statements.map((s) => s.payload.jti), ...Object.values(r.contributed || {})]);
     const result = checkStatement(payload, { digest, audience: this.context.audience, now: Math.floor(this.context.now() / 1000), seen });
     check(result.ok, 400, 'bad_statement', result.reason);
     check(payload.device === auth.device, 400, 'bad_statement', 'The statement names another device');
@@ -356,11 +355,18 @@ export class SecretRecord {
       const paths = Object.keys(payload.wrapped || {});
       check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 400, 'bad_release', 'wrapped must map your leaf paths to hex');
       for (const p of paths) r.releases[p] = { holder: payload.holder, wrapped: payload.wrapped[p] };
+    } else if (payload.typ === 'notjustme-contribution/1') {
+      // Large, so each is kept on its own, with its evidence; it does not count towards judging.
+      check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can contribute only your own shares');
+      for (const c of checkContributions({ r, version, holder: payload.holder, payload })) {
+        await this.storage.put(`c:${digest}:${c.from}`, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url } });
+        (r.contributed ||= {})[c.from] = payload.jti;
+      }
     } else {
       check(payload.person === me, 403, 'not_you', 'A statement must be in your own name (R3.2)');
       if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 403, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
     }
-    r.statements.push({ payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url });
+    if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url });
     await this.storage.put(`r:${digest}`, r);
     await this.log(meta, 'statement.accepted', { digest, typ: payload.typ, person: me, answer: payload.answer ?? null, device: auth.device, jti: payload.jti });
     await this.storage.put('meta', meta);
@@ -422,6 +428,7 @@ export class SecretRecord {
     check(r.request.requester === me, 403, 'requester_only', 'Only the requester receives the release');
     const { state, failures, approved, version } = await this.stateOf(meta, r);
     check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
+    check(!reshares(version, r), 409, 'reshare_instead', 'This change is applied by re-sharing, so nobody needs to see the value');
     const tree = effectiveTree(version.procedure);
     const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
     // A change's proposer may add their own shares: the remaining holders may need them (spec/changes.md §2).
@@ -453,37 +460,9 @@ export class SecretRecord {
     await this.storage.put(`r:${digest}`, r);
     await this.log(meta, r.request.kind === 'drill' ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder) });
     await this.storage.put('meta', meta);
-    return { digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: r.request.kind === 'drill' ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint, releases };
-  }
-
-  /**
-   * After a reveal, the requester re-keys at once (master plan §3.2 step 4): a new data key under
-   * the same procedure, as the next version, so shares released for the request become worthless.
-   */
-  async rekey(account, digest, dealing, peopleKeys, auth) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const r = await this.loadRequest(digest);
-    check(r.request.requester === me && r.released_at && r.request.kind === 'reveal', 403, 'not_allowed', 'Only the requester re-keys, after a reveal');
-    check(this.context.now() - Date.parse(r.released_at) <= REKEY_WINDOW_MS, 409, 'too_late', 'Re-keying must follow the reveal within an hour');
-    check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this request');
-    const current = await this.version(meta.version);
-    check(JSON.stringify(dealing.procedure) === JSON.stringify(current.procedure), 400, 'procedure_changed', 'Re-keying keeps the procedure');
-    return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `rekey after ${digest}`, auth);
-  }
-
-  /**
-   * Applies a released change (spec/changes.md §2): its proposer deals the next version under the
-   * proposed procedure, within an hour, and before anything else changes the secret.
-   */
-  async applyChange(account, digest, dealing, peopleKeys, auth) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const r = await this.loadRequest(digest);
-    check(r.request.kind === 'change' && r.request.requester === me && r.released_at, 403, 'not_allowed', 'Only the proposer applies a change, once it is released');
-    check(this.context.now() - Date.parse(r.released_at) <= REKEY_WINDOW_MS, 409, 'too_late', 'A change must be applied within an hour of its release');
-    check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
-    check(digestOf(dealing.procedure || {}) === r.request.proposal, 400, 'not_the_proposal', 'The new version must use exactly the procedure that was approved');
-    return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `change ${digest}`, auth);
+    return { digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: r.request.kind === 'drill' ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint, value_version: version.value_version || version.version, releases };
   }
 }
+
+// Re-keying and applying changes (src/vault/applying.js) make the next version.
+Object.assign(SecretRecord.prototype, applying);

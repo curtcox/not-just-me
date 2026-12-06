@@ -58,7 +58,7 @@ describe('procedure changes', () => {
     expect(change.body).toMatchObject({ state: 'open', proposal: { class: 'strengthening', wait_seconds: 0, description: expect.arrayContaining([expect.stringMatching(/Me, wife and brother must all approve/)]) } });
     await w.approve(w.p.wife, w.id, change.body.digest);
     await w.approve(w.p.brother, w.id, change.body.digest);
-    const applied = await w.applyChange(w.p.me, w.id, change);
+    const applied = await w.reshare(w.p.me, w.id, change);
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
     expect(applied.body).toMatchObject({ version: 2, procedure: all });
     // The new version is in force: Me's request now needs all three, which it can never have (P1).
@@ -86,9 +86,13 @@ describe('procedure changes', () => {
     await w.approve(w.p.wife, w.id, second.body.digest);
     await w.approve(w.p.brother, w.id, second.body.digest);
     await w.later(7 * DAY + 60e3);
-    const applied = await w.applyChange(w.p.me, w.id, second);
+    const applied = await w.reshare(w.p.me, w.id, second);
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
     expect(applied.body.procedure).toEqual(any);
+    // Re-shared: nobody saw the value, and it opens under the new procedure.
+    const opened = await w.openRequest(w.p.wife, w.id);
+    await w.approve(w.p.brother, w.id, opened.body.digest);
+    expect((await w.reveal(w.p.wife, w.id, opened)).value).toBe('4921');
   });
 
   it('removes an approver after 30 days with the others approving, whatever the removed one says', async () => {
@@ -103,12 +107,18 @@ describe('procedure changes', () => {
     expect((await w.veto('brother', change.body.digest)).body.state).toBe('open');
     await w.later(21 * DAY);
     expect((await w.view(change.body.digest)).state).toBe('ready');
-    const applied = await w.applyChange(w.p.me, w.id, change);
+    const applied = await w.reshare(w.p.me, w.id, change);
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
     expect(applied.body.procedure).toEqual(withoutBrother);
+    // Me and Wife can open it; the version Brother held a share of is retired.
+    const opened = await w.openRequest(w.p.me, w.id);
+    await w.approve(w.p.wife, w.id, opened.body.digest);
+    expect((await w.reveal(w.p.me, w.id, opened)).value).toBe('4921');
+    const audit = (await w.p.wife.call('GET', `/api/v1/secrets/${w.id}/audit`)).body.entries;
+    expect(audit.find((e) => e.kind === 'version.committed' && e.body?.version === 2)?.body).toMatchObject({ reason: expect.stringMatching(/re-shared/), people: ['me', 'wife'] });
   });
 
-  it("refuses changes that could never be applied, and new versions that are not the proposal", async () => {
+  it('refuses changes that could never be applied, and re-sharing before approval or by reveal', async () => {
     const w = await world(proc({ all: people('me', 'wife', 'brother') }));
     // Without brother the current version cannot be opened, so removing him would lose the secret.
     expect((await w.proposeChange(w.p.me, w.id, proc({ all: people('me', 'wife') }))).body.code).toBe('would_lose_secret');
@@ -119,8 +129,14 @@ describe('procedure changes', () => {
     const change = await w.proposeChange(w.p.wife, w.id, strong);
     await w.approve(w.p.me, w.id, change.body.digest);
     await w.approve(w.p.brother, w.id, change.body.digest);
-    const sneaky = { ...change, procedure: proc({ any: people('me', 'wife', 'brother') }) };
-    expect((await w.applyChange(w.p.wife, w.id, sneaky)).body.code).toBe('not_the_proposal');
+    // Re-shared, so nobody may recover the value to apply it, and it needs approval first.
+    expect((await w.reshare(w.p.me, w.id, change)).body.code).toBe('not_allowed');
+    expect((await w.reveal(w.p.wife, w.id, change)).released.body.code).toBe('reshare_instead');
+    const early = await w.proposeChange(w.p.wife, w.id, strong);
+    expect(early.body.code).toBe('change_pending');
+    expect((await w.reshare(w.p.wife, w.id, change)).status).toBe(200);
+    const later = await w.proposeChange(w.p.wife, w.id, proc({ all: people('me', 'wife', 'brother') }, { rate: { max: 1, per_days: 60 } }));
+    expect((await w.reshare(w.p.wife, w.id, later)).body.code).toBe('not_ready');
   });
 
   it('a time witness enforces the change wait itself and accepts only the approved procedure', async () => {
@@ -132,7 +148,12 @@ describe('procedure changes', () => {
     await w.approve(w.p.wife, w.id, change.body.digest);
     await w.approve(w.p.brother, w.id, change.body.digest);
     await w.later(7 * DAY + 60e3);
-    const applied = await w.applyChange(w.p.me, w.id, change);
+    // With a time witness the change cannot be re-shared yet: the proposer recovers and deals the
+    // proposal, and nothing else.
+    expect((await w.reshare(w.p.me, w.id, change)).body.code).toBe('not_reshared');
+    const sneaky = { ...change, procedure: { ...timed, require: { any: people('me', 'brother') } } };
+    expect((await w.applyChange(w.p.me, w.id, sneaky)).body.code).toBe('not_the_proposal');
+    const applied = await w.commitVersion(w.p.me, 'me', `/api/v1/secrets/${w.id}/requests/${change.body.digest}/change`, { id: w.id, version: 2, procedure: looser, value: new TextEncoder().encode('4921') });
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
     // The witness now holds version 2 under the new procedure: one approval suffices.
     const opened = await w.openRequest(w.p.me, w.id);

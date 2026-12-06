@@ -94,5 +94,7 @@ Implemented by `changeRules` in `packages/core/src/changes.js`, and used by both
    otherwise), within an hour of the release, and only while version `n` is still current. The
    time witness accepts it on the same terms (spec/witness.md §4).
 
-Applying a change shows the value to the proposer's browser, as a reveal would. Re-sharing without
-reconstruction (spec/sharing.md, STATUS L2) will remove this for changes that keep the value.
+When neither procedure has a time witness or an anchor, the change is **re-shared** instead
+(spec/sharing.md §6): approvers contribute their shares dealt over the proposal, the vault combines
+them into version `n + 1`, and nobody sees the value. Otherwise applying the change shows the value
+to the proposer's browser, as a reveal would.

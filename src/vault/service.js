@@ -103,7 +103,7 @@ export const VAULT_HANDLERS = {
     check(signsStatement(auth, body), 401, 'statement_not_signed', "The DPoP proof's nonce must be the statement's digest (spec/statements.md §2)");
     const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, proof: auth.proof, proof_jws: auth.proof_jws, url: auth.url }, params.digest, body);
     // Tell the requester when the request becomes ready, or ends.
-    if (view.state === 'ready' && body.typ === 'notjustme-release/1') defer(notify(env, deps, params.id, params.digest, 'ready'));
+    if (view.state === 'ready' && ['notjustme-release/1', 'notjustme-contribution/1'].includes(body.typ)) defer(notify(env, deps, params.id, params.digest, 'ready'));
     if (['denied', 'vetoed'].includes(view.state)) defer(notify(env, deps, params.id, params.digest, 'closed'));
     return view;
   },
@@ -117,6 +117,10 @@ export const VAULT_HANDLERS = {
   'request-change': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
     return record.applyChange(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
+  },
+  'request-reshare': async ({ auth, params, deps }) => {
+    const record = deps.secret(secretId(params));
+    return record.reshare(auth.account, params.digest, await peopleKeys(deps, await record.accounts(auth.account)));
   },
   'request-rekey': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));

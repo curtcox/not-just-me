@@ -2,9 +2,15 @@
  * Procedure changes in the vault (spec/changes.md §2, D10, P4). A change is a request of kind
  * `change` that names the proposed procedure by digest. It is judged under the version as it stands,
  * with the wait and vetoes `changeRules` gives. Once it is released, its proposer deals the new
- * version under the proposed procedure. Until re-sharing (STATUS L2), the proposer sees the value
- * while doing so: the fallback disclosed in spike S2.
+ * version under the proposed procedure. Where it can, the change is re-shared instead (STATUS L2):
+ * holders contribute their shares dealt over the new procedure and nobody sees the value. Otherwise
+ * (a time witness or an anchor takes part) the proposer recovers the value and deals it again.
  */
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { canReshare, checkContribution, combine, contribute } from '../../packages/core/src/reshare.js';
+import { openShare, wrapShare } from '../../packages/core/src/keys.js';
+import { receiversOf } from '../../packages/core/src/vault-crypto.js';
+import { commitmentsFromJson, verifyDealing, verifyShare } from '../../packages/core/src/vss.js';
 import { changeRules } from '../../packages/core/src/changes.js';
 import { describeProcedure, effectiveTree, validateProcedure } from '../../packages/core/src/procedure.js';
 import { coefficients, leaves } from '../../packages/core/src/sharing.js';
@@ -53,4 +59,48 @@ export function judging(current, r, payloads) {
 export function proposalView(proposal, names) {
   if (!proposal) return null;
   return { ...proposal, description: describeProcedure(proposal.procedure, names) };
+}
+
+/** Whether a request is a change that is re-shared rather than recovered. */
+export const reshares = (version, r) => r.request.kind === 'change' && canReshare(version.procedure, r.proposal.procedure);
+
+/**
+ * Checks a holder's contributions to a re-shared change and returns them (spec/sharing.md §6).
+ * @param {{r: any, version: any, holder: string, payload: any}} input
+ */
+export function checkContributions({ r, version, holder, payload }) {
+  check(reshares(version, r), 409, 'not_reshared', 'This request is not a change that is re-shared');
+  const mine = new Set(version.shares.filter((s) => s.holder === holder).map((s) => s.path));
+  const list = payload.contributions;
+  check(Array.isArray(list) && list.length >= 1 && list.length <= 16, 400, 'bad_contribution', 'contributions must be a list of 1 to 16');
+  for (const c of list) {
+    check(mine.has(c?.from), 403, 'not_your_share', 'You can contribute only your own shares');
+    check(checkContribution({ oldCommitments: version.commitments, procedure: r.proposal.procedure, contribution: c }), 400, 'bad_contribution', `The contribution from ${c.from} does not match its commitments`);
+    check(Array.isArray(c.shares) && c.shares.every((s) => typeof s.wrapped === 'string' && /^[0-9a-f]{1,511}$/.test(s.wrapped)), 400, 'bad_contribution', 'shares must hold wrapped parts in hex');
+  }
+  return list.map(({ from, commitments, shares }) => ({ from, commitments, shares: shares.map(({ path, holder: h, key, key_id, wrapped }) => ({ path, holder: h, key, key_id, wrapped })) }));
+}
+
+/**
+ * Builds the next version of a re-shared change from the holders' contributions and the vault's own
+ * (spec/sharing.md §6). The ciphertext and fingerprint stay; the vault keeps its new share as one.
+ * @param {{secret: string, version: any, next: number, procedure: any, contributions: any[], vault: {key_id: string, public_key: string, secretKey: Uint8Array}, keys: any}} input
+ */
+export function reshareVersion({ secret, version, next, procedure, contributions, vault, keys }) {
+  const own = version.shares.find((s) => s.holder === 'vault');
+  const mine = contribute({ secret, version: next, from: own.path, share: openShare(vault.secretKey, own, { secret, version: version.version }), procedure, keys });
+  const tree = effectiveTree(procedure);
+  const expected = leaves(tree).flatMap((leaf) => receiversOf(leaf, keys).map((k) => `${leaf.path} ${leaf.holder} ${leaf.key} ${k.key_id}`)).sort().join('|');
+  for (const c of contributions) check(c.shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`).sort().join('|') === expected, 409, 'bad_contribution', `The contribution from ${c.from} is not wrapped to the keys the new procedure needs; it must be sent again`);
+  const combined = combine({ before: version.procedure, contributions: [mine, ...contributions] });
+  check(combined, 409, 'shares_missing', 'Not enough holders have contributed yet');
+  const checks = commitmentsFromJson(combined.commitments);
+  check(verifyDealing(tree, checks), 500, 'bad_reshare', 'The combined commitments are not consistent');
+  const shares = combined.shares.map((s) => {
+    if (s.holder !== 'vault') return s;
+    const value = openShare(vault.secretKey, s, { secret, version: next });
+    check(verifyShare(checks, s.path, value), 409, 'bad_contribution', "A contribution to the vault's share does not match its commitments");
+    return { path: s.path, holder: s.holder, key: s.key, key_id: s.key_id, wrapped: bytesToHex(wrapShare(hexToBytes(vault.public_key), value, { secret, version: next, path: s.path, key: s.key })) };
+  });
+  return { procedure, ciphertext: version.ciphertext, value_version: version.value_version || version.version, fingerprint: version.fingerprint, commitments: combined.commitments, shares, quorum: combined.quorum };
 }

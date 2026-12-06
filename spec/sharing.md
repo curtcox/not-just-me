@@ -52,3 +52,34 @@ every implementation picks the same leaves and weights from the same set (the ve
   randomness over GF(11) for four tree shapes.
 - **One holder counts once** is enforced earlier, by procedure validation (`spec/procedure.md` §2).
   Without it, a holder at two leaves could satisfy two children.
+
+## 6. Re-sharing (STATUS L2)
+
+A change of procedure (spec/changes.md §2) moves the data key to the new procedure without anyone
+rebuilding it, when neither procedure has a time witness or an anchor. Implemented by
+`packages/core/src/reshare.js`, from spike S2.
+
+1. **Contributions.** Each holder who approves the change deals its own share sₗ over the new
+   procedure's effective tree, as a dealing of version `n + 1`: Feldman commitments Cₗ, and a part for
+   every receiving key of every new leaf, wrapped as in spec/keys.md §3 with receiving-key label
+   `<key><<from>` (the leaf's key, `<`, the old leaf path), so parts cannot be swapped between
+   contributors. It sends them as a `notjustme-contribution/1` statement
+   `{ holder, contributions: [{ from, commitments, shares }] }`. Contributions are unweighted, so a
+   holder contributes as it approves, before anyone knows which holders will be used. The vault
+   checks that each contribution is one consistent dealing whose root is the old commitment to sₗ
+   (spec/keys.md §6), and keeps it.
+2. **Applying.** Once the change is ready, the proposer contributes too and asks the vault to apply
+   it. The vault adds its own contribution and takes the contributions of holders who count (those
+   approving, and the proposer). It computes the weights wₗ of the first set Q of them that satisfies
+   the old tree (§4). Each new share is stored as its parts with their weights, and new leaf j's share
+   is `Σ wₗ·sₗⱼ`. The new commitments are `Σ wₗ·Cₗ`. The vault opens its own parts, checks the sum,
+   and keeps it as one wrapped share.
+3. **Result.** Version `n + 1` keeps the ciphertext, the fingerprint and `value_version`, the version
+   whose dealing encrypted the value (its associated data names that version). Every earlier
+   version's shares are deleted, so a removed holder's old share opens nothing. Nobody sees the value,
+   so `release` refuses a change that can be re-shared (`reshare_instead`).
+
+Holders open a re-shared share by unwrapping each part and summing with the weights, and check the sum
+against the new commitments before releasing it. With a time witness or an anchor in either procedure,
+the change is still applied by recovering the value (spec/changes.md §2), until they can contribute
+too.

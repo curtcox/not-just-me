@@ -4,6 +4,8 @@
  * approved, and the secret is re-keyed at once (master plan §3.2).
  */
 import { recover, rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
+import { contribute } from '/lib/packages/core/reshare.js';
+import { openShare } from '/lib/packages/core/keys.js';
 import { h, show } from './dom.js';
 import { api, commitVersion, sendStatement } from './session.js';
 import { unlockLeafKey } from './leaf.js';
@@ -15,7 +17,7 @@ let timer = null;
 async function approve(secret, view, me) {
   await act('Unlocking your share', async () => {
     await sendStatement(secret, view.digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'approve' });
-    await releaseMine(secret, view, me);
+    await (view.reshare ? contributeMine(secret, view, me) : releaseMine(secret, view, me));
   });
   route();
 }
@@ -32,6 +34,24 @@ async function releaseMine(secret, view, me) {
     secretKey.fill(0);
   }
   if (Object.keys(wrapped).length) await sendStatement(secret, view.digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
+}
+
+/**
+ * For a re-shared change: deals each of this person's shares over the proposed procedure, so the new
+ * version can be made without anyone seeing the value (spec/sharing.md §6).
+ */
+async function contributeMine(secret, view, me) {
+  const keys = await api('GET', `/secrets/${secret}/keys`);
+  const version = view.request.procedure_version;
+  const contributions = [];
+  for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
+    const key = me.keys.find((k) => k.key_id === share.key_id);
+    if (!key || contributions.some((c) => c.from === share.path)) continue;
+    const secretKey = await unlockLeafKey(key);
+    contributions.push(contribute({ secret, version: version + 1, from: share.path, share: openShare(secretKey, share, { secret, version }), procedure: view.proposal.procedure, keys }));
+    secretKey.fill(0);
+  }
+  if (contributions.length) await sendStatement(secret, view.digest, { typ: 'notjustme-contribution/1', holder: `person:${view.me}`, contributions });
 }
 
 /** Whether this person still has to show they are at a weak place. */
@@ -67,6 +87,14 @@ function presenceForm(secret, view, info) {
  * need, recovers the value in this browser and deals it under the proposal (spec/changes.md §2).
  */
 async function applyChange(secret, view, me) {
+  if (view.reshare) {
+    await act('Applying the change', async () => {
+      const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
+      if (!mine.every((s) => view.contributed_by.includes(s.path))) await contributeMine(secret, view, me);
+      await api('POST', `/secrets/${secret}/requests/${view.digest}/reshare`);
+    });
+    return route();
+  }
   const ephemeral = await loadRequestKey(view.digest);
   if (!ephemeral) return alert('This change was proposed in another browser. Apply it there.');
   if (!confirm('Applying the change reveals the secret to this browser for a moment, to lock it again under the new procedure. Go on?')) return;
@@ -82,14 +110,15 @@ async function applyChange(secret, view, me) {
 }
 
 /** What a proposed change does and what it needs, for everyone deciding on it. */
-function proposalBlock(proposal, names) {
+function proposalBlock(proposal, names, reshare) {
   const removed = proposal.removed_people.map((p) => names[p] || p);
   return h('section.proposal', null,
     h('h2', null, 'The proposed procedure'), h('ul.preview', null, proposal.description.map((line) => h('li', null, line))),
     h('p#change-class', { dataset: { class: proposal.class } }, proposal.class === 'weakening'
       ? `This makes the secret easier to use. It cannot apply for ${Math.round(proposal.wait_seconds / 86400)} days, and anyone involved can stop it until then.`
       : proposal.class === 'strengthening' ? 'This makes the secret harder to use.' : 'This does not change who can use it.'),
-    removed.length ? h('p', null, `${removed.join(' and ')} would no longer be asked; the others decide.`) : null);
+    removed.length ? h('p', null, `${removed.join(' and ')} would no longer be asked; the others decide.`) : null,
+    h('p.small', null, reshare ? 'Nobody sees the secret to apply this: each person approving passes on their piece of it under the new procedure.' : 'Applying this shows the secret to the person who proposed it, for a moment, because a time witness or an anchor takes part.'));
 }
 
 async function reveal(secret, view, out) {
@@ -133,7 +162,7 @@ export async function requestView(secret, digest, me) {
       h('dt', null, 'Kind'), h('dd', null, { drill: 'Drill: nothing is revealed', change: 'Change what it takes' }[view.request.kind] || 'Reveal'),
       view.witness ? [h('dt', null, 'Time kept by'), h('dd', null, `${view.witness.id}, an independent witness`)] : null),
     h('p.matching', null, mine ? 'Read this number to the people approving: ' : `Check that ${names[view.request.requester]} sees the same number: `, h('strong#matching', null, view.matching_number)),
-    change && view.proposal ? proposalBlock(view.proposal, names) : null,
+    change && view.proposal ? proposalBlock(view.proposal, names, view.reshare) : null,
     h('h2', null, 'Answers'),
     h('ul', null, info.custodians.map((c) => {
       const a = view.answers.filter((x) => x.person === c.id && x.typ === 'notjustme-answer/1').at(-1);
