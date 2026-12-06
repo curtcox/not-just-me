@@ -1,0 +1,55 @@
+/**
+ * A person's record (one per DBA account, in a CustodianDO): their display name, their registered
+ * leaf keys and the secrets they belong to. Leaf public keys are registered from the device whose
+ * authenticator derives them (spec/keys.md §2).
+ */
+import { check } from './errors.js';
+
+const MAX_KEYS = 16;
+const HEX_POINT = /^04[0-9a-f]{128}$/;
+const LABEL = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+export class PersonRecord {
+  /** @param {{get: Function, put: Function}} storage */
+  constructor(storage) {
+    this.storage = storage;
+  }
+
+  async profile(account) {
+    return (await this.storage.get('profile')) || { account, name: null, keys: [], secrets: [] };
+  }
+
+  async setName(account, name) {
+    check(typeof name === 'string' && name.trim().length >= 1 && name.length <= 80, 400, 'bad_name', 'A name is 1–80 characters');
+    const p = await this.profile(account);
+    p.name = name.trim();
+    await this.storage.put('profile', p);
+    return p;
+  }
+
+  /**
+   * Registers a leaf key.
+   * @param {string} account
+   * @param {string} device the DBA device that registers it
+   * @param {{public_key: string, label: string, backup_eligible: boolean, backup_state: boolean}} key
+   * @param {number} now ms
+   */
+  async addKey(account, device, { public_key, label, backup_eligible, backup_state }, now) {
+    check(typeof public_key === 'string' && HEX_POINT.test(public_key), 400, 'bad_key', 'public_key must be an uncompressed P-256 point in hex');
+    check(typeof label === 'string' && LABEL.test(label), 400, 'bad_label', 'label must be a lowercase id such as "phone"');
+    const p = await this.profile(account);
+    check(p.keys.length < MAX_KEYS, 409, 'too_many_keys', `At most ${MAX_KEYS} keys`);
+    check(!p.keys.some((k) => k.public_key === public_key), 409, 'key_exists', 'That key is already registered');
+    check(!p.keys.some((k) => k.label === label), 409, 'label_exists', `A key labelled ${label} is already registered`);
+    const key = { key_id: `key_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`, label, public_key, device, backup_eligible: !!backup_eligible, backup_state: !!backup_state, created_at: new Date(now).toISOString() };
+    p.keys.push(key);
+    await this.storage.put('profile', p);
+    return key;
+  }
+
+  async addSecret(account, secret) {
+    const p = await this.profile(account);
+    if (!p.secrets.includes(secret)) p.secrets.push(secret);
+    await this.storage.put('profile', p);
+  }
+}

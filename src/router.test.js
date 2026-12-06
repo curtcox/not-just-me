@@ -1,20 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import worker from './index.js';
 import { ROUTES, PUBLIC, findRoute } from './router.js';
+import { ACCESS } from './auth.js';
+import { VAULT_HANDLERS } from './vault/service.js';
 
 const call = (path, env = {}, method = 'GET') => worker.fetch(new Request(`https://notjustme.us${path}`, { method }), env);
 
 describe('routes', () => {
   it('declares access and an existing handler for every route', async () => {
     for (const route of ROUTES) {
-      expect([PUBLIC], `${route.path} access`).toContain(route.access);
-      const response = await call(route.path, { DBA_ACCOUNT: 'acct_x' }, route.method);
+      expect([PUBLIC, ...Object.values(ACCESS)], `${route.path} access`).toContain(route.access);
+      const path = route.path.replace(':id', 'sec_00000000000000000000').replace(':digest', 'd');
+      const response = await call(path, { DBA_ACCOUNT: 'acct_x', VAULT_HPKE_SECRET: '11'.repeat(32) }, route.method);
       expect(response.status, route.path).toBeLessThan(500);
+      // Without a DBA credential, only public routes answer.
+      if (route.access !== PUBLIC) expect(response.status, route.path).toBe(401);
     }
   });
 
   it('answers HEAD for GET routes and 405 for other methods', () => {
-    expect(findRoute('HEAD', '/health')?.handler).toBe('health');
+    expect(findRoute('HEAD', '/health')?.route.handler).toBe('health');
+    expect(findRoute('GET', '/api/v1/secrets/sec_1/requests/abc')).toMatchObject({ route: { handler: 'request-get' }, params: { id: 'sec_1', digest: 'abc' } });
+    expect(Object.keys(VAULT_HANDLERS).every((h) => ROUTES.some((r) => r.handler === h))).toBe(true);
     return call('/health', {}, 'POST').then((r) => expect(r.status).toBe(405));
   });
 });
@@ -43,6 +50,12 @@ describe('DBA domain verification', () => {
     expect(response.status).toBe(404);
     expect((await response.json()).code).toBe('not_configured');
   });
+});
+
+it('says when the vault key is not configured', async () => {
+  const response = await call('/api/v1/config');
+  expect(response.status).toBe(503);
+  expect((await response.json()).code).toBe('not_configured');
 });
 
 it('returns JSON 404 for unknown paths', async () => {

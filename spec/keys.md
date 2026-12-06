@@ -43,3 +43,28 @@ HPKE.Seal(pk_k, info = "notjustme-share/1",
 Because the associated data names the secret, the version, the path and the key, a wrapped share
 copied to any other position fails to open. The vault stores wrapped shares, but holds none of the
 private keys that open them.
+
+## 4. Released shares
+
+To release its share for a request, a holder unwraps it and wraps the same value to the request's
+ephemeral key `E` (spec/statements.md §1), with the receiving-key label `request:<digest>`:
+
+```
+HPKE.Seal(E, info = "notjustme-share/1",
+          aad = UTF-8(JSON ["notjustme-share/1", i, v, p, "request:" ‖ digest]),
+          pt = I2OSP(s, 32))
+```
+
+A released share therefore opens only with the requester's ephemeral private key, and only for that
+request. The vault releases its own share the same way (spec/requests.md §4).
+
+## 5. The value
+
+The value is encrypted with AES-256-GCM under a key derived from the data key `K` (the field element
+that the tree shares):
+
+- `key = HKDF-SHA256(salt = "notjustme-data/1", ikm = I2OSP(K, 32), info = "notjustme-data/1", L = 32)`;
+- a random 96-bit IV;
+- `aad = UTF-8(JSON ["notjustme-data/1", i, v])`.
+
+Implemented by `packages/core/src/vault-crypto.js`.

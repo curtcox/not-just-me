@@ -6,12 +6,12 @@
 import { createProof, exportPublicJwk, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, signCredential, signStatusList } from '../vendor/dba-verify/src/index.js';
 
 export const ISSUER = 'https://dba.test';
-const LIST = `${ISSUER}/status/v1/lists/0`;
 
 /**
- * @param {{audience?: string, namespace?: string, now?: () => number}} [options] now in seconds
+ * @param {{issuer?: string, audience?: string, namespace?: string, now?: () => number}} [options] now in seconds
  */
-export async function fakeDba({ audience = 'notjustme.us', namespace = 'notjustme', now = () => Math.floor(Date.now() / 1000) } = {}) {
+export async function fakeDba({ issuer = ISSUER, audience = 'notjustme.us', namespace = 'notjustme', now = () => Math.floor(Date.now() / 1000) } = {}) {
+  const LIST = `${issuer}/status/v1/lists/0`;
   const pair = await generateKeyPair(true);
   const key = { kid: 'fake-1', jwk: await crypto.subtle.exportKey('jwk', pair.privateKey) };
   const signer = await issuerSigner(key);
@@ -19,12 +19,12 @@ export async function fakeDba({ audience = 'notjustme.us', namespace = 'notjustm
   let next = 0;
 
   return {
-    issuer: ISSUER,
+    issuer,
     /** Serves the issuer's JWKS and status list. */
     async fetch(input) {
       const url = typeof input === 'string' ? input : input.url;
-      if (url === `${ISSUER}/.well-known/jwks.json`) return Response.json(jwksFor([key]));
-      if (url === LIST) return new Response(await signStatusList({ uri: LIST, bytes: revoked, issuer: ISSUER, now: now() }, signer));
+      if (url === `${issuer}/.well-known/jwks.json`) return Response.json(jwksFor([key]));
+      if (url === LIST) return new Response(await signStatusList({ uri: LIST, bytes: revoked, issuer, now: now() }, signer));
       return new Response('not found', { status: 404 });
     },
     /**
@@ -39,7 +39,7 @@ export async function fakeDba({ audience = 'notjustme.us', namespace = 'notjustm
       const publicJwk = await exportPublicJwk(devicePair.publicKey);
       const t = now();
       const credential = await signCredential({
-        iss: ISSUER, sub: id, acct: account, aud: [audience], cid: `crd_${String(idx).padStart(10, '0')}`, jti: `crd_${idx}.1`,
+        iss: issuer, sub: id, acct: account, aud: [audience], cid: `crd_${String(idx).padStart(10, '0')}`, jti: `crd_${idx}.1`,
         iat: t, nbf: t, exp: t + 86400, cnf: { jkt: await jwkThumbprint(publicJwk) }, grants: [{ actions }],
         status: { status_list: { idx, uri: LIST } }, ver: 1,
       }, signer);

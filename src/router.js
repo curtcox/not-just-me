@@ -1,18 +1,44 @@
 /**
- * Routes for the notjustme.us Worker (src/index.js). In phase 0 it serves the holding page (static assets from frontend/,
- * which Cloudflare serves before the Worker runs) and a few JSON routes that deploys, live checks
- * and DBA's domain verification read. Every route is declared in ROUTES with its access, as in
- * devicebasedauth.org; a test fails for a route without one.
+ * Routes for the notjustme.us Worker (src/index.js). Static assets from frontend/ are served before
+ * the Worker runs. Every route is declared in ROUTES with its access, as in devicebasedauth.org; a
+ * test fails for a route without one. Access is `public`, `person` (any signed-in DBA device), or
+ * one of the audience's actions (`request`, `approve`, `manage`), checked against the device
+ * credential's grants (src/auth.js).
  */
+import { ACCESS, authorize, verifierFor } from './auth.js';
+import { VaultError } from './vault/errors.js';
+import { VAULT_HANDLERS } from './vault/service.js';
+import { stubs } from './vault/stubs.js';
 
 export const PUBLIC = 'public';
+const V1 = '/api/v1';
+const S = `${V1}/secrets/:id`;
+const R = `${S}/requests/:digest`;
 
 /** @type {{method: string, path: string, access: string, handler: string}[]} */
 export const ROUTES = [
   { method: 'GET', path: '/health', access: PUBLIC, handler: 'health' },
   { method: 'GET', path: '/version', access: PUBLIC, handler: 'version' },
   { method: 'GET', path: '/.well-known/devicebasedauth.json', access: PUBLIC, handler: 'dba-domain' },
+  { method: 'GET', path: `${V1}/config`, access: PUBLIC, handler: 'config' },
+  { method: 'GET', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-get' },
+  { method: 'PUT', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-put' },
+  { method: 'POST', path: `${V1}/me/keys`, access: ACCESS.PERSON, handler: 'me-keys' },
+  { method: 'POST', path: `${V1}/secrets`, access: ACCESS.MANAGE, handler: 'secret-create' },
+  { method: 'POST', path: `${V1}/invites/accept`, access: ACCESS.PERSON, handler: 'invite-accept' },
+  { method: 'GET', path: S, access: ACCESS.PERSON, handler: 'secret-get' },
+  { method: 'POST', path: `${S}/invites`, access: ACCESS.MANAGE, handler: 'secret-invite' },
+  { method: 'GET', path: `${S}/keys`, access: ACCESS.PERSON, handler: 'secret-keys' },
+  { method: 'POST', path: `${S}/versions`, access: ACCESS.MANAGE, handler: 'secret-version' },
+  { method: 'GET', path: `${S}/audit`, access: ACCESS.PERSON, handler: 'secret-audit' },
+  { method: 'POST', path: `${S}/requests`, access: ACCESS.REQUEST, handler: 'request-open' },
+  { method: 'GET', path: R, access: ACCESS.PERSON, handler: 'request-get' },
+  { method: 'POST', path: `${R}/statements`, access: ACCESS.APPROVE, handler: 'request-statement' },
+  { method: 'POST', path: `${R}/cancel`, access: ACCESS.REQUEST, handler: 'request-cancel' },
+  { method: 'POST', path: `${R}/release`, access: ACCESS.REQUEST, handler: 'request-release' },
+  { method: 'POST', path: `${R}/rekey`, access: ACCESS.REQUEST, handler: 'request-rekey' },
 ];
+const MAX_BODY = 64 * 1024;
 
 const SERVICE = 'not-just-me';
 
@@ -44,24 +70,78 @@ const HANDLERS = {
 };
 
 /**
- * The declared route for a request, or null.
+ * Matches a path against a pattern with `:name` segments.
+ * @returns {Record<string, string> | null} the parameters, or null
+ */
+function match(pattern, pathname) {
+  const a = pattern.split('/');
+  const b = pathname.split('/');
+  if (a.length !== b.length) return null;
+  const params = {};
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].startsWith(':')) {
+      if (!b[i] || b[i].length > 128) return null;
+      params[a[i].slice(1)] = decodeURIComponent(b[i]);
+    } else if (a[i] !== b[i]) return null;
+  }
+  return params;
+}
+
+/**
+ * The declared route for a request and its path parameters, or null.
  * @param {string} method
  * @param {string} pathname
+ * @returns {{route: typeof ROUTES[number], params: Record<string, string>} | null}
  */
 export function findRoute(method, pathname) {
-  return ROUTES.find((route) => route.path === pathname && (route.method === method || (method === 'HEAD' && route.method === 'GET'))) || null;
+  for (const route of ROUTES) {
+    if (route.method !== method && !(method === 'HEAD' && route.method === 'GET')) continue;
+    const params = match(route.path, pathname);
+    if (params) return { route, params };
+  }
+  return null;
+}
+
+async function readBody(request) {
+  if (request.method === 'GET' || request.method === 'HEAD') return undefined;
+  const text = await request.text();
+  if (!text) return undefined;
+  if (text.length > MAX_BODY) throw new VaultError(413, 'too_large', 'The body is too large');
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new VaultError(400, 'bad_json', 'The body is not JSON');
+  }
 }
 
 /**
  * Handles a request that no static asset matched.
  * @param {Request} request
  * @param {Record<string, any>} env
+ * @param {{verifier?: any, deps?: import('./vault/service.js').Deps}} [overrides] tests pass these
  * @returns {Promise<Response>}
  */
-export async function handle(request, env) {
+export async function handle(request, env, overrides = {}) {
   const url = new URL(request.url);
-  const route = findRoute(request.method, url.pathname);
-  if (route) return HANDLERS[route.handler](env, request);
-  if (ROUTES.some((r) => r.path === url.pathname)) return json({ error: 'Method not allowed', code: 'method_not_allowed' }, 405);
-  return json({ error: 'Not found', code: 'not_found' }, 404);
+  const found = findRoute(request.method, url.pathname);
+  if (!found) {
+    if (ROUTES.some((r) => match(r.path, url.pathname))) return json({ error: 'Method not allowed', code: 'method_not_allowed' }, 405);
+    return json({ error: 'Not found', code: 'not_found' }, 404);
+  }
+  const { route, params } = found;
+  if (HANDLERS[route.handler]) return HANDLERS[route.handler](env, request);
+  try {
+    let auth = null;
+    if (route.access !== PUBLIC) {
+      auth = await authorize(request, env, route.access, overrides.verifier || verifierFor(env));
+      if (!auth.ok) return json({ error: auth.message || auth.code, code: auth.code, reasons: auth.reasons }, auth.status);
+    }
+    const deps = overrides.deps || stubs(env);
+    const body = await readBody(request);
+    return json(await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, deps, env }));
+  } catch (error) {
+    if (error instanceof VaultError) return json({ error: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) }, error.status);
+    console.error(JSON.stringify({ level: 'error', route: route.handler, message: error.message }));
+    return json({ error: 'Internal error', code: 'internal' }, 500);
+  }
 }

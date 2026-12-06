@@ -13,6 +13,20 @@ directory = "frontend"
 [vars]
 ENVIRONMENT = "production"
 
+# One SecretDO per secret, one CustodianDO per DBA account (src/vault/durable-objects.js).
+# VAULT_HPKE_SECRET is a Worker secret (docs/ops/setup.md), never a var.
+[[durable_objects.bindings]]
+name = "SECRETS"
+class_name = "SecretDO"
+
+[[durable_objects.bindings]]
+name = "CUSTODIANS"
+class_name = "CustodianDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SecretDO", "CustodianDO"]
+
 [env.staging]
 name = "not-just-me-staging"
 workers_dev = false
@@ -21,11 +35,29 @@ routes = [{ pattern = "staging.notjustme.us", custom_domain = true }]
 [env.staging.vars]
 ENVIRONMENT = "staging"
 
+[[env.staging.durable_objects.bindings]]
+name = "SECRETS"
+class_name = "SecretDO"
+
+[[env.staging.durable_objects.bindings]]
+name = "CUSTODIANS"
+class_name = "CustodianDO"
+
 [env.local]
 name = "not-just-me-local"
 workers_dev = true
 routes = []
 
+# The local vault key is public and for local development only; staging and production use secrets.
 [env.local.vars]
 ENVIRONMENT = "local"
 DBA_ACCOUNT = "local-dev"
+VAULT_HPKE_SECRET = "0f0e0d0c0b0a09080706050403020100f0e0d0c0b0a090807060504030201000"
+
+[[env.local.durable_objects.bindings]]
+name = "SECRETS"
+class_name = "SecretDO"
+
+[[env.local.durable_objects.bindings]]
+name = "CUSTODIANS"
+class_name = "CustodianDO"

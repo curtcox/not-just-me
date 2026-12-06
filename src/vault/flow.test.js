@@ -1,0 +1,126 @@
+// The phase 2 flow end to end through the router: real DBA credentials and DPoP proofs from a fake
+// issuer, records over memory storage, and the client-side crypto from packages/core.
+import { describe, expect, it } from 'vitest';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { fakeDba } from '../../test-utils/fake-dba.js';
+import { vaultClient } from '../../test-utils/vault-client.js';
+import { generateKeyPair } from '../../packages/core/src/hpke.js';
+import { deal } from '../../packages/core/src/vault-crypto.js';
+import { statementDigest, verifierFor } from '../auth.js';
+import { handle } from '../router.js';
+import { MemoryStorage } from './memory-storage.js';
+import { PersonRecord } from './person.js';
+import { SecretRecord } from './secret.js';
+import { vaultKey } from './vault-key.js';
+
+const env = { ENVIRONMENT: 'production', DBA_ISSUER: 'https://dba.test', VAULT_HPKE_SECRET: '42'.repeat(32) };
+const procedure = { format: 'notjustme-procedure/1', id: 'everyday', require: { threshold: 2, of: [{ person: 'me' }, { person: 'wife' }, { person: 'brother' }] } };
+
+async function world() {
+  let clock = Date.parse('2026-12-07T16:00:00Z');
+  const seconds = () => Math.floor(clock / 1000);
+  const dba = await fakeDba({ now: seconds });
+  const verifier = verifierFor(env, { fetch: dba.fetch, now: seconds });
+  const stores = new Map();
+  const store = (key) => stores.get(key) || stores.set(key, new MemoryStorage()).get(key);
+  const vault = vaultKey(env);
+  const deps = {
+    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault }),
+    person: (account) => new PersonRecord(store(`p:${account}`)),
+    vault,
+  };
+  const client = vaultClient({ dba, origin: 'https://notjustme.us', transport: (request) => handle(request, env, { verifier, deps }), audience: 'notjustme.us', now: seconds });
+  return { ...client, dba, tick: (ms) => (clock += ms) };
+}
+
+async function family(w) {
+  const me = await w.person('acct_me', 'Me');
+  const wife = await w.person('acct_wife', 'Wife');
+  const brother = await w.person('acct_brother', 'Brother');
+  const { id, committed } = await w.createSecret(me, { wife, brother }, { procedure, value: '4921' });
+  expect(committed.status).toBe(200);
+  expect(committed.body.description[0]).toMatch(/any 2 of Me, wife and brother/);
+  return { id, me, wife, brother };
+}
+
+describe('phase 2 vault flow', () => {
+  it('creates, invites, deals, requests, approves, reveals and re-keys', async () => {
+    const w = await world();
+    const { id, me, wife, brother } = await family(w);
+    const opened = await w.openRequest(me, id, { purpose: 'Pay the property tax' });
+    expect(opened.body).toMatchObject({ state: 'open', matching_number: expect.stringMatching(/^\d\d$/) });
+    const { digest } = opened.body;
+    w.tick(60000);
+
+    expect((await w.approve(wife, id, digest)).body.state).toBe('open');
+    // The requester's own approval does not count (P1), so the release is not ready yet.
+    expect((await w.reveal(me, id, opened)).released.body.code).toBe('not_ready');
+    expect((await w.approve(brother, id, digest)).body.state).toBe('ready');
+
+    const { released, value, bytes } = await w.reveal(me, id, opened);
+    expect(released.body.releases.map((r) => r.holder).sort()).toEqual(['person:brother', 'person:wife', 'vault']);
+    expect(value).toBe('4921');
+
+    // Re-key at once: a new data key, version 2, same procedure. The request is closed.
+    expect((await w.rekey(me, id, digest, { procedure, value: bytes, version: 2 })).body.version).toBe(2);
+    expect((await w.reveal(me, id, opened)).released.body.code).toBe('not_ready');
+
+    const audit = (await wife.call('GET', `/api/v1/secrets/${id}/audit`)).body.entries.map((e) => e.kind);
+    expect(audit).toEqual(['secret.created', 'custodian.invited', 'custodian.joined', 'custodian.invited', 'custodian.joined', 'version.committed', 'request.opened', 'statement.accepted', 'statement.accepted', 'statement.accepted', 'statement.accepted', 'request.released', 'version.committed']);
+  });
+
+  it('refuses forged, replayed and borrowed statements', async () => {
+    const w = await world();
+    const { id, me, wife, brother } = await family(w);
+    const { digest } = (await w.openRequest(me, id)).body;
+    w.tick(60000);
+    // Brother's device answering in Wife's name (R3.2).
+    expect((await w.statement(brother, id, digest, { typ: 'notjustme-answer/1', person: 'wife', answer: 'approve' })).body.code).toBe('not_you');
+    // A statement whose digest is not in the proof is not signed.
+    const path = `/api/v1/secrets/${id}/requests/${digest}/statements`;
+    const own = { typ: 'notjustme-answer/1', aud: 'notjustme.us', request: digest, iat: Math.floor(Date.parse('2026-12-07T16:01:00Z') / 1000), jti: 'j-1', device: brother.device.id, person: 'brother', answer: 'approve' };
+    expect((await brother.call('POST', path, { body: own, nonce: 'something-else' })).body.code).toBe('statement_not_signed');
+    expect((await brother.call('POST', path, { body: own, nonce: statementDigest(own) })).status).toBe(200);
+    expect((await brother.call('POST', path, { body: own, nonce: statementDigest(own) })).body.error).toBe('statement replayed');
+    // A stranger learns nothing about the secret.
+    const stranger = await w.person('acct_stranger', 'Stranger');
+    expect((await stranger.call('GET', `/api/v1/secrets/${id}`)).status).toBe(404);
+    expect((await stranger.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).status).toBe(404);
+    // A revoked device is refused before anything else, once the cached status list expires.
+    w.dba.revoke(wife.device);
+    w.tick(301000);
+    expect((await wife.call('GET', `/api/v1/secrets/${id}`)).body.code).toBe('revoked');
+  });
+
+  it('ends a request when the others can no longer approve, and rehearses a drill without releasing', async () => {
+    const w = await world();
+    const { id, me, wife, brother } = await family(w);
+    const denied = (await w.openRequest(me, id)).body;
+    w.tick(60000);
+    expect((await w.approve(wife, id, denied.digest, { answer: 'deny' })).body.state).toBe('denied');
+
+    const drill = await w.openRequest(me, id, { kind: 'drill' });
+    w.tick(60000);
+    await w.approve(wife, id, drill.body.digest);
+    await w.approve(brother, id, drill.body.digest);
+    const { released } = await w.reveal(me, id, drill);
+    expect(released.body).toMatchObject({ kind: 'drill', ciphertext: null, releases: [] });
+    expect((await me.call('GET', `/api/v1/secrets/${id}/requests/${drill.body.digest}`)).body.state).toBe('rehearsed');
+  });
+
+  it("checks a dealing's shape and the vault's share before activating", async () => {
+    const w = await world();
+    const me = await w.person('acct_me', 'Me');
+    const id = (await me.call('POST', '/api/v1/secrets', { body: { label: 'X', person: 'me' } })).body.id;
+    const solo = { format: 'notjustme-procedure/1', id: 'solo', require: { person: 'me' } };
+    const keys = (await me.call('GET', `/api/v1/secrets/${id}/keys`)).body;
+    const commit = (body) => me.call('POST', `/api/v1/secrets/${id}/versions`, { body });
+    expect((await commit({ procedure: solo, ...deal({ secret: id, version: 7, procedure: solo, value: utf8ToBytes('x'), keys }) })).body.code).toBe('bad_vault_share');
+    const good = deal({ secret: id, version: 1, procedure: solo, value: utf8ToBytes('x'), keys });
+    expect((await commit({ procedure: solo, ...good, shares: good.shares.slice(1) })).body.code).toBe('bad_shares');
+    expect((await commit({ procedure, ...good })).body.code).toBe('not_custodian');
+    expect((await commit({ procedure: { ...solo, wait: { min_seconds: 60 }, time: { witness: 'clock', tz: 'America/Chicago', windows: [{ days: ['mon'], from: '09:00', to: '17:00' }] } }, ...good })).body.code).toBe('not_yet');
+    expect((await commit({ procedure: solo, ...good })).status).toBe(200);
+    expect((await me.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'sign', purpose: 'x', ephemeral_key: bytesToHex(generateKeyPair().publicKey) } })).body.code).toBe('bad_kind');
+  });
+});
