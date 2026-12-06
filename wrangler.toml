@@ -57,6 +57,8 @@ routes = []
 ENVIRONMENT = "local"
 DBA_ACCOUNT = "local-dev"
 VAULT_HPKE_SECRET = "0f0e0d0c0b0a09080706050403020100f0e0d0c0b0a090807060504030201000"
+# The local time witness: `npx wrangler dev -c witness/wrangler.toml --env local --port 8788`.
+WITNESSES = '[{"id":"clock","url":"http://localhost:8788"}]'
 
 [[env.local.durable_objects.bindings]]
 name = "SECRETS"

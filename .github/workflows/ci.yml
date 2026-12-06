@@ -26,3 +26,4 @@ jobs:
       - run: npm run test:e2e -- --trace off
       - run: npm run smoke:local
       - run: npx wrangler deploy --dry-run --outdir /tmp/njm-build
+      - run: npx wrangler deploy -c witness/wrangler.toml --dry-run --outdir /tmp/njm-witness-build

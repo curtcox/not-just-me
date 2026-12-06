@@ -17,9 +17,8 @@ GitHub environment secrets or your own shell.
 
 1. **Account A (vault)** is the account that holds the `notjustme.us` zone. Create an API token with
    *Workers Scripts: Edit*, *Workers Routes: Edit* and *Zone: Read* on `notjustme.us`.
-2. **Account B (witness)** is a separate Cloudflare account for the time witness (P5). Create it now,
-   so that phase 3 is not blocked. It needs no zone, and its token is stored only under the GitHub
-   environment `witness-prod`, which phase 3 adds.
+2. **Account B (witness)** is a separate Cloudflare account for the time witness (P5). It needs no
+   zone. Create an API token with *Workers Scripts: Edit* in account B only; step 9 sets it up.
 3. In GitHub, **Settings → Environments**, create:
    - `staging`, with secret `CLOUDFLARE_API_TOKEN` (account A token);
    - `production`, with the same secret, **required reviewers: you**, and deployment branches limited
@@ -55,6 +54,26 @@ GitHub environment secrets or your own shell.
    that the site serves the commit.
 8. Run **Deploy production** on `main` and approve it. It refuses unless staging already serves the
    same commit. The holding page is then live at https://notjustme.us.
+
+9. **The time witness** (STATUS W1) runs in account B on `workers.dev`:
+   - In GitHub, create environments `witness-staging` and `witness-production` (the latter with
+     **required reviewers: you**), each with secret `CLOUDFLARE_WITNESS_API_TOKEN` (the account B
+     token). Set the variable `CLOUDFLARE_WITNESS_ACCOUNT_ID` to the account B id.
+   - Give each witness its key, logged in to account B (`npx wrangler login`), a different key for
+     each environment:
+
+     ```bash
+     openssl rand -hex 32 | npx wrangler secret put WITNESS_SECRET -c witness/wrangler.toml --env staging
+     ```
+
+     ```bash
+     openssl rand -hex 32 | npx wrangler secret put WITNESS_SECRET -c witness/wrangler.toml
+     ```
+
+   - Run **Deploy time witness** for staging, then production. Note each `workers.dev` URL.
+   - Tell each vault where its witness is: set the variable `WITNESSES` under the GitHub environments
+     `staging` and `production` to `[{"id":"clock","url":"https://<the witness URL>"}]`, then deploy
+     the vault again. Check that `/api/v1/config` lists the witness.
 
 ## 3. devicebasedauth.org audience (F5)
 

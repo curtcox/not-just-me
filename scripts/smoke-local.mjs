@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Runs the phase 2 flow against the real Workers runtime: a fake DBA issuer on 127.0.0.1:8790,
- * `wrangler dev --env local` on :8787 pointed at it, and three scripted people (test-utils/vault-client.js).
- * It proves the Durable Objects, RPC and bindings work, which the Vitest suite replaces with memory
- * storage. Exit 0 on success.
+ * Runs the reveal flow against the real Workers runtime: a fake DBA issuer on 127.0.0.1:8790,
+ * `wrangler dev --env local` on :8787 and the time witness (witness/wrangler.toml) on :8788, both
+ * pointed at it, and three scripted people (test-utils/vault-client.js). It proves the Durable
+ * Objects, RPC, bindings and the vault-to-witness calls work, which the Vitest suite replaces with
+ * memory storage. Exit 0 on success.
  *
- *   node scripts/smoke-local.mjs            start both servers, run, stop them
- *   node scripts/smoke-local.mjs --running  wrangler dev is already running with DBA_ISSUER set
+ *   node scripts/smoke-local.mjs            start the servers, run, stop them
+ *   node scripts/smoke-local.mjs --running  both Workers are already running with DBA_ISSUER set
  */
 import { spawn } from 'node:child_process';
 import { startFakeDba } from './fake-dba-server.mjs';
@@ -14,6 +15,7 @@ import { vaultClient } from '../test-utils/vault-client.js';
 
 const ISSUER = 'http://127.0.0.1:8790';
 const ORIGIN = 'http://localhost:8787';
+const WITNESS = 'http://localhost:8788';
 
 async function waitFor(url, ms = 60000) {
   const end = Date.now() + ms;
@@ -32,13 +34,20 @@ async function main(argv) {
   const issuer = await startFakeDba({ port: 8790 });
   const { dba } = issuer;
 
-  let wrangler = null;
+  const workers = [];
   if (!argv.includes('--running')) {
-    wrangler = spawn('npx', ['wrangler', 'dev', '--env', 'local', '--port', '8787', '--var', `DBA_ISSUER:${ISSUER}`], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-    wrangler.stderr.on('data', (d) => process.env.SMOKE_VERBOSE && process.stderr.write(d));
+    for (const args of [
+      ['--env', 'local', '--port', '8787', '--inspector-port', '9230'],
+      ['-c', 'witness/wrangler.toml', '--env', 'local', '--port', '8788', '--inspector-port', '9231'],
+    ]) {
+      const child = spawn('npx', ['wrangler', 'dev', ...args, '--var', `DBA_ISSUER:${ISSUER}`], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      child.stderr.on('data', (d) => process.env.SMOKE_VERBOSE && process.stderr.write(d));
+      workers.push(child);
+    }
   }
   try {
     await waitFor(`${ORIGIN}/health`);
+    await waitFor(`${WITNESS}/health`);
     const config = await (await fetch(`${ORIGIN}/api/v1/config`)).json();
     if (config.dba_issuer !== ISSUER) throw new Error(`wrangler dev is not using the fake issuer: ${JSON.stringify(config)}`);
     // The Worker sees a Host of localhost:8787; DPoP proofs must name the URL it sees.
@@ -60,10 +69,22 @@ async function main(argv) {
     if (value !== 'correct horse') throw new Error(`reveal: ${JSON.stringify(released.body)}`);
     const audit = (await wife.call('GET', `/api/v1/secrets/${id}/audit`)).body.entries;
     console.log(`✓ revealed through wrangler dev (${id}, ${audit.length} audit entries)`);
+
+    // The same with a time condition: the witness Worker must sign the receipt and release its share.
+    const timed = { ...procedure, id: 'any-hour', time: { witness: 'clock', tz: 'America/Chicago', windows: [{ days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], from: '00:00', to: '23:59' }] } };
+    const second = await c.createSecret(me, { wife, brother }, { procedure: timed, value: 'battery staple' });
+    if (second.committed.status !== 200) throw new Error(`commit with witness: ${JSON.stringify(second.committed.body)}`);
+    const asked = await c.openRequest(me, second.id, { purpose: 'Smoke test with the witness' });
+    if (!asked.body.witness) throw new Error(`no witness receipt: ${JSON.stringify(asked.body)}`);
+    for (const who of [wife, brother]) await c.approve(who, second.id, asked.body.digest);
+    const withWitness = await c.reveal(me, second.id, asked);
+    // 23:59–00:00 in Chicago is outside the window; anything else must reveal.
+    if (withWitness.value !== 'battery staple') throw new Error(`reveal with witness: ${JSON.stringify(withWitness.released.body)}`);
+    console.log(`✓ revealed with the time witness's share (${second.id})`);
     return 0;
   } finally {
     await issuer.close();
-    if (wrangler) process.kill(-wrangler.pid, 'SIGTERM');
+    for (const child of workers) process.kill(-child.pid, 'SIGTERM');
   }
 }
 

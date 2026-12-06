@@ -1,0 +1,44 @@
+# The time witness (witness/wrangler.toml) in Cloudflare account B, apart from the vault (P5).
+# Manual only: the owner picks the environment, and the production environment needs approval.
+# Account B's token and id are separate secrets, so the vault's token can never deploy the witness.
+name: Deploy time witness
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: staging or production
+        required: true
+        type: choice
+        options: [staging, production]
+concurrency:
+  group: njm-witness-${{ inputs.environment }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: witness-${{ inputs.environment }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WITNESS_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_WITNESS_ACCOUNT_ID }}
+    steps:
+      # SHA-256 object IDs: check out with plain git (AGENTS.md).
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Deploy
+        run: |
+          if [ "${{ inputs.environment }}" = staging ]; then
+            npx wrangler deploy -c witness/wrangler.toml --env staging
+          else
+            npx wrangler deploy -c witness/wrangler.toml
+          fi

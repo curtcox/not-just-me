@@ -1,52 +1,84 @@
 # Time witness protocol
 
-**Draft** (STATUS S6). Built in phase 3 (W). The witness runs in a separate Cloudflare account (P5),
+**Draft** (STATUS S6). §1–3 and §6 are built (STATUS W1); §4 arrives with phase 4 and §5 later. The witness runs in a separate Cloudflare account (P5),
 so one compromised account cannot release two shares.
 
 The witness holds **one share** of each secret whose procedure has a `time` condition. It releases
 that share only when its own clock and its own check of the approvals agree. It never sees
 ciphertexts or other shares.
 
-## 1. Keys and enrolment
+## 1. Keys and versions
 
-- The witness publishes its keys at `/.well-known/notjustme-witness.json`:
-  - `{ id, sign_key, hpke_key, since }`;
-  - `sign_key` is an Ed25519 key for its receipts and countersignatures;
-  - `hpke_key` is a P-256 key that shares are wrapped to (spec/keys.md).
-- When a secret is created, its time share is wrapped to `hpke_key` with the usual AAD and stored by
-  the vault. The witness keeps only its private keys and, for each secret, the procedure versions it
-  has accepted (§4).
+- The witness publishes its keys at `GET /.well-known/notjustme-witness.json`:
+  - `{ id, sign_key, hpke_key }`;
+  - `sign_key` is an Ed25519 public key (hex) for its receipts and releases;
+  - `hpke_key` is a P-256 public key (hex, uncompressed) that its shares are wrapped to
+    (spec/keys.md), with key label `time:<id>`.
+- Both come from one Worker secret, `WITNESS_SECRET`, by HKDF (`witness/src/keys.js`).
+- Witness signatures are Ed25519 over the canonical JSON of the payload
+  (`packages/core/src/witness-protocol.js`).
+
+A version of a secret whose procedure names the witness reaches it before the vault stores it:
+
+```
+POST /v1/secrets/:secret/versions   { "doc": <version document>, "evidence": <evidence> }
+→ { "accepted": 1, "digest": "…" }
+```
+
+- The **version document** is `{ format: "notjustme-version/1", secret, version, procedure,
+  custodians }`, where `custodians` maps each joined person id to their DBA account.
+- The committing custodian's device signs it: a `notjustme-version/1` statement
+  (spec/statements.md) whose `request` is the document's digest and whose `person` is the signer's
+  own id. The statement travels in the body of the dealing call (`statement`), and that call's DPoP
+  proof carries its digest as the nonce.
+- **Evidence** is what the vault stores for every statement: `{ payload, credential, proof_jws, url }`.
+  Anyone can check it again later: the credential and the proof as of `payload.iat`, the proof's
+  nonce against the payload's digest, and the credential's revocation status now
+  (`src/evidence.js`).
+- The witness accepts a version only if the signer is one of its custodians and the procedure names
+  this witness. Until phase 4, a later version must keep the procedure and the custodians (a re-key);
+  the version statement may then be sent with the re-key call instead.
 
 ## 2. Opening receipt
 
 When a request opens, the vault asks the witness to timestamp it:
 
 ```
-POST /v1/receipts   { "request": <request without opened_at> }
-→ { "opened_at": 1796570000, "request": "<digest of the request with that opened_at>", "sig": "…" }
+POST /v1/secrets/:secret/receipts   { "request": <request without opened_at> }
+→ { "opened_at": 1796570000, "digest": "<digest of the request with that opened_at>", "signature": "…" }
 ```
 
-The witness signs `notjustme-receipt/1 ‖ digest`. Minimum waits and validity periods are measured from
-this time, so the vault cannot backdate a request to skip a wait.
+The witness signs `{ typ: "notjustme-receipt/1", witness, request: digest, opened_at }` and keeps the
+request. Minimum waits and validity periods are measured from this time, so the vault cannot backdate
+a request to skip a wait. The vault checks the signature and uses the witness's `opened_at`.
 
 ## 3. Release
 
 ```
-POST /v1/release   { "request": <request>, "receipt": …, "statements": [ … ], "wrapped_share": … }
+POST /v1/secrets/:secret/requests/:digest/release   { "statements": [<evidence>, …], "wrapped": "<its share, as dealt>" }
+→ { typ: "notjustme-witness-release/1", witness, request, path, wrapped, signature }
 ```
 
 The witness:
 
-1. Checks its own receipt, and that `procedure_version` is a version it accepted for the secret.
-2. Accepts the statements itself, exactly as the vault does (spec/statements.md §3, D3). It fetches
-   credential status from DBA directly.
-3. Runs `requestState` (spec/requests.md) with **its own clock** and the people part of the
-   procedure. Rate limits and place are the vault's and the anchor's to judge. The time conditions,
-   the wait and vetoes are its own.
-4. If the state is `ready`, it unwraps its share, re-wraps it to `ephemeral_key` with the digest as
-   AAD, and returns a `notjustme-release/1` statement signed by `sign_key`. Otherwise it returns the
-   evaluator's failures.
-5. It appends the decision to its own log (§5).
+1. Finds its own receipt for the request and the version it accepted.
+2. Checks every statement's evidence itself (D3): a custodian of that version, the statement sent to
+   the vault's or the witness's own statement URL, and no answer from the requester's device.
+3. Runs `requestState` (spec/requests.md) with **its own clock**, its own record of uses for rate
+   limits, and the procedure without its place condition (the anchor's to judge). Time windows,
+   exceptions, validity, the wait, vetoes and approvals are judged here too.
+4. If the state is `ready`, it unwraps its share, re-wraps it to the request's `ephemeral_key` with key
+   label `request:<digest>` (spec/keys.md §4), and signs the release. For a drill, `wrapped` is null.
+   Otherwise it answers `409 not_ready` with the evaluator's failures, which the vault passes on, so
+   the refusal names the failed requirement (R2.8).
+5. Asking again returns the same release.
+
+Custodians may also send answers, withdrawals and vetoes straight to the witness, so a vault cannot
+hide them:
+
+```
+POST /v1/secrets/:secret/requests/:digest/statements   { "evidence": <evidence> }
+```
 
 ## 4. Configuration changes
 
