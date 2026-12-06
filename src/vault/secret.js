@@ -18,6 +18,7 @@ import { check } from './errors.js';
 import { pad, people } from './util.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
 import { applying } from './applying.js';
+import { binding, checkFinalLoss, receivingKeys } from './bindings.js';
 import { checkPossession, drillResult, pathHealth } from './health.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, checkWitnessRelease, evidenceForWitness, versionEvidence } from './witnessing.js';
@@ -78,7 +79,7 @@ export class SecretRecord {
       anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account })),
       procedure: current?.procedure || null,
       description: current ? describeProcedure(current.procedure, names) : null,
-      my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}`) : [],
+      my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}` && !meta.disabled_keys?.includes(s.key_id)) : [],
       health: current ? pathHealth(meta, current) : null,
     };
   }
@@ -201,9 +202,12 @@ export class SecretRecord {
   async checkDealing(meta, version, dealing, peopleKeys) {
     const { procedure } = dealing;
     const witnesses = procedure?.time?.witness ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
-    const keys = { vault: this.context.vault, people: peopleKeys, witnesses, anchors: await this.anchorKeys(meta.owner) };
     const previous = version > 1 ? await this.version(version - 1) : null;
-    return checkDealing({ meta, version, dealing, keys, previous, people });
+    const receiving = receivingKeys(peopleKeys, previous, this.context.now(), meta.key_announced);
+    const keys = { vault: this.context.vault, people: receiving, witnesses, anchors: await this.anchorKeys(meta.owner) };
+    const shares = checkDealing({ meta, version, dealing, keys, previous, people });
+    checkFinalLoss(meta, procedure, receiving);
+    return shares;
   }
 
   /**
@@ -328,7 +332,7 @@ export class SecretRecord {
       description: describeProcedure(version.procedure, names),
       proposal: proposalView(r.proposal, names),
       commitments: version.commitments || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
-      me, my_shares: version.shares.filter((s) => s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account),
+      me, my_shares: version.shares.filter((s) => (s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account) && !meta.disabled_keys?.includes(s.key_id)),
     };
   }
 
@@ -476,4 +480,4 @@ export class SecretRecord {
 }
 
 // Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying);
+Object.assign(SecretRecord.prototype, applying, binding);

@@ -100,3 +100,23 @@ checks the value against it on every recovery. A dealer who swaps the value woul
 with `HMAC(F', value') = fingerprint`, which they cannot find. A swap is therefore detected at the
 next recovery at the latest; the earlier version's ciphertext and shares remain stored. Since `F`
 is random and secret, the fingerprint says nothing about a short value such as a PIN.
+
+## 7. Bindings (STATUS L3, R6, D8)
+
+Implemented by `src/vault/bindings.js`.
+
+- A **person-level leaf** (`person:x`) is wrapped to every enabled key of the person, so it is
+  **transferable**: a key added later receives shares from the next version. A secret announces each
+  new key of its custodians in its audit chain (`custodian.key_added`, with `receives_from`), and the
+  key receives shares only `TRANSFER_DELAY_MS` (7 days) after that, unless its owner holds no share
+  yet (R6.5). The vault serves `/keys` for a secret with that rule applied, and checks dealings
+  against it.
+- A **label-bound leaf** (`person:x#label`) goes only to the key with that label. Labels are never
+  reused, even after a key is disabled, so if the key is device-bound (`backup_eligible` false) the
+  binding is **non-transferable** (R6.3).
+- **Disabling** a key (`POST /me/keys/:key/disable`) takes effect at once on every secret of its owner
+  (`custodian.key_disabled`): the vault stops serving shares wrapped to it and leaves it out of new
+  versions (R6.7).
+- **Final loss (D8).** If only non-transferable leaves can satisfy a procedure, a version under it is
+  refused (`final_loss_consent`) until every person it names has consented to that procedure's digest
+  (`POST /secrets/:id/consent { procedure }`, `custodian.consented_final_loss`).

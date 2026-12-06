@@ -9,7 +9,8 @@ import { notify } from './notices.js';
 import { cleanSubscription, vapidKeys } from './push.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
-const publicKeys = (keys) => keys.map(({ key_id, label, public_key, backup_eligible, backup_state }) => ({ key_id, label, public_key, backup_eligible, backup_state }));
+/** A person's enabled keys, as dealers see them. */
+const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, label, public_key, backup_eligible, backup_state, created_at }) => ({ key_id, label, public_key, backup_eligible, backup_state, created_at }));
 
 /**
  * @typedef {object} Deps
@@ -59,7 +60,19 @@ export const VAULT_HANDLERS = {
   },
   'me-push-add': async ({ auth, body, deps, env }) => deps.person(auth.account).addSubscription(auth.account, cleanSubscription(body?.subscription, env), auth.device),
   'me-push-remove': async ({ auth, params, deps }) => deps.person(auth.account).removeSubscription(auth.account, params.sid),
-  'me-keys': async ({ auth, body, deps }) => deps.person(auth.account).addKey(auth.account, auth.device, body || {}, Date.now()),
+  // A new key is announced on every secret its owner belongs to (R6.5); a disabled one stops at once (R6.7).
+  'me-keys': async ({ auth, body, deps }) => {
+    const person = deps.person(auth.account);
+    const key = await person.addKey(auth.account, auth.device, body || {}, Date.now());
+    for (const id of (await person.profile(auth.account)).secrets) await deps.secret(id).keyAdded(auth.account, key);
+    return key;
+  },
+  'me-key-disable': async ({ auth, params, deps }) => {
+    const person = deps.person(auth.account);
+    const key = await person.disableKey(auth.account, params.key, Date.now());
+    for (const id of (await person.profile(auth.account)).secrets) await deps.secret(id).keyDisabled(auth.account, key.key_id);
+    return key;
+  },
 
   'secret-create': async ({ auth, body, deps }) => {
     const profile = await deps.person(auth.account).profile(auth.account);
@@ -82,8 +95,10 @@ export const VAULT_HANDLERS = {
     const witnesses = {};
     for (const { id } of deps.witness.list()) witnesses[id] = await deps.witness.keys(id).catch(() => undefined);
     const anchors = await deps.secret(secretId(params)).anchorKeys(auth.account);
-    return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people: await peopleKeys(deps, accounts), custodians: accounts, witnesses, anchors };
+    const people = await deps.secret(secretId(params)).receivers(auth.account, await peopleKeys(deps, accounts));
+    return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people, custodians: accounts, witnesses, anchors };
   },
+  'secret-consent': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).consentFinalLoss(auth.account, body?.procedure),
   'secret-checkin': async ({ auth, params, deps }) => deps.secret(secretId(params)).checkIn(auth.account),
   'secret-anchor': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addAnchor(auth.account, auth.device, body || {}, (await deps.person(auth.account).profile(auth.account)).keys),
   'secret-version': async ({ auth, params, body, deps }) => {

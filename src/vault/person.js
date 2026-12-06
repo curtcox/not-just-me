@@ -52,6 +52,22 @@ export class PersonRecord {
   }
 
   /**
+   * Disables a lost or stolen device's key at once (R6.7). Its label stays taken, so no other key can
+   * stand in for a binding to it (R6.3).
+   * @param {string} account
+   * @param {string} keyId
+   * @param {number} now ms
+   */
+  async disableKey(account, keyId, now) {
+    const p = await this.profile(account);
+    const key = p.keys.find((k) => k.key_id === keyId);
+    check(key, 404, 'unknown_key', 'No such key');
+    key.disabled_at ||= new Date(now).toISOString();
+    await this.storage.put('profile', p);
+    return key;
+  }
+
+  /**
    * Registers a browser for Web Push notices (an already cleaned PushSubscription).
    * @param {string} account
    * @param {{endpoint: string, keys: {p256dh: string, auth: string}}} subscription

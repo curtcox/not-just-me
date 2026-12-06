@@ -212,11 +212,14 @@ export function classifyChange(before, after) {
   compareRest(before, after, change);
   const oldPeople = people(before);
   const newPeople = people(after);
+  const removed = oldPeople.filter((p) => !newPeople.includes(p));
+  // Removing someone takes away their say, however the rest compares: always weakening (D10).
+  if (removed.length) change.weaken(`${removed.join(', ')} would no longer be asked`);
   return {
     class: weakens.length ? 'weakening' : strengthens.length ? 'strengthening' : 'neutral',
     strengthens,
     weakens,
-    removed_people: oldPeople.filter((p) => !newPeople.includes(p)),
+    removed_people: removed,
     added_people: newPeople.filter((p) => !oldPeople.includes(p)),
   };
 }

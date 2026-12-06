@@ -46,6 +46,13 @@ describe('classifyChange: people', () => {
     expect(result.strengthens.length).toBeGreaterThan(0);
   });
 
+  it('removing someone is weakening even when the rest is stricter (D10)', () => {
+    const r = classifyChange(p({ threshold: 2, of: people('me', 'wife', 'brother') }), p({ all: people('me', 'brother') }));
+    expect(r).toMatchObject({ class: 'weakening', removed_people: ['wife'] });
+    expect(r.weakens).toContain('wife would no longer be asked');
+    expect(requiredWaitDays(r)).toBe(30);
+  });
+
   it('adding an alternative weakens', () => {
     expect(cls(two, p({ any: [{ all: people('me', 'wife') }, { all: people('me', 'brother') }] }))).toBe('weakening');
   });

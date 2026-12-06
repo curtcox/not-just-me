@@ -6,6 +6,7 @@ import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { check } from './errors.js';
 import { reshares, reshareVersion } from './changes.js';
 import { pad, people } from './util.js';
+import { checkFinalLoss, receivingKeys } from './bindings.js';
 
 const REKEY_WINDOW_MS = 3600 * 1000;
 
@@ -43,7 +44,9 @@ export const applying = {
     check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
     const counts = [...approved, me].map((p) => `person:${p}`);
     const contributions = [...(await this.storage.list({ prefix: `c:${digest}:` })).values()].filter((c) => counts.includes(c.holder)).map((c) => c.contribution);
-    const keys = { vault: this.context.vault, people: peopleKeys, witnesses: {}, anchors: await this.anchorKeys(meta.owner) };
+    const receiving = receivingKeys(peopleKeys, version, this.context.now(), meta.key_announced);
+    checkFinalLoss(meta, r.proposal.procedure, receiving);
+    const keys = { vault: this.context.vault, people: receiving, witnesses: {}, anchors: await this.anchorKeys(meta.owner) };
     const { quorum, ...next } = reshareVersion({ secret: meta.id, version, next: meta.version + 1, procedure: r.proposal.procedure, contributions, vault: this.context.vault, keys });
     const reason = `change ${digest} (re-shared)`;
     await this.storage.put(`v:${pad(meta.version + 1, 6)}`, { version: meta.version + 1, ...next, statement: null, created_at: new Date(this.context.now()).toISOString(), created_by: me, reason });

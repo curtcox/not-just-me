@@ -87,7 +87,13 @@ async function homeView() {
     h('p', null, h('a.button', { href: '#/new' }, 'New secret')),
     noticesSection(me, act, route),
     h('h2', null, 'Your authenticators'),
-    h('ul', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.backup_eligible ? 'transferable via your platform account' : 'this device only'))),
+    h('ul.keys', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.disabled_at ? `disabled on ${new Date(k.disabled_at).toLocaleDateString()}` : k.backup_eligible ? 'transferable via your platform account' : 'this device only',
+      k.disabled_at ? null : [' ', h('button.danger', { 'aria-label': `Disable ${k.label}`, onclick: async () => {
+        if (!confirm(`Disable ${k.label}? Do this if the device is lost or stolen. It stops receiving pieces of your secrets at once, and cannot be turned back on.`)) return;
+        await act('Disabling', () => api('POST', `/me/keys/${k.key_id}/disable`));
+        route();
+      } }, 'Disable')]))),
+    h('p.small', null, 'A new device can receive your pieces of a secret a week after it is added, once everyone involved has been told.'),
   );
 }
 
