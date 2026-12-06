@@ -101,6 +101,13 @@ describe('evaluateRequest', () => {
     expect(evaluateRequest(limited, ok({ uses: ['2026-10-20T16:00:00Z'] })).ok).toBe(true);
   });
 
+  it("checks a dead man's switch, failing closed without a record (W3)", () => {
+    const dead = { ...OWNER, liveness: { person: 'me', after_days: 30 } };
+    expect(codes(evaluateRequest(dead, ok()))).toEqual(['liveness:no_check_in']);
+    expect(codes(evaluateRequest(dead, ok({ last_seen: { me: '2026-11-20T16:00:00Z' } })))).toEqual(['liveness:checked_in']);
+    expect(evaluateRequest(dead, ok({ last_seen: { me: '2026-10-01T16:00:00Z' } })).ok).toBe(true);
+  });
+
   it('checks weak place evidence for the right people', () => {
     const weak = { ...OWNER, place: { strength: 'weak', who: 'everyone', weak: { lat_e6: 41880000, lon_e6: -87630000, radius_m: 200 } } };
     const near = { lat: 41.8805, lon: -87.6305 };

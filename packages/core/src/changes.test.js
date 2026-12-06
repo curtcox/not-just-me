@@ -91,6 +91,15 @@ describe('classifyChange: conditions', () => {
     expect(cls(p(base, { time: week('09:00', '17:00') }), p(base, { time: { ...week('09:00', '17:00'), applies_to: 'release' } }))).toBe('weakening');
   });
 
+  it("classifies dead man's switch changes", () => {
+    const l = (after_days, person = 'me') => ({ liveness: { person, after_days } });
+    expect(cls(p(base), p(base, l(30)))).toBe('strengthening');
+    expect(cls(p(base, l(30)), p(base))).toBe('weakening');
+    expect(cls(p(base, l(30)), p(base, l(10)))).toBe('weakening');
+    expect(cls(p(base, l(10)), p(base, l(30)))).toBe('strengthening');
+    expect(cls(p(base, l(30)), p(base, l(30, 'wife')))).toBe('weakening');
+  });
+
   it('classifies place changes', () => {
     const witnessed = { strength: 'witnessed', anchor: 'house', who: 'requester' };
     const weak = (lat, radius_m, who = 'requester') => ({ strength: 'weak', who, weak: { lat_e6: Math.round(lat * 1e6), lon_e6: -87600000, radius_m } });

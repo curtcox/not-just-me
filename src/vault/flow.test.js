@@ -207,4 +207,49 @@ describe('phase 2 vault flow', () => {
     expect((await w.statement(anchor, id, digest, { typ: 'notjustme-release/1', holder: 'place:parents', wrapped })).body.state).toBe('ready');
     expect((await w.reveal(me, id, opened)).value).toBe('deed 7');
   });
+
+  it("releases under a dead man's switch only after the owner's silence, and a check-in stops it (W3)", async () => {
+    const w = await world();
+    const me = await w.person('acct_me', 'Me');
+    const wife = await w.person('acct_wife', 'Wife');
+    const brother = await w.person('acct_brother', 'Brother');
+    const dead = { format: 'notjustme-procedure/1', id: 'if-gone', require: { person: 'brother' }, liveness: { person: 'me', after_days: 30 } };
+    const { id, committed } = await w.createSecret(me, { wife, brother }, { procedure: dead, value: 'will is in the desk' });
+    expect(committed.body.description.join(' ')).toMatch(/Only if Me has not checked in for 30 days/);
+
+    // Devices' DBA credentials last a day, so after a month everyone signs in again.
+    const fresh = async (p) => {
+      const device = await w.dba.device(p.account);
+      return { ...p, device, call: (...args) => w.call(device, ...args) };
+    };
+    let people = { me, wife, brother };
+    const later = async (days) => {
+      w.tick(days * 86400e3);
+      people = Object.fromEntries(await Promise.all(Object.entries(people).map(async ([k, p]) => [k, await fresh(p)])));
+    };
+    const ask = async () => {
+      const { wife, brother } = people;
+      const opened = await w.openRequest(wife, id, { purpose: 'Me has been missing' });
+      await w.approve(brother, id, opened.body.digest);
+      return opened;
+    };
+    // The owner was here when the secret was made.
+    const early = await ask();
+    expect((await w.reveal(wife, id, early)).released.body.details.failures).toContainEqual(expect.objectContaining({ requirement: 'liveness', code: 'checked_in' }));
+    await wife.call('POST', `/api/v1/secrets/${id}/requests/${early.body.digest}/cancel`);
+
+    // 31 days of silence; then the owner checks in during the request, which stops it.
+    await later(31);
+    const second = await ask();
+    const before = (await people.wife.call('GET', `/api/v1/secrets/${id}/requests/${second.body.digest}`)).body;
+    expect(before.state, JSON.stringify(before.failures)).toBe('ready');
+    expect((await people.me.call('POST', `/api/v1/secrets/${id}/checkin`)).body.checked_in_at).toBeTruthy();
+    expect((await w.reveal(people.wife, id, second)).released.body.code).toBe('not_ready');
+    await people.wife.call('POST', `/api/v1/secrets/${id}/requests/${second.body.digest}/cancel`);
+
+    // Another 31 days of silence: the switch fires.
+    await later(31);
+    const third = await ask();
+    expect((await w.reveal(people.wife, id, third)).value).toBe('will is in the desk');
+  });
 });

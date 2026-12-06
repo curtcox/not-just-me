@@ -84,6 +84,7 @@ export const VAULT_HANDLERS = {
     const anchors = await deps.secret(secretId(params)).anchorKeys(auth.account);
     return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people: await peopleKeys(deps, accounts), custodians: accounts, witnesses, anchors };
   },
+  'secret-checkin': async ({ auth, params, deps }) => deps.secret(secretId(params)).checkIn(auth.account),
   'secret-anchor': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addAnchor(auth.account, auth.device, body || {}, (await deps.person(auth.account).profile(auth.account)).keys),
   'secret-version': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));

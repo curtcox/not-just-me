@@ -171,6 +171,17 @@ function compareRest(before, after, change) {
     if (rb.max > ra.max || rb.per_days < ra.per_days) change.weaken('the rate limit allows more uses');
     if (rb.max < ra.max || rb.per_days > ra.per_days) change.strengthen('the rate limit allows fewer uses');
   }
+  const la = before.liveness;
+  const lb = after.liveness;
+  if (la && !lb) change.weaken("the dead man's switch was removed");
+  if (!la && lb) change.strengthen("a dead man's switch was added");
+  if (la && lb) {
+    if (la.person !== lb.person) {
+      change.weaken("the dead man's switch watches someone else");
+      change.strengthen("the dead man's switch watches someone else");
+    } else if (lb.after_days < la.after_days) change.weaken("the dead man's switch fires sooner");
+    else if (lb.after_days > la.after_days) change.strengthen("the dead man's switch fires later");
+  }
   const purpose = (p) => (p.purpose === 'optional' ? 0 : 1);
   if (purpose(after) < purpose(before)) change.weaken('a purpose is no longer required');
   if (purpose(after) > purpose(before)) change.strengthen('a purpose is now required');

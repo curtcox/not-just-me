@@ -69,6 +69,7 @@ function peopleIn(node, out = []) {
  * @property {{person: string, at: string}[]} [vetoes] vetoes during the wait
  * @property {string[]} [uses] times this secret was used under this procedure before
  * @property {{anchor?: boolean, locations?: Record<string, {lat: number, lon: number}>}} [place] verified place evidence
+ * @property {Record<string, string>} [last_seen] when each person last checked in (for liveness)
  * @property {Record<string, string>} [names] display names for messages
  */
 
@@ -152,6 +153,13 @@ export function evaluateRequest(procedure, evidence) {
     const since = now - procedure.rate.per_days * DAY;
     const recent = (evidence.uses || []).filter((u) => Date.parse(u) > since && Date.parse(u) <= now).length;
     if (recent >= procedure.rate.max) fail('rate', 'rate_limited', `Already used ${recent} time${recent === 1 ? '' : 's'} in the last ${procedure.rate.per_days} days`);
+  }
+  // A dead man's switch (R2.6): only after the person has been silent long enough. No record denies.
+  const live = procedure.liveness;
+  if (live) {
+    const seen = Date.parse(evidence.last_seen?.[live.person] ?? '');
+    if (Number.isNaN(seen)) fail('liveness', 'no_check_in', `There is no record of when ${name(live.person)} last checked in`);
+    else if (now - seen < live.after_days * DAY) fail('liveness', 'checked_in', `${name(live.person)} checked in on ${new Date(seen).toISOString().slice(0, 10)}; this needs ${live.after_days} days without a check-in`);
   }
   if (procedure.purpose !== 'optional' && !(evidence.purpose || '').trim()) fail('purpose', 'purpose_missing', 'A purpose must be given');
 

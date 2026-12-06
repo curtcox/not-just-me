@@ -72,6 +72,7 @@ export class SecretRecord {
     return {
       id: meta.id, label: meta.label, status: meta.status, owner: meta.owner === account, me, version: meta.version, head: meta.head,
       custodians: Object.entries(meta.custodians).map(([id, c]) => ({ id, name: c.name, joined: !!c.account })),
+      checked_in_at: meta.checkins?.[me] || null,
       anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account })),
       procedure: current?.procedure || null,
       description: current ? describeProcedure(current.procedure, names) : null,
@@ -172,6 +173,20 @@ export class SecretRecord {
     return this.view(account);
   }
 
+  /**
+   * A custodian says they are alive and well (STATUS W3). It resets any dead man's switch that
+   * watches them, including for requests already open.
+   * @param {string} account
+   */
+  async checkIn(account) {
+    const meta = await this.meta();
+    const me = this.personOf(meta, account);
+    meta.checkins = { ...meta.checkins, [me]: new Date(this.context.now()).toISOString() };
+    await this.log(meta, 'custodian.checked_in', { person: me });
+    await this.storage.put('meta', meta);
+    return this.view(account);
+  }
+
   /** The anchors' public keys, for dealing. */
   async anchorKeys(account) {
     const meta = await this.meta();
@@ -189,6 +204,7 @@ export class SecretRecord {
     check(!problems.length, 400, 'bad_procedure', 'The procedure is not valid', { problems });
     if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
     const witnesses = procedure.time ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
+    if (procedure.liveness) check(meta.custodians[procedure.liveness.person]?.account, 400, 'not_custodian', `${procedure.liveness.person} has not joined this secret`);
     for (const p of people(procedure)) check(meta.custodians[p]?.account, 400, 'not_custodian', `${p} has not joined this secret`);
     check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 400, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
     check(Array.isArray(shares), 400, 'bad_shares', 'shares must be a list');
@@ -283,8 +299,10 @@ export class SecretRecord {
   async stateOf(meta, r) {
     const v = await this.version(r.request.procedure_version);
     const uses = meta.uses.map((u) => u.at);
+    // A check-in, or the secret's creation, is a sign of life (STATUS W3).
+    const last_seen = Object.fromEntries(Object.keys(meta.custodians).map((p) => [p, meta.checkins?.[p] || meta.created_at]));
     const anchored = Object.values(r.releases).some((x) => x.holder === `place:${v.procedure.place?.anchor}`);
-    const result = requestState({ procedure: v.procedure, request: r.request, statements: r.statements.map((s) => s.payload), place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, names: Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name])) });
+    const result = requestState({ procedure: v.procedure, request: r.request, statements: r.statements.map((s) => s.payload), place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names: Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name])) });
     return { ...result, version: v };
   }
 
@@ -366,7 +384,8 @@ export class SecretRecord {
     const all = Object.entries(meta.custodians).filter(([, c]) => c.account).map(([person, c]) => ({ person, account: c.account }));
     const requester = r.request.requester;
     const targets = event === 'ready' || event === 'closed' ? all.filter((t) => t.person === requester) : all.filter((t) => t.person !== requester);
-    return { label: meta.label, requester: meta.custodians[requester]?.name || requester, kind: r.request.kind, targets };
+    const { procedure } = await this.version(r.request.procedure_version);
+    return { label: meta.label, requester: meta.custodians[requester]?.name || requester, kind: r.request.kind, targets, watched: procedure.liveness?.person ?? null };
   }
 
   /**

@@ -10,7 +10,7 @@ export const MAX_DEPTH = 8;
 export const MAX_LEAVES = 64;
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
-const TOP = ['format', 'id', 'label', 'require', 'time', 'place', 'wait', 'rate', 'purpose', 'self_approval'];
+const TOP = ['format', 'id', 'label', 'require', 'time', 'place', 'wait', 'rate', 'liveness', 'purpose', 'self_approval'];
 const TIME = ['witness', 'tz', 'windows', 'exceptions', 'applies_to', 'not_before', 'not_after'];
 const PLACE = ['strength', 'anchor', 'who', 'weak'];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -203,6 +203,10 @@ export function validateProcedure(procedure) {
   if (r !== undefined && !(isObject(r) && Object.keys(r).length === 2 && Number.isInteger(r.max) && r.max >= 1 && r.max <= 100 && Number.isInteger(r.per_days) && r.per_days >= 1 && r.per_days <= 3650)) {
     problems.push({ path: 'rate', code: 'invalid_rate', message: 'rate is { max: 1–100, per_days: 1–3650 }' });
   }
+  const l = procedure.liveness;
+  if (l !== undefined && !(isObject(l) && Object.keys(l).sort().join() === 'after_days,person' && ID.test(l.person ?? '') && Number.isInteger(l.after_days) && l.after_days >= 1 && l.after_days <= 3650)) {
+    problems.push({ path: 'liveness', code: 'invalid_liveness', message: 'liveness is { person: id, after_days: 1–3650 }' });
+  }
   if (procedure.purpose !== undefined && !['required', 'optional'].includes(procedure.purpose)) problems.push({ path: 'purpose', code: 'invalid_value', message: 'purpose must be required or optional' });
   if (procedure.self_approval !== undefined && typeof procedure.self_approval !== 'boolean') problems.push({ path: 'self_approval', code: 'invalid_value', message: 'self_approval must be true or false' });
   if (problems.length) return problems;
@@ -280,6 +284,7 @@ export function describeProcedure(procedure, names = {}) {
     sentences.push(`The secret is released no sooner than ${formatDuration(wait.min_seconds)} after the request${veto}.`);
   }
   if (procedure.rate) sentences.push(procedure.rate.max === 1 ? `At most once every ${procedure.rate.per_days} days.` : `At most ${procedure.rate.max} times every ${procedure.rate.per_days} days.`);
+  if (procedure.liveness) sentences.push(`Only if ${name(procedure.liveness.person)} has not checked in for ${procedure.liveness.after_days} day${procedure.liveness.after_days === 1 ? '' : 's'} (a dead man's switch).`);
   if (procedure.self_approval) sentences.push("The requester's own approval counts, with a different factor from the one used to ask.");
   sentences.push(procedure.purpose === 'optional' ? 'A purpose may be given.' : 'A purpose must be given.');
   return sentences;

@@ -7,11 +7,11 @@
 import { broadcast, noticeText } from './push.js';
 
 /** The message for an event. */
-export function message(event, { label, requester, kind }, url) {
+export function message(event, { label, requester, kind }, url, { watched = false } = {}) {
   const what = noticeText(label, 48);
   const who = noticeText(requester, 40);
   const texts = {
-    opened: kind === 'drill' ? `${who} started a drill for ${what}` : `${who} asks to use ${what}`,
+    opened: kind === 'drill' ? `${who} started a drill for ${what}` : watched ? `${who} asks to use ${what}. If you are well, open this to check in and stop it.` : `${who} asks to use ${what}`,
     ready: `Approved: you can ${kind === 'drill' ? 'finish the drill for' : 'reveal'} ${what}`,
     closed: `Your request for ${what} has ended`,
     released: `${who} used ${what}`,
@@ -40,7 +40,8 @@ export async function notify(env, deps, secret, digest, event) {
         results.push({ person: target.person, event, sent: 0, failed: 0, statuses: [], reason: 'no_browser' });
         continue;
       }
-      const sent = await broadcast(env, subscriptions, msg);
+      // The person a dead man's switch watches hears how to stop it: a check-in link.
+      const sent = await broadcast(env, subscriptions, target.person === info.watched ? message(event, info, msg.url, { watched: true }) : msg);
       for (const s of sent.filter((x) => x.gone)) await person.removeSubscription(target.account, s.id);
       results.push({ person: target.person, event, sent: sent.filter((x) => x.ok).length, failed: sent.filter((x) => !x.ok).length, statuses: sent.map((x) => x.status) });
     }

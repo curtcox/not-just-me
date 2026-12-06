@@ -67,6 +67,7 @@ is refused; write `any(all(me, brother), all(wife, me), all(wife, brother))` or
 | `wait.min_seconds` | 0 – 31,536,000 (one year). Measured from the time witness's timestamp of the request when there is one. | Witness, else vault |
 | `wait.veto` | `any_custodian` (default) or `none` | Vault |
 | `rate` | `{ max: 1–100, per_days: 1–3650 }` | Vault |
+| `liveness` | `{ person, after_days: 1–3650 }`: a dead man's switch. Usable only if that custodian has not checked in for `after_days` (R2.6). The secret's creation counts as a check-in; with no record at all it denies (R2.10). A check-in during a request stops it. | Vault |
 | `purpose` | `required` (default) or `optional` | Vault |
 | `self_approval` | `false` (default, P1) or `true` | Vault |
 
