@@ -16,7 +16,7 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 |----|------|-------|
 | F1 | Repository conventions: AGENTS.md, lint, Vitest, Playwright, file-size check, pre-push hook | ✅ |
 | F2 | CI workflow (`ci.yml`): file sizes, lint, unit tests, audit, browser tests, Worker build | ✅ |
-| F3 | GitHub Pages status site, first version (plan, STATUS, decisions, CI results) | 🟨 Generator and `pages.yml` built: overview, web gate, parity, builds, live checks, UI gallery. **Left (owner)**: set Pages source to GitHub Actions and merge to `main` (setup §1) |
+| F3 | GitHub Pages status site, first version (plan, STATUS, decisions, CI results) | ✅ Published by `pages.yml` from `main` (deploy job green since 2026-12-06) |
 | F4 | Cloudflare accounts A (vault) and B (witness); holding page on notjustme.us; staging subdomain | 🟨 Worker, holding page, `/health`, `/version`, staging and production deploy workflows built. **Left (owner)**: accounts, token, GitHub environments and variables, first deploys (setup §2) |
 | F5 | Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) | 🟨 Audience definitions, a validated registration script and the G6 request text are ready. **Left (owner)**: API key, register both audiences, file G6 in DBA (setup §3) |
 
@@ -28,10 +28,10 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 | S2 | Spike: re-sharing without reconstruction | ✅ GO: verifiable re-sharing with nested Feldman commitments ([write-up](done/spike-s2-resharing.md)) |
 | S3 | Spike: threshold signing over general access structures | ✅ GO for Ed25519 (standard signatures, any structure); ECDSA no-go for now ([write-up](done/spike-s3-threshold-signing.md)) |
 | S4 | Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) | ⬜ |
-| S5 | Spike: anchor-mode proximity by QR code and Web Bluetooth | ⬜ |
+| S5 | Spike: anchor-mode proximity by QR code and Web Bluetooth | ✅ GO for rotating, request-bound QR codes ("seen at the place"); Bluetooth deferred to phase 3 ([write-up](done/spike-s5-anchor-proximity.md)) |
 | S6 | `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol | 🟨 procedure.md, sharing.md, keys.md, changes.md drafted |
 | S7 | `docs/threat-model.md` | 🟨 Written. **Left (owner)**: review |
-| S8 | `packages/core` with property tests and vectors | 🟨 procedure validation, effective tree, plain language; nested Shamir with correctness and exhaustive secrecy tests; HPKE (interop-tested), PRF leaf keys, bound share wrapping; audit chain; change classifier; evaluator (DST-aware windows, named failures); conformance vectors for all six |
+| S8 | `packages/core` with property tests and vectors | ✅ procedure validation, effective tree, plain language; nested Shamir with correctness and exhaustive secrecy tests; HPKE (interop-tested), PRF leaf keys, bound share wrapping; audit chain; change classifier; evaluator (DST-aware windows, named failures); conformance vectors for all six |
 
 ## Phase 2: vault MVP (reveal short values)
 
