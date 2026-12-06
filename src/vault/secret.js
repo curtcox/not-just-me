@@ -48,7 +48,12 @@ export class SecretRecord {
 
   async meta() {
     const meta = await this.storage.get('meta');
-    check(meta, 404, 'not_found', 'No such secret');
+    check(meta && !meta.purged_at, 404, 'not_found', 'No such secret');
+    // Records end with the retention period after destruction (P8).
+    if (meta.delete_after && this.context.now() >= Date.parse(meta.delete_after)) {
+      await this.purge(meta);
+      check(false, 404, 'not_found', 'No such secret');
+    }
     return meta;
   }
 
@@ -199,13 +204,13 @@ export class SecretRecord {
   }
 
   /** Checks a dealing (src/vault/dealing.js) against this secret and its previous version. */
-  async checkDealing(meta, version, dealing, peopleKeys) {
+  async checkDealing(meta, version, dealing, peopleKeys, rotation = false) {
     const { procedure } = dealing;
     const witnesses = procedure?.time?.witness ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
     const previous = version > 1 ? await this.version(version - 1) : null;
     const receiving = receivingKeys(peopleKeys, previous, this.context.now(), meta.key_announced);
     const keys = { vault: this.context.vault, people: receiving, witnesses, anchors: await this.anchorKeys(meta.owner) };
-    const shares = checkDealing({ meta, version, dealing, keys, previous, people });
+    const shares = checkDealing({ meta, version, dealing, keys, previous, people, rotation });
     checkFinalLoss(meta, procedure, receiving);
     return shares;
   }
@@ -224,8 +229,8 @@ export class SecretRecord {
     return this.commit(meta, 1, dealing, peopleKeys, account, 'first', auth);
   }
 
-  async commit(meta, version, dealing, peopleKeys, account, reason, auth) {
-    const shares = await this.checkDealing(meta, version, dealing, peopleKeys);
+  async commit(meta, version, dealing, peopleKeys, account, reason, auth, { rotation = false } = {}) {
+    const shares = await this.checkDealing(meta, version, dealing, peopleKeys, rotation);
     const by = this.personOf(meta, account);
     const signed = versionEvidence({ meta, version, procedure: dealing.procedure, fingerprint: dealing.fingerprint, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) });
     // The witness must hold the version before it exists here, or its share could never be used.
@@ -250,8 +255,9 @@ export class SecretRecord {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     check(meta.status === 'active', 409, 'not_active', 'The secret has no version yet');
-    check(KINDS.includes(kind) && ['reveal', 'drill', 'change'].includes(kind), 400, 'bad_kind', 'Requests may reveal, drill or change the procedure');
+    check(KINDS.includes(kind) && ['reveal', 'drill', 'change', 'rotate', 'destroy'].includes(kind), 400, 'bad_kind', 'Requests may reveal, drill, change the procedure, rotate or destroy');
     const current = await this.version(meta.version);
+    check(!['rotate', 'destroy'].includes(kind) || !current.procedure.time, 409, 'witness_unsupported', 'Rotating or destroying a secret kept by a time witness arrives later');
     let proposed = null;
     if (kind === 'change') {
       // One change at a time, so concurrent changes cannot combine into something nobody approved (R7.8).
@@ -355,6 +361,8 @@ export class SecretRecord {
     check(result.ok, 400, 'bad_statement', result.reason);
     check(payload.device === auth.device, 400, 'bad_statement', 'The statement names another device');
     if (payload.typ === 'notjustme-release/1') {
+      // Shares go to the requester only when they need them: a reveal, or a change recovered (L1).
+      check(r.request.kind === 'reveal' || (r.request.kind === 'change' && !reshares(version, r)), 409, 'no_release', `Nothing is released for a ${r.request.kind} request`);
       const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
       check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 403, 'not_your_share', 'You can release only your own shares');
       const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
@@ -438,6 +446,7 @@ export class SecretRecord {
     check(r.request.requester === me, 403, 'requester_only', 'Only the requester receives the release');
     const { state, failures, approved, version } = await this.stateOf(meta, r);
     check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
+    check(!['rotate', 'destroy'].includes(r.request.kind), 409, 'not_a_use', `A ${r.request.kind} request is applied with its own call, not released`);
     check(!reshares(version, r), 409, 'reshare_instead', 'This change is applied by re-sharing, so nobody needs to see the value');
     const tree = effectiveTree(version.procedure);
     const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');

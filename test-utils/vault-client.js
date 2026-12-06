@@ -135,6 +135,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     if (answered.status !== 200 || answer !== 'approve') return answered;
     if (view.reshare) return contributeTo(who, id, digest, view);
     if (view.request.kind === 'drill') return prove(who, id, digest, view);
+    if (!['reveal', 'change'].includes(view.request.kind)) return answered;
     const wrapped = Object.fromEntries(view.my_shares.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest, commitments: view.commitments })]));
     return statement(who, id, digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
   }
@@ -149,11 +150,21 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return { released, value: new TextDecoder().decode(value), bytes: value, fingerprintKey };
   }
 
+  /** Rotates the value once a rotate request is ready: a new value, a new fingerprint key (R1.6). */
+  async function rotate(who, id, opened, value) {
+    const me = (await who.call('GET', `/api/v1/secrets/${id}`)).body.me;
+    const procedure = (await who.call('GET', `/api/v1/secrets/${id}`)).body.procedure;
+    const fingerprintKey = crypto.getRandomValues(new Uint8Array(32));
+    const out = await commitVersion(who, me, `/api/v1/secrets/${id}/requests/${opened.body.digest}/rotate`, { id, version: opened.body.request.procedure_version + 1, procedure, value: utf8ToBytes(value), fingerprintKey });
+    if (out.status === 200) fingerprintKeys.set(id, fingerprintKey);
+    return out;
+  }
+
   /** Re-keys after a reveal: the same value and procedure under a new data key, as the next version. */
   async function rekey(who, id, digest, { procedure, value, version, fingerprintKey }) {
     const me = (await who.call('GET', `/api/v1/secrets/${id}`)).body.me;
     return commitVersion(who, me, `/api/v1/secrets/${id}/requests/${digest}/rekey`, { id, version, procedure, value, fingerprintKey });
   }
 
-  return { call, person, createSecret, commitVersion, openRequest, proposeChange, applyChange, reshare, contributeTo, prove, statement, approve, reveal, rekey };
+  return { call, person, createSecret, commitVersion, openRequest, proposeChange, applyChange, reshare, contributeTo, prove, rotate, statement, approve, reveal, rekey };
 }

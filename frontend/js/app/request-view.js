@@ -18,7 +18,9 @@ let timer = null;
 async function approve(secret, view, me) {
   await act('Unlocking your share', async () => {
     await sendStatement(secret, view.digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'approve' });
-    await (view.reshare ? contributeMine(secret, view, me) : view.request.kind === 'drill' ? proveMine(secret, view, me) : releaseMine(secret, view, me));
+    if (view.reshare) await contributeMine(secret, view, me);
+    else if (view.request.kind === 'drill') await proveMine(secret, view, me);
+    else if (['reveal', 'change'].includes(view.request.kind)) await releaseMine(secret, view, me);
   });
   route();
 }
@@ -132,6 +134,21 @@ async function applyChange(secret, view, me) {
   route();
 }
 
+/** Once a rotate request is approved: the new value, locked under the same procedure (R1.6). */
+function rotateForm(secret, view) {
+  const value = h('textarea#new-value', { required: true, rows: 3, maxlength: 4000, autocomplete: 'off', spellcheck: 'false' });
+  return h('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    await act('Locking the new value', async () => {
+      const info = await api('GET', `/secrets/${secret}`);
+      const bytes = new TextEncoder().encode(value.value);
+      value.value = '';
+      await commitVersion(`/secrets/${secret}/requests/${view.digest}/rotate`, { secret, version: view.request.procedure_version + 1, procedure: info.procedure, value: bytes, person: view.me });
+    });
+    route();
+  } }, h('label', { for: 'new-value' }, 'The new value'), value, h('button.primary', { type: 'submit' }, 'Replace it'));
+}
+
 /** What a proposed change does and what it needs, for everyone deciding on it. */
 function proposalBlock(proposal, names, reshare) {
   const removed = proposal.removed_people.map((p) => names[p] || p);
@@ -189,7 +206,7 @@ export async function requestView(secret, digest, me) {
       h('dt', null, 'Asked by'), h('dd', null, names[view.request.requester]),
       h('dt', null, 'For'), h('dd', null, view.request.purpose),
       h('dt', null, 'When'), h('dd', null, when),
-      h('dt', null, 'Kind'), h('dd', null, { drill: 'Drill: nothing is revealed', change: 'Change what it takes' }[view.request.kind] || 'Reveal'),
+      h('dt', null, 'Kind'), h('dd', null, { drill: 'Drill: nothing is revealed', change: 'Change what it takes', rotate: 'Replace the value', destroy: 'Destroy it for good' }[view.request.kind] || 'Reveal'),
       view.witness ? [h('dt', null, 'Time kept by'), h('dd', null, `${view.witness.id}, an independent witness`)] : null),
     h('p.matching', null, mine ? 'Read this number to the people approving: ' : `Check that ${names[view.request.requester]} sees the same number: `, h('strong#matching', null, view.matching_number)),
     change && view.proposal ? proposalBlock(view.proposal, names, view.reshare) : null,
@@ -216,13 +233,19 @@ export async function requestView(secret, digest, me) {
       route();
     } }, "I'm well: check in") : null,
     // During a wait, any custodian can stop the request (R2.4); the witness honours it too.
-    ((change && view.proposal?.wait_seconds) || (info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none')) && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
+    ((change && view.proposal?.wait_seconds) || view.request.kind === 'destroy' || (info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none')) && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
       if (!confirm('Stop this request? It cannot be used, and the person asking must start again.')) return;
       await act('Stopping', () => sendStatement(secret, digest, { typ: 'notjustme-veto/1', person: view.me }));
       route();
     } }, 'Stop this request') : null,
+    mine && view.request.kind === 'rotate' && view.state === 'ready' ? rotateForm(secret, view) : null,
+    mine && view.request.kind === 'destroy' && view.state === 'ready' ? h('button.big.danger#destroy', { onclick: async () => {
+      if (!confirm(`Destroy ${info.label} for good? Nobody will ever be able to use it again.`)) return;
+      await act('Destroying', () => api('POST', `/secrets/${secret}/requests/${digest}/destroy`));
+      location.hash = `#/s/${secret}`;
+    } }, 'Destroy it') : null,
     mine && change && view.state === 'ready' ? h('button.primary.big#apply', { onclick: () => applyChange(secret, view, me) }, 'Apply the change') : null,
-    mine && !change && view.state === 'ready' ? h('button.primary.big#reveal', { onclick: () => reveal(secret, view, out, me) }, view.request.kind === 'drill' ? 'Finish the drill' : 'Reveal') : null,
+    mine && ['reveal', 'drill'].includes(view.request.kind) && view.state === 'ready' ? h('button.primary.big#reveal', { onclick: () => reveal(secret, view, out, me) }, view.request.kind === 'drill' ? 'Finish the drill' : 'Reveal') : null,
     mine && ['open', 'ready'].includes(view.state) ? h('button#cancel', { onclick: async () => { await act('Cancelling', () => api('POST', `/secrets/${secret}/requests/${digest}/cancel`)); route(); } }, 'Cancel request') : null,
     out,
     h('p', null, h('a', { href: `#/s/${secret}` }, `Back to ${info.label}`)),

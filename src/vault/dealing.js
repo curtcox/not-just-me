@@ -18,10 +18,11 @@ const MAX_COMMITMENTS_CHARS = 64 * 1024;
 
 /**
  * Checks a dealing and returns the shares to store.
- * @param {{meta: any, version: number, dealing: {procedure: any, ciphertext: any, shares: any[], commitments: any, fingerprint: string}, keys: {vault: {key_id: string, public_key: string, secretKey: Uint8Array}, people: Record<string, any[]>, witnesses: Record<string, any>, anchors: Record<string, any>}, previous: any, people: (procedure: any) => string[]}} input
- *   keys: the receiving keys, with the vault's own secret key; previous: the version before, if any
+ * @param {{rotation?: boolean, meta: any, version: number, dealing: {procedure: any, ciphertext: any, shares: any[], commitments: any, fingerprint: string}, keys: {vault: {key_id: string, public_key: string, secretKey: Uint8Array}, people: Record<string, any[]>, witnesses: Record<string, any>, anchors: Record<string, any>}, previous: any, people: (procedure: any) => string[]}} input
+ *   keys: the receiving keys, with the vault's own secret key; previous: the version before, if any;
+ *   rotation: a new value, so a new fingerprint (R1.6)
  */
-export function checkDealing({ meta, version, dealing: { procedure, ciphertext, shares, commitments, fingerprint }, keys, previous, people }) {
+export function checkDealing({ meta, version, dealing: { procedure, ciphertext, shares, commitments, fingerprint }, keys, previous, people, rotation = false }) {
   const problems = validateProcedure(procedure);
   check(!problems.length, 400, 'bad_procedure', 'The procedure is not valid', { problems });
   if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
@@ -39,7 +40,7 @@ export function checkDealing({ meta, version, dealing: { procedure, ciphertext, 
   const checks = JSON.stringify(commitments || null).length <= MAX_COMMITMENTS_CHARS ? commitmentsFromJson(commitments) : null;
   check(checks && verifyDealing(tree, checks), 400, 'bad_commitments', 'commitments must describe one consistent dealing over the procedure');
   check(typeof fingerprint === 'string' && /^[0-9a-f]{64}$/.test(fingerprint), 400, 'bad_fingerprint', 'fingerprint must be 64 hex digits');
-  check(!previous?.fingerprint || previous.fingerprint === fingerprint, 409, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
+  check(rotation || !previous?.fingerprint || previous.fingerprint === fingerprint, 409, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
   const own = shares.find((s) => s.holder === 'vault');
   let mine;
   try {

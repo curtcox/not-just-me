@@ -87,3 +87,25 @@ before the secret is needed.
 The secret's view carries its **health**: when each person last proved their share, whether the
 people proven so far could open it (the vault, the time witness and anchors counted as working),
 and **depends_on**, the people without whom nobody could open it (T5).
+
+## 6. Rotation, destruction and retention (R1.6, R1.7, P8, STATUS L4)
+
+- **Rotate** (`kind: "rotate"`) is judged as a use. Nothing is released for it (`no_release`,
+  `not_a_use`). Once it is ready, its requester deals a new value under the same procedure as the next
+  version (`POST …/rotate`), with a new fingerprint key; this is the one version whose fingerprint may
+  differ from the one before (spec/keys.md §6).
+- **Destroy** (`kind: "destroy"`) is announced to everyone and waits at least 7 days (or the
+  procedure's wait if longer), during which any custodian can veto. The proposer's request counts as
+  their approval. Once it is ready, `POST …/destroy` deletes every version's ciphertext, shares and
+  commitments and all re-sharing contributions. The secret's status becomes `destroyed`, no request
+  can open, and the audit chain records `secret.destroyed` with the versions deleted.
+- **Retention (P8).** Two years after destruction (`delete_after`), the vault deletes the secret's
+  requests, versions and custodians at its next access. Its audit chain keeps only each entry's
+  `seq`, `prev` and `hash`.
+
+Rotating or destroying a secret kept by a time witness is refused for now (`witness_unsupported`).
+
+**Succession** (R9.5, R9.6) is set in advance with the pieces above. Inheritance is an alternative path
+such as `any: [usual rule, all(successor, liveness of the owner after N days)]` (a dead man's
+switch, STATUS W3). A substitute after a wait is a removal change: 30 days, decided by the others
+(spec/changes.md §2).

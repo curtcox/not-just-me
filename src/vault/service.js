@@ -137,6 +137,11 @@ export const VAULT_HANDLERS = {
     const record = deps.secret(secretId(params));
     return record.reshare(auth.account, params.digest, await peopleKeys(deps, await record.accounts(auth.account)));
   },
+  'request-rotate': async ({ auth, params, body, deps }) => {
+    const record = deps.secret(secretId(params));
+    return record.rotate(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
+  },
+  'request-destroy': async ({ auth, params, deps }) => deps.secret(secretId(params)).destroy(auth.account, params.digest),
   'request-rekey': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
     return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));

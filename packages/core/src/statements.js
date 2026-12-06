@@ -12,7 +12,7 @@ import { canonicalJson } from './audit.js';
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 
 export const REQUEST_FORMAT = 'notjustme-request/1';
-export const KINDS = ['reveal', 'decrypt', 'sign', 'document', 'drill', 'change'];
+export const KINDS = ['reveal', 'decrypt', 'sign', 'document', 'drill', 'change', 'rotate', 'destroy'];
 /** Statement types and the members each must have, besides typ, aud, request, iat, jti, device. */
 export const STATEMENT_TYPES = {
   'notjustme-answer/1': ['person', 'answer'],

@@ -47,6 +47,8 @@ export const ROUTES = [
   { method: 'POST', path: `${R}/rekey`, access: ACCESS.REQUEST, handler: 'request-rekey' },
   { method: 'POST', path: `${R}/change`, access: ACCESS.MANAGE, handler: 'request-change' },
   { method: 'POST', path: `${R}/reshare`, access: ACCESS.MANAGE, handler: 'request-reshare' },
+  { method: 'POST', path: `${R}/rotate`, access: ACCESS.MANAGE, handler: 'request-rotate' },
+  { method: 'POST', path: `${R}/destroy`, access: ACCESS.MANAGE, handler: 'request-destroy' },
 ];
 const MAX_BODY = 64 * 1024;
 

@@ -9,6 +9,8 @@ import { pad, people } from './util.js';
 import { checkFinalLoss, receivingKeys } from './bindings.js';
 
 const REKEY_WINDOW_MS = 3600 * 1000;
+/** How long records are kept after a secret is destroyed (P8). */
+export const RETENTION_MS = 2 * 365 * 86400e3;
 
 /** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
 export const applying = {
@@ -74,5 +76,65 @@ export const applying = {
     check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
     check(digestOf(dealing.procedure || {}) === r.request.proposal, 400, 'not_the_proposal', 'The new version must use exactly the procedure that was approved');
     return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `change ${digest}`, auth);
+  },
+
+  /**
+   * Rotates the value (R1.6): once a rotate request is approved as a use would be, its requester
+   * deals a new value under the same procedure, with a new fingerprint.
+   */
+  async rotate(account, digest, dealing, peopleKeys, auth) {
+    const meta = await this.meta();
+    const me = this.personOf(meta, account);
+    const r = await this.loadRequest(digest);
+    check(r.request.kind === 'rotate' && r.request.requester === me, 403, 'not_allowed', 'Only the requester rotates, with a rotate request');
+    const { state, failures } = await this.stateOf(meta, r);
+    check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
+    check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this request');
+    const current = await this.version(meta.version);
+    check(digestOf(dealing.procedure || {}) === digestOf(current.procedure), 400, 'procedure_changed', 'Rotating keeps the procedure');
+    const view = await this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `rotate ${digest}`, auth, { rotation: true });
+    r.released_at = new Date(this.context.now()).toISOString();
+    await this.storage.put(`r:${digest}`, r);
+    return view;
+  },
+
+  /**
+   * Destroys the secret (R1.7): once a destroy request has waited, announced, without a veto, every
+   * version's ciphertext, shares and commitments are deleted, and nothing can use it again. The
+   * audit chain records it; the records are deleted after the retention period (P8).
+   */
+  async destroy(account, digest) {
+    const meta = await this.meta();
+    const me = this.personOf(meta, account);
+    const r = await this.loadRequest(digest);
+    check(r.request.kind === 'destroy' && r.request.requester === me, 403, 'not_allowed', 'Only the requester destroys, with a destroy request');
+    const { state, failures } = await this.stateOf(meta, r);
+    check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
+    const now = this.context.now();
+    const versions = [];
+    for (const [k, v] of await this.storage.list({ prefix: 'v:' })) {
+      versions.push(v.version);
+      await this.storage.put(k, { version: v.version, procedure: v.procedure, created_at: v.created_at, destroyed: true, shares: [] });
+    }
+    for (const k of (await this.storage.list({ prefix: 'c:' })).keys()) await this.storage.delete(k);
+    r.released_at = new Date(now).toISOString();
+    await this.storage.put(`r:${digest}`, r);
+    meta.status = 'destroyed';
+    meta.destroyed_at = new Date(now).toISOString();
+    meta.delete_after = new Date(now + RETENTION_MS).toISOString();
+    await this.log(meta, 'secret.destroyed', { by: me, digest, versions, delete_after: meta.delete_after });
+    await this.storage.put('meta', meta);
+    return this.view(account);
+  },
+
+  /**
+   * Deletes a destroyed secret's records once the retention period has passed (P8): requests,
+   * versions, contributions and custodians go; the audit chain keeps only each entry's digests.
+   * @param {any} meta
+   */
+  async purge(meta) {
+    for (const prefix of ['r:', 'v:', 'c:']) for (const k of (await this.storage.list({ prefix })).keys()) await this.storage.delete(k);
+    for (const [k, e] of await this.storage.list({ prefix: 'a:' })) await this.storage.put(k, { seq: e.seq, prev: e.prev, hash: e.hash });
+    await this.storage.put('meta', { id: meta.id, status: 'purged', head: meta.head, destroyed_at: meta.destroyed_at, purged_at: new Date(this.context.now()).toISOString() });
   },
 };

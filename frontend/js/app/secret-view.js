@@ -92,11 +92,13 @@ function checkInBlock(secret) {
 function askForm(secret) {
   const purpose = h('input#purpose', { required: true, maxlength: 500, placeholder: 'Pay the property tax' });
   const drill = h('input#drill', { type: 'checkbox' });
+  const other = h('select#other-kind', null, h('option', { value: '' }, 'Use it'), h('option', { value: 'rotate' }, 'Replace it with a new value'), h('option', { value: 'destroy' }, 'Destroy it for good'));
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
     const eph = generateKeyPair();
     const view = await act('Asking', async () => {
-      const opened = await api('POST', `/secrets/${secret.id}/requests`, { body: { kind: drill.checked ? 'drill' : 'reveal', purpose: purpose.value, ephemeral_key: bytesToHex(eph.publicKey) } });
+      const kind = other.value || (drill.checked ? 'drill' : 'reveal');
+      const opened = await api('POST', `/secrets/${secret.id}/requests`, { body: { kind, purpose: purpose.value, ephemeral_key: bytesToHex(eph.publicKey) } });
       await saveRequestKey(opened.digest, eph.secretKey);
       return opened;
     });
@@ -105,6 +107,8 @@ function askForm(secret) {
   h('h3', null, 'Ask to use it'),
   h('label', { for: 'purpose' }, 'What for? Everyone who approves sees this.'), purpose,
   h('label.check', { for: 'drill' }, drill, ' Drill only: check the approvals, reveal nothing'),
+  h('label', { for: 'other-kind' }, 'What to do'), other,
+  h('p.small', null, 'Replacing the value needs the same approvals as using it. Destroying waits a week, everyone is told, and anyone can stop it.'),
   h('button.primary', { type: 'submit' }, 'Ask'));
 }
 
@@ -112,6 +116,9 @@ function askForm(secret) {
 export async function secretView(id, me) {
   const secret = await api('GET', `/secrets/${id}`);
   const people = h('ul', null, secret.custodians.map((c) => h('li', null, c.name, c.id === secret.me ? ' (you)' : '', c.joined ? '' : ' (invited)')));
+  if (secret.status === 'destroyed') {
+    return show(h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Destroyed'), h('p', null, 'This secret was destroyed. Nobody can use it again. Its records are deleted two years after it was destroyed.'));
+  }
   if (secret.status === 'draft') {
     return show(
       h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Setting up'),

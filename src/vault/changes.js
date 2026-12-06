@@ -50,6 +50,11 @@ export function checkProposal({ meta, current, proposed, witnesses }) {
  * @param {any[]} payloads accepted statement payloads
  */
 export function judging(current, r, payloads) {
+  // Destroying is final, so it waits like a weakening, announced, and anyone can veto it (R1.7).
+  if (r.request.kind === 'destroy') {
+    const wait = { min_seconds: Math.max(DESTROY_WAIT_SECONDS, current.wait?.min_seconds || 0), veto: 'any_custodian' };
+    return { procedure: { ...current, self_approval: true, wait }, statements: [{ typ: 'notjustme-answer/1', person: r.request.requester, answer: 'approve', iat: r.request.opened_at, jti: 'proposal' }, ...payloads] };
+  }
   if (r.request.kind !== 'change') return { procedure: current, statements: payloads };
   const rules = changeRules(current, r.proposal.procedure);
   return { procedure: rules.procedure, statements: rules.statements(payloads, r.request) };
@@ -60,6 +65,9 @@ export function proposalView(proposal, names) {
   if (!proposal) return null;
   return { ...proposal, description: describeProcedure(proposal.procedure, names) };
 }
+
+/** How long a destruction waits after it is proposed, at least. */
+export const DESTROY_WAIT_SECONDS = 7 * 86400;
 
 /** Whether a request is a change that is re-shared rather than recovered. */
 export const reshares = (version, r) => r.request.kind === 'change' && canReshare(version.procedure, r.proposal.procedure);

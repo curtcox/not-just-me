@@ -323,3 +323,48 @@ test('a drill shows who can still open their piece, and the secret page warns on
   await expect(me.page.locator('#health')).toContainText('Jo: proved they can open their piece');
   for (const p of [me, wife]) await p.context.close();
 });
+
+test('a value is replaced once approved, and a secret can be destroyed (L4)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_rme', 'Kim');
+  const wife = await person(browser, 'acct_rwife', 'Lee');
+  await createAndInvite(me, 'Gate code', [['wife', wife, 'Lee']]);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel(/The secret/).fill('1111');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+
+  await me.page.getByLabel(/What for/).fill('New gate code');
+  await me.page.getByLabel('What to do').selectOption('rotate');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('dl.context')).toContainText('Replace the value');
+  await wife.page.evaluate((hash) => { location.hash = hash; }, new URL(me.page.url()).hash);
+  await wife.page.getByRole('button', { name: 'Approve' }).click();
+  await expect(wife.page.locator('#state')).toHaveText('State: ready');
+  await refresh(me.page);
+  await me.page.getByLabel('The new value').fill('2222');
+  await me.page.getByRole('button', { name: 'Replace it' }).click();
+  await expect(me.page.locator('#state')).toHaveText('State: released');
+
+  // Lee asks; Kim approves; the new value is revealed.
+  await wife.page.getByRole('link', { name: 'Back to Gate code' }).click();
+  await wife.page.getByLabel(/What for/).fill('Open the gate');
+  await wife.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(wife.page.locator('#matching')).toBeVisible();
+  await me.page.evaluate((hash) => { location.hash = hash; }, new URL(wife.page.url()).hash);
+  await me.page.getByRole('button', { name: 'Approve' }).click();
+  await refresh(wife.page);
+  await wife.page.getByRole('button', { name: 'Reveal' }).click();
+  await expect(wife.page.locator('#revealed')).toHaveText('2222');
+
+  // Destroying waits a week, so it is still open here; anyone involved can stop it.
+  await me.page.getByRole('link', { name: 'Back to Gate code' }).click();
+  await me.page.getByLabel(/What for/).fill('Gate removed');
+  await me.page.getByLabel('What to do').selectOption('destroy');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('dl.context')).toContainText('Destroy it for good');
+  await wife.page.evaluate((hash) => { location.hash = hash; }, new URL(me.page.url()).hash);
+  wife.page.on('dialog', (dialog) => dialog.accept());
+  await wife.page.getByRole('button', { name: 'Stop this request' }).click();
+  await expect(wife.page.locator('#state')).toHaveText('State: vetoed');
+  for (const p of [me, wife]) await p.context.close();
+});
