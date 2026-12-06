@@ -5,6 +5,7 @@ import { defineConfig } from '@playwright/test';
 
 const PORT = 8790;
 const DBA_PORT = 8791;
+const WITNESS_PORT = 8792;
 
 export default defineConfig({
   testDir: 'frontend/tests',
@@ -18,7 +19,8 @@ export default defineConfig({
     trace: 'off',
     launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
   },
-  // A fake devicebasedauth.org issuer (scripts/fake-dba-server.mjs), and the Worker pointed at it.
+  // A fake devicebasedauth.org issuer (scripts/fake-dba-server.mjs), the time witness, and the vault
+  // Worker, both pointed at it.
   webServer: [
     {
       command: `node scripts/fake-dba-server.mjs --port ${DBA_PORT}`,
@@ -29,7 +31,15 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: `npx wrangler dev --env local --local --port ${PORT} --var DBA_ISSUER:http://127.0.0.1:${DBA_PORT}`,
+      command: `npx wrangler dev -c witness/wrangler.toml --env local --local --port ${WITNESS_PORT} --inspector-port 9233 --var DBA_ISSUER:http://127.0.0.1:${DBA_PORT} --var VAULT_ORIGIN:http://localhost:${PORT}`,
+      url: `http://localhost:${WITNESS_PORT}/health`,
+      reuseExistingServer: false,
+      timeout: 120000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    {
+      command: `npx wrangler dev --env local --local --port ${PORT} --inspector-port 9232 --var DBA_ISSUER:http://127.0.0.1:${DBA_PORT} --var 'WITNESSES:[{"id":"clock","url":"http://localhost:${WITNESS_PORT}"}]'`,
       url: `http://localhost:${PORT}/health`,
       reuseExistingServer: false,
       timeout: 120000,

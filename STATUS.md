@@ -46,7 +46,7 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 
 | ID | Item | State |
 |----|------|-------|
-| W1 | Time witness Worker (account B): windows, exceptions, validity, waits, vetoes, rate limits | ⬜ |
+| W1 | Time witness Worker (account B): windows, exceptions, validity, waits, vetoes, rate limits | 🟨 `witness/` is its own Worker ([spec/witness.md](spec/witness.md)). The owner's device signs each version document; the witness timestamps requests, checks every statement's DBA evidence itself, takes vetoes straight from custodians, and releases its share only when its own clock agrees. Tests cover a DST change, exceptions, the vault's clock disagreeing, vetoes, rate limits and failing closed (`src/vault/witness-flow.test.js`), the smoke run uses both Workers, and the app has day-and-hour and wait controls and a Stop button. **Left (owner)**: account B, `WITNESS_SECRET` and `WITNESSES` ([setup §2.9](docs/ops/setup.md)); countersigned heads (spec §5) |
 | W2 | Place: weak evidence with strength shown; anchor mode | ⬜ |
 | W3 | Liveness (dead-man) rules | ⬜ |
 | W4 | The owner's example procedure end-to-end on staging | ⬜ |

@@ -3,9 +3,9 @@
  * answer on one screen with large buttons (R3.5, R3.10, R10.6). The requester reveals once it is
  * approved, and the secret is re-keyed at once (master plan §3.2).
  */
-import { deal, recover, rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
+import { recover, rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
 import { h, show } from './dom.js';
-import { api, sendStatement } from './session.js';
+import { api, commitVersion, sendStatement } from './session.js';
 import { unlockLeafKey } from './leaf.js';
 import { deleteRequestKey, loadRequestKey } from './store.js';
 import { act, route } from './main.js';
@@ -36,8 +36,7 @@ async function reveal(secret, view, out) {
     if (r.kind === 'drill') return null;
     const bytes = recover({ secret, version: r.version, procedure: r.procedure, digest: r.digest, releases: r.releases, ephemeralSecretKey: ephemeral, ciphertext: r.ciphertext });
     // Re-key at once, so the shares released for this request are worthless from now on.
-    const keys = await api('GET', `/secrets/${secret}/keys`);
-    await api('POST', `/secrets/${secret}/requests/${view.digest}/rekey`, { body: { procedure: r.procedure, ...deal({ secret, version: r.version + 1, procedure: r.procedure, value: bytes, keys }) } });
+    await commitVersion(`/secrets/${secret}/requests/${view.digest}/rekey`, { secret, version: r.version + 1, procedure: r.procedure, value: bytes, person: view.me });
     return new TextDecoder().decode(bytes);
   });
   await deleteRequestKey(view.digest);
@@ -66,7 +65,8 @@ export async function requestView(secret, digest, me) {
       h('dt', null, 'Asked by'), h('dd', null, names[view.request.requester]),
       h('dt', null, 'For'), h('dd', null, view.request.purpose),
       h('dt', null, 'When'), h('dd', null, when),
-      h('dt', null, 'Kind'), h('dd', null, view.request.kind === 'drill' ? 'Drill: nothing is revealed' : 'Reveal')),
+      h('dt', null, 'Kind'), h('dd', null, view.request.kind === 'drill' ? 'Drill: nothing is revealed' : 'Reveal'),
+      view.witness ? [h('dt', null, 'Time kept by'), h('dd', null, `${view.witness.id}, an independent witness`)] : null),
     h('p.matching', null, mine ? 'Read this number to the people approving: ' : `Check that ${names[view.request.requester]} sees the same number: `, h('strong#matching', null, view.matching_number)),
     h('h2', null, 'Answers'),
     h('ul', null, info.custodians.map((c) => {
@@ -78,6 +78,12 @@ export async function requestView(secret, digest, me) {
     !mine && view.state === 'open' && !answered.includes(view.me) ? h('div.answer', null,
       h('button.primary.big#approve', { onclick: () => approve(secret, view, me) }, 'Approve'),
       h('button.big.danger#deny', { onclick: async () => { await act('Denying', () => sendStatement(secret, digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'deny' })); route(); } }, 'Deny')) : null,
+    // During a wait, any custodian can stop the request (R2.4); the witness honours it too.
+    info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none' && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
+      if (!confirm('Stop this request? It cannot be used, and the person asking must start again.')) return;
+      await act('Stopping', () => sendStatement(secret, digest, { typ: 'notjustme-veto/1', person: view.me }));
+      route();
+    } }, 'Stop this request') : null,
     mine && view.state === 'ready' ? h('button.primary.big#reveal', { onclick: () => reveal(secret, view, out) }, view.request.kind === 'drill' ? 'Finish the drill' : 'Reveal') : null,
     mine && ['open', 'ready'].includes(view.state) ? h('button#cancel', { onclick: async () => { await act('Cancelling', () => api('POST', `/secrets/${secret}/requests/${digest}/cancel`)); route(); } }, 'Cancel request') : null,
     out,

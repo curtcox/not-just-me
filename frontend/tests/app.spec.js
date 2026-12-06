@@ -1,4 +1,4 @@
-// The phase 2 exit test (STATUS V4): three people in three browser contexts. The owner creates a
+// The phase 2 exit test (STATUS V4), and the time witness in the app (W1). Three people in three browser contexts. The owner creates a
 // secret, invites two custodians and locks it with "at least 2 of us"; the owner asks to reveal it,
 // the other two approve, and the owner reveals it. Each context has a virtual WebAuthn authenticator
 // with PRF, and signs in with a test device from the fake DBA issuer.
@@ -42,6 +42,23 @@ async function person(browser, account, name) {
   return { context, page };
 }
 
+/** The owner creates a secret and invites the others with links she gives them herself. */
+async function createAndInvite(me, label, others) {
+  await me.page.getByRole('link', { name: 'New secret' }).click();
+  await me.page.getByLabel('What is it?').fill(label);
+  await me.page.getByRole('button', { name: 'Create' }).click();
+  for (const [id, who, name] of others) {
+    await me.page.getByLabel('Short id', { exact: true }).fill(id);
+    await me.page.getByLabel('Name', { exact: true }).fill(name);
+    await me.page.getByRole('button', { name: 'Create invitation' }).click();
+    const link = await me.page.getByLabel(`Invitation link for ${id}`).inputValue();
+    await who.page.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
+    await who.page.getByRole('button', { name: 'Accept' }).click();
+    await expect(who.page.getByText('The owner is still choosing who must approve.')).toBeVisible();
+  }
+  await refresh(me.page);
+}
+
 test('the app page allows its import map by hash', async ({ page }) => {
   const html = readFileSync('frontend/app/index.html', 'utf8');
   const map = html.match(/<script type="importmap">(.*?)<\/script>/s)[1];
@@ -57,22 +74,9 @@ test('three people create, approve and reveal a secret', async ({ browser }) => 
   const wife = await person(browser, 'acct_wife', 'Beth');
   const brother = await person(browser, 'acct_brother', 'Carl');
 
-  // Ann creates the secret and invites the others with links she gives them herself.
-  await me.page.getByRole('link', { name: 'New secret' }).click();
-  await me.page.getByLabel('What is it?').fill('Safe combination');
-  await me.page.getByRole('button', { name: 'Create' }).click();
-  for (const [id, who, name] of [['wife', wife, 'Beth'], ['brother', brother, 'Carl']]) {
-    await me.page.getByLabel('Short id', { exact: true }).fill(id);
-    await me.page.getByLabel('Name', { exact: true }).fill(name);
-    await me.page.getByRole('button', { name: 'Create invitation' }).click();
-    const link = await me.page.getByLabel(`Invitation link for ${id}`).inputValue();
-    await who.page.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
-    await who.page.getByRole('button', { name: 'Accept' }).click();
-    await expect(who.page.getByText('The owner is still choosing who must approve.')).toBeVisible();
-  }
+  await createAndInvite(me, 'Safe combination', [['wife', wife, 'Beth'], ['brother', brother, 'Carl']]);
 
   // At least 2 of the three, in plain words, then lock it.
-  await refresh(me.page);
   await me.page.getByLabel('How many of them').selectOption('threshold');
   await me.page.getByLabel('How many must approve').fill('2');
   await expect(me.page.locator('.preview')).toContainText('any 2 of Ann, Beth and Carl');
@@ -102,4 +106,41 @@ test('three people create, approve and reveal a secret', async ({ browser }) => 
   await refresh(wife.page);
   await expect(wife.page.locator('#state')).toHaveText('State: released');
   for (const p of [me, wife, brother]) await p.context.close();
+});
+
+test('a secret kept by the time witness, with a wait anyone can stop (W1)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_tme', 'Dana');
+  const wife = await person(browser, 'acct_twife', 'Eve');
+  await createAndInvite(me, 'Alarm code', [['wife', wife, 'Eve']]);
+
+  // Every day at any hour, so the test passes whenever it runs, and an hour's wait.
+  await me.page.getByLabel(/Only on certain days and hours/).check();
+  for (const day of ['Sat', 'Sun']) await me.page.getByLabel(day, { exact: true }).check();
+  await me.page.getByLabel('From').fill('00:00');
+  await me.page.getByLabel('Until').fill('23:59');
+  await me.page.getByLabel('Time zone').fill('America/Chicago');
+  await me.page.getByLabel(/Wait after approval/).selectOption({ label: '1 hour' });
+  await expect(me.page.locator('.preview')).toContainText('checked by clock');
+  await expect(me.page.locator('.preview')).toContainText('no sooner than 1 hour after the request');
+  await me.page.getByLabel(/The secret/).fill('2468');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.getByRole('heading', { name: 'What it takes to use it' })).toBeVisible();
+
+  await me.page.getByLabel(/What for/).fill('Let the plumber in');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('dl.context')).toContainText('clock, an independent witness');
+  const requestPath = new URL(me.page.url()).hash;
+
+  // Eve approves, then thinks better of it and stops the request during the wait.
+  await wife.page.evaluate((hash) => { location.hash = hash; }, requestPath);
+  await wife.page.getByRole('button', { name: 'Approve' }).click();
+  await expect(wife.page.locator('#state')).toHaveText('State: open');
+  await expect(wife.page.locator('ul.small')).toContainText(/wait/i);
+  wife.page.once('dialog', (dialog) => dialog.accept());
+  await wife.page.getByRole('button', { name: 'Stop this request' }).click();
+  await expect(wife.page.locator('#state')).toHaveText('State: vetoed');
+  await refresh(me.page);
+  await expect(me.page.locator('#state')).toHaveText('State: vetoed');
+  for (const p of [me, wife]) await p.context.close();
 });
