@@ -72,6 +72,7 @@ export class SecretRecord {
     return {
       id: meta.id, label: meta.label, status: meta.status, owner: meta.owner === account, me, version: meta.version, head: meta.head,
       custodians: Object.entries(meta.custodians).map(([id, c]) => ({ id, name: c.name, joined: !!c.account })),
+      anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account })),
       procedure: current?.procedure || null,
       description: current ? describeProcedure(current.procedure, names) : null,
       my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}`) : [],
@@ -149,6 +150,36 @@ export class SecretRecord {
   }
 
   /**
+   * Pairs an anchor: a device the owner keeps at a place (STATUS W2). The device signs in as the
+   * owner, registers a key labelled `anchor-<id>`, and names itself here. It then receives the
+   * place's share, and only it can release it.
+   * @param {string} account the owner
+   * @param {string} device the anchor's DBA device
+   * @param {{anchor: string, name: string, key_id: string}} input
+   * @param {any[]} ownKeys the owner's registered keys
+   */
+  async addAnchor(account, device, { anchor, name, key_id }, ownKeys) {
+    const meta = await this.meta();
+    check(meta.owner === account, 403, 'owner_only', 'Only the owner pairs an anchor');
+    check(meta.status === 'draft', 409, 'not_draft', 'Anchors are paired before the first version; later, adding one is a procedure change (phase 4)');
+    check(ID.test(anchor || '') && !meta.anchors?.[anchor], 400, 'bad_anchor', 'Choose a new lowercase id such as "parents"');
+    check(typeof name === 'string' && name.trim() && name.length <= 80, 400, 'bad_name', 'A name is 1–80 characters');
+    const key = ownKeys.find((k) => k.key_id === key_id);
+    check(key && key.label === `anchor-${anchor}` && key.device === device, 400, 'bad_key', `Register a key labelled anchor-${anchor} from this device first`);
+    meta.anchors = { ...meta.anchors, [anchor]: { name: name.trim(), account, device, key_id, public_key: key.public_key } };
+    await this.log(meta, 'anchor.paired', { anchor, name: name.trim(), device });
+    await this.storage.put('meta', meta);
+    return this.view(account);
+  }
+
+  /** The anchors' public keys, for dealing. */
+  async anchorKeys(account) {
+    const meta = await this.meta();
+    this.personOf(meta, account);
+    return Object.fromEntries(Object.entries(meta.anchors || {}).map(([id, a]) => [id, { key_id: a.key_id, public_key: a.public_key, label: `anchor-${id}` }]));
+  }
+
+  /**
    * Checks that a dealing has the right shape: a valid procedure the vault can enforce today, a
    * wrapped share for every receiving key of every leaf and nothing else, and a vault share that
    * opens with the vault's key at its place.
@@ -156,12 +187,12 @@ export class SecretRecord {
   async checkDealing(meta, version, { procedure, ciphertext, shares }, peopleKeys) {
     const problems = validateProcedure(procedure);
     check(!problems.length, 400, 'bad_procedure', 'The procedure is not valid', { problems });
-    check(procedure.place?.strength !== 'witnessed', 400, 'not_yet', 'Places witnessed by an anchor arrive later in phase 3');
+    if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
     const witnesses = procedure.time ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
     for (const p of people(procedure)) check(meta.custodians[p]?.account, 400, 'not_custodian', `${p} has not joined this secret`);
     check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 400, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
     check(Array.isArray(shares), 400, 'bad_shares', 'shares must be a list');
-    const keys = { vault: { key_id: this.context.vault.key_id, public_key: this.context.vault.public_key }, people: peopleKeys, witnesses };
+    const keys = { vault: { key_id: this.context.vault.key_id, public_key: this.context.vault.public_key }, people: peopleKeys, witnesses, anchors: await this.anchorKeys(meta.owner) };
     const expected = [];
     for (const leaf of leaves(effectiveTree(procedure))) for (const r of receiversOf(leaf, keys)) expected.push(`${leaf.path} ${leaf.holder} ${leaf.key} ${r.key_id}`);
     const given = shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`);
@@ -252,7 +283,8 @@ export class SecretRecord {
   async stateOf(meta, r) {
     const v = await this.version(r.request.procedure_version);
     const uses = meta.uses.map((u) => u.at);
-    const result = requestState({ procedure: v.procedure, request: r.request, statements: r.statements.map((s) => s.payload), now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, names: Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name])) });
+    const anchored = Object.values(r.releases).some((x) => x.holder === `place:${v.procedure.place?.anchor}`);
+    const result = requestState({ procedure: v.procedure, request: r.request, statements: r.statements.map((s) => s.payload), place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, names: Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name])) });
     return { ...result, version: v };
   }
 
@@ -279,10 +311,10 @@ export class SecretRecord {
     return {
       request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
       failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
-      answers: r.statements.filter((s) => s.payload.typ !== 'notjustme-release/1').map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat })),
+      answers: r.statements.filter((s) => s.payload.typ !== 'notjustme-release/1').map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, jti: s.payload.jti } : {}) })),
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
       description: describeProcedure(version.procedure, names),
-      me, my_shares: version.shares.filter((s) => s.holder === `person:${me}`),
+      me, my_shares: version.shares.filter((s) => s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account),
     };
   }
 
@@ -305,7 +337,8 @@ export class SecretRecord {
     check(result.ok, 400, 'bad_statement', result.reason);
     check(payload.device === auth.device, 400, 'bad_statement', 'The statement names another device');
     if (payload.typ === 'notjustme-release/1') {
-      check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can release only your own shares');
+      const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
+      check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 403, 'not_your_share', 'You can release only your own shares');
       const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
       const paths = Object.keys(payload.wrapped || {});
       check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 400, 'bad_release', 'wrapped must map your leaf paths to hex');
@@ -377,7 +410,7 @@ export class SecretRecord {
     check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
     const tree = effectiveTree(version.procedure);
     const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
-    const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)));
+    const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === `place:${version.procedure.place?.anchor}`);
     const time = version.procedure.time;
     const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
     const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p)]);

@@ -24,6 +24,8 @@ export const STATEMENT_TYPES = {
   // Weak place evidence: where the person's phone says it is (R5.2), in microdegrees and whole metres
   // (canonical JSON has no fractions). The phone can be made to lie.
   'notjustme-place/1': ['person', 'lat_e6', 'lon_e6', 'accuracy_m'],
+  // A code the person read on an anchor's screen (packages/core/src/presence.js).
+  'notjustme-presence/1': ['person', 'anchor', 'code'],
 };
 export const ANSWERS = ['approve', 'deny'];
 /** How old a statement may be when the vault receives it. */
@@ -88,6 +90,7 @@ export function checkStatement(payload, { digest, audience, now, seen }) {
     const { lat_e6: lat, lon_e6: lon, accuracy_m: acc } = payload;
     if (![lat, lon, acc].every(Number.isSafeInteger) || Math.abs(lat) > 90e6 || Math.abs(lon) > 180e6 || acc < 0 || acc > 100000) return { ok: false, reason: 'not a location' };
   }
+  if (payload.typ === 'notjustme-presence/1' && !(typeof payload.code === 'string' && payload.code.length <= 32 && typeof payload.anchor === 'string' && payload.anchor.length <= 64)) return { ok: false, reason: 'not a presence code' };
   if (seen?.has(payload.jti)) return { ok: false, reason: 'statement replayed' };
   return { ok: true };
 }

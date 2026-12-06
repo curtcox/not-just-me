@@ -51,9 +51,10 @@ export const releaseKey = (digest) => `request:${digest}`;
 /**
  * Which registered keys receive a leaf: the vault's key for the vault, every key of the person for
  * `person:x` (any of their authenticators), the key labelled `a` for `person:x#a`, or the time
- * witness's key for `time:w`.
+ * witness's key for `time:w`, or the anchor's key (labelled `anchor-a` on its owner's account) for
+ * `place:a`.
  * @param {{holder: string, key: string}} leaf
- * @param {{vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>}} keys
+ * @param {{vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>, anchors?: Record<string, LeafKey>}} keys
  * @returns {LeafKey[]}
  */
 export function receiversOf(leaf, keys) {
@@ -62,15 +63,20 @@ export function receiversOf(leaf, keys) {
     const witness = keys.witnesses?.[leaf.holder.slice(5)];
     return witness ? [witness] : [];
   }
+  if (leaf.holder.startsWith('place:')) {
+    const anchor = keys.anchors?.[leaf.holder.slice(6)];
+    return anchor ? [anchor] : [];
+  }
   if (!leaf.holder.startsWith('person:')) throw new Error(`${leaf.holder} is not supported yet`);
-  const own = keys.people[leaf.holder.slice(7)] || [];
+  // An anchor's key is on its owner's account, but receives only the anchor's own share.
+  const own = (keys.people[leaf.holder.slice(7)] || []).filter((k) => !k.label?.startsWith('anchor-'));
   const label = leaf.key.includes('#') ? leaf.key.slice(leaf.key.indexOf('#') + 1) : null;
   return label ? own.filter((k) => k.label === label) : own;
 }
 
 /**
  * Deals a value under a procedure.
- * @param {{secret: string, version: number, procedure: any, value: Uint8Array, keys: {vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>}, dataKey?: bigint}} input
+ * @param {{secret: string, version: number, procedure: any, value: Uint8Array, keys: {vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>, anchors?: Record<string, LeafKey>}, dataKey?: bigint}} input
  * @returns {{ciphertext: {iv: string, ct: string}, shares: WrappedShare[]}}
  */
 export function deal({ secret, version, procedure, value, keys, dataKey = randomElement() }) {

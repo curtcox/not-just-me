@@ -33,6 +33,7 @@ export const ROUTES = [
   { method: 'POST', path: `${S}/invites`, access: ACCESS.MANAGE, handler: 'secret-invite' },
   { method: 'GET', path: `${S}/keys`, access: ACCESS.PERSON, handler: 'secret-keys' },
   { method: 'POST', path: `${S}/versions`, access: ACCESS.MANAGE, handler: 'secret-version' },
+  { method: 'POST', path: `${S}/anchors`, access: ACCESS.MANAGE, handler: 'secret-anchor' },
   { method: 'GET', path: `${S}/audit`, access: ACCESS.PERSON, handler: 'secret-audit' },
   { method: 'GET', path: `${S}/requests`, access: ACCESS.PERSON, handler: 'request-list' },
   { method: 'POST', path: `${S}/requests`, access: ACCESS.REQUEST, handler: 'request-open' },

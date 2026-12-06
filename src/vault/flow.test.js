@@ -6,7 +6,8 @@ import { fakeDba } from '../../test-utils/fake-dba.js';
 import { vaultClient } from '../../test-utils/vault-client.js';
 import { localWitness } from '../../test-utils/witness.js';
 import { generateKeyPair } from '../../packages/core/src/hpke.js';
-import { deal } from '../../packages/core/src/vault-crypto.js';
+import { deal, rewrapForRequest } from '../../packages/core/src/vault-crypto.js';
+import { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from '../../packages/core/src/presence.js';
 import { statementDigest, verifierFor } from '../auth.js';
 import { handle } from '../router.js';
 import { MemoryStorage } from './memory-storage.js';
@@ -33,7 +34,7 @@ async function world() {
     witness: witness.client,
   };
   const client = vaultClient({ dba, origin: 'https://notjustme.us', transport: (request) => handle(request, env, { verifier, deps }), audience: 'notjustme.us', now: seconds });
-  return { ...client, dba, tick: (ms) => (clock += ms) };
+  return { ...client, dba, tick: (ms) => (clock += ms), now: () => clock };
 }
 
 async function family(w) {
@@ -128,7 +129,7 @@ describe('phase 2 vault flow', () => {
     const good = deal({ secret: id, version: 1, procedure: solo, value: utf8ToBytes('x'), keys });
     expect((await commit({ procedure: solo, ...good, shares: good.shares.slice(1) })).body.code).toBe('bad_shares');
     expect((await commit({ procedure, ...good })).body.code).toBe('not_custodian');
-    expect((await commit({ procedure: { ...solo, place: { strength: 'witnessed', who: 'requester', anchor: 'parents' } }, ...good })).body.code).toBe('not_yet');
+    expect((await commit({ procedure: { ...solo, place: { strength: 'witnessed', who: 'requester', anchor: 'parents' } }, ...good })).body.code).toBe('unknown_anchor');
     // A time condition needs the witness's share, and a signed version statement.
     const timed = { ...solo, time: { witness: 'clock', tz: 'America/Chicago', windows: [{ days: ['mon'], from: '09:00', to: '17:00' }] } };
     expect((await commit({ procedure: timed, ...good })).body.code).toBe('bad_shares');
@@ -155,5 +156,55 @@ describe('phase 2 vault flow', () => {
     expect((await where(41.8785, -87.6298, 25)).body.state).toBe('ready');
     expect((await w.statement(me, id, digest, { typ: 'notjustme-place/1', person: 'me', lat_e6: 91e6, lon_e6: 0, accuracy_m: 5 })).body.code).toBe('bad_statement');
     expect((await w.reveal(me, id, opened)).value).toBe('shed key');
+  });
+
+  it('releases the place share only through its anchor, after a fresh code from the right person', async () => {
+    const w = await world();
+    const me = await w.person('acct_me', 'Me');
+    const wife = await w.person('acct_wife', 'Wife');
+    const id = (await me.call('POST', '/api/v1/secrets', { body: { label: 'Deed box', person: 'me' } })).body.id;
+    const invite = await me.call('POST', `/api/v1/secrets/${id}/invites`, { body: { person: 'wife', name: 'Wife' } });
+    await wife.call('POST', '/api/v1/invites/accept', { body: { secret: id, code: invite.body.code } });
+
+    // The anchor: another device on the owner's account, with its own key.
+    const device = await w.dba.device('acct_me');
+    const leaf = generateKeyPair();
+    const anchor = { account: 'acct_me', device, leaf, call: (...args) => w.call(device, ...args) };
+    const key = (await anchor.call('POST', '/api/v1/me/keys', { body: { public_key: bytesToHex(leaf.publicKey), label: 'anchor-parents' } })).body;
+    expect((await me.call('POST', `/api/v1/secrets/${id}/anchors`, { body: { anchor: 'parents', name: "Parents' house", key_id: key.key_id } })).body.code).toBe('bad_key');
+    const paired = await anchor.call('POST', `/api/v1/secrets/${id}/anchors`, { body: { anchor: 'parents', name: "Parents' house", key_id: key.key_id } });
+    expect(paired.body.anchors).toEqual([{ id: 'parents', name: "Parents' house", mine: true }]);
+
+    const procedure = { format: 'notjustme-procedure/1', id: 'deed', require: { person: 'wife' }, place: { strength: 'witnessed', anchor: 'parents', who: 'requester' } };
+    const committed = await w.commitVersion(me, 'me', `/api/v1/secrets/${id}/versions`, { id, version: 1, procedure, value: utf8ToBytes('deed 7') });
+    expect(committed.status, JSON.stringify(committed.body)).toBe(200);
+    // The owner's person share does not go to the anchor's key, and the place share goes only there.
+    const shares = (await me.call('GET', `/api/v1/secrets/${id}`)).body.my_shares;
+    expect(shares.every((s) => s.key_id !== key.key_id)).toBe(true);
+
+    const opened = await w.openRequest(me, id);
+    const { digest } = opened.body;
+    await w.approve(wife, id, digest);
+    expect((await me.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body.failures).toContainEqual(expect.objectContaining({ requirement: 'place' }));
+
+    // The anchor shows a code; the owner types it on their phone.
+    const state = newPresenceState();
+    const code = newCode();
+    recordShown(state, { code, request: digest, shown_at: w.now() });
+    w.tick(10000);
+    expect((await w.statement(me, id, digest, { typ: 'notjustme-presence/1', person: 'me', anchor: 'parents', code: code.toLowerCase() })).status).toBe(200);
+    // A wrong code from the wife, and a guess, do not count.
+    await w.statement(wife, id, digest, { typ: 'notjustme-presence/1', person: 'wife', anchor: 'parents', code: 'ZZZZ2222' });
+
+    // The anchor reads the request, checks the codes itself, and releases its share.
+    const view = (await anchor.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body;
+    for (const a of view.answers.filter((x) => x.typ === 'notjustme-presence/1')) acceptPresence(state, { ...a, request: digest }, { anchor: 'parents', now: w.now() });
+    expect(everyonePresent(state, digest, mustBePresent(procedure.place, { requester: view.request.requester, approved: view.approved }))).toBe(true);
+    const share = view.my_shares.find((s) => s.holder === 'place:parents');
+    const wrapped = { [share.path]: rewrapForRequest({ secret: id, version: 1, share, secretKey: leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest }) };
+    // Only the anchor device may release it.
+    expect((await w.statement(me, id, digest, { typ: 'notjustme-release/1', holder: 'place:parents', wrapped })).body.code).toBe('not_your_share');
+    expect((await w.statement(anchor, id, digest, { typ: 'notjustme-release/1', holder: 'place:parents', wrapped })).body.state).toBe('ready');
+    expect((await w.reveal(me, id, opened)).value).toBe('deed 7');
   });
 });

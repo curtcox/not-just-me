@@ -81,8 +81,10 @@ export const VAULT_HANDLERS = {
     const accounts = await deps.secret(secretId(params)).accounts(auth.account);
     const witnesses = {};
     for (const { id } of deps.witness.list()) witnesses[id] = await deps.witness.keys(id).catch(() => undefined);
-    return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people: await peopleKeys(deps, accounts), custodians: accounts, witnesses };
+    const anchors = await deps.secret(secretId(params)).anchorKeys(auth.account);
+    return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people: await peopleKeys(deps, accounts), custodians: accounts, witnesses, anchors };
   },
+  'secret-anchor': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addAnchor(auth.account, auth.device, body || {}, (await deps.person(auth.account).profile(auth.account)).keys),
   'secret-version': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
     return record.commitFirst(auth.account, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
