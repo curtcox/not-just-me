@@ -37,7 +37,7 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 
 | ID | Item | State |
 |----|------|-------|
-| V1 | Vault Worker, Durable Objects, `API_ROUTES`, policy share | ⬜ |
+| V1 | Vault Worker, Durable Objects, `API_ROUTES`, policy share | 🟨 Reveal and drill flow works end to end with DBA credentials, in Vitest (`src/vault/flow.test.js`) and in workerd (`npm run smoke:local`). Routes are in `src/router.js`, the records in `src/vault/`. Approvals are signed through the DPoP nonce until G6. **Left (owner)**: `VAULT_HPKE_SECRET` per environment ([setup §2.5](docs/ops/setup.md)) |
 | V2 | Web app: sign-in, authenticators, secrets, invitations, procedure builder, request, approve, reveal, re-key | ⬜ |
 | V3 | Notices by email and Web Push, with delivery failures shown | ⬜ |
 | V4 | Three-party e2e test against a local DBA; staging deploy | ⬜ |

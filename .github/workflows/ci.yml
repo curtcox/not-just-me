@@ -24,4 +24,5 @@ jobs:
       - run: npm audit --omit=dev
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --trace off
+      - run: npm run smoke:local
       - run: npx wrangler deploy --dry-run --outdir /tmp/njm-build

@@ -9,8 +9,8 @@ holds all of it. It is served at **notjustme.us** and is built on
 [devicebasedauth.org](https://github.com/curtcox/device-based-auth) (DBA), which authenticates people
 and their devices.
 
-**Stage:** phase 0 (foundations). The holding page, CI and the status-site generator are built; the
-vault itself is not.
+**Stage:** phase 2 (vault MVP). Phases 0 and 1 are done except for owner steps. The vault API for
+revealing short values works; the web app for it is next.
 
 ## Start here
 
@@ -40,7 +40,10 @@ vault itself is not.
 ```
 packages/core/       Procedure, sharing, HPKE and leaf keys, audit chain, change classifier, evaluator
 spec/                Protocol drafts and vectors/ (spec/vectors.test.js checks them)
-src/                 Worker: index.js (entry; exports only handlers), router.js (ROUTES, the only dispatch table)
+src/                 Worker: index.js (entry; exports handlers and DO classes), router.js (ROUTES, the only
+                     dispatch table), auth.js (DBA credentials), vault/ (records, DOs, API handlers)
+vendor/dba-verify/   Pinned copy of DBA's verifier (not on npm yet); do not edit
+test-utils/          Fake DBA issuer and a scripted vault client, for tests and the smoke run
 frontend/            Static site with no framework, served as Workers assets; frontend/tests/ holds Playwright tests
 scripts/             File-size check, git hooks, status site (build-status-site.mjs, status-data.mjs,
                      collect-checks.mjs, live-check.mjs), DBA audience registration
@@ -61,6 +64,7 @@ Node 22+. `npm install` (an `.npmrc` sets `legacy-peer-deps`, and `prepare` enab
 | `npm run check:file-sizes` | Per-type file size limits and the ratchet (also run by the pre-push hook and CI). |
 | `npm run test:e2e` | Playwright against `wrangler dev --env local`. Set `PW_CHROMIUM_PATH` to use a preinstalled Chromium. |
 | `npx wrangler dev --env local` | The site locally at http://localhost:8787. |
+| `npm run smoke:local` | The whole reveal flow against `wrangler dev` with a fake DBA issuer (also in CI). |
 | `node scripts/collect-checks.mjs && node scripts/live-check.mjs && npm run status-site` | Build the status site locally into `_site/`. |
 | `node scripts/register-audience.mjs --env production --dry-run` | Show the DBA audience registration (docs/ops/setup.md §3). |
 | `npm run vectors:generate` / `npm run vectors:check` | Rewrite / check `spec/vectors/` from `packages/core`. CI fails on drift. |

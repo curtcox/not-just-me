@@ -29,10 +29,22 @@ GitHub environment secrets or your own shell.
    - `DBA_ACCOUNT`: your devicebasedauth.org account id. It is public, and is served at
      `/.well-known/devicebasedauth.json` so that DBA can verify the domain;
    - `NJM_STAGING_DEPLOY_ENABLED`: `true`, once the steps above are done.
-5. Run **Deploy staging** (Actions → Deploy staging → Run workflow). It deploys
+5. Give each Worker its **vault key**: the private key that the vault's one share of every secret
+   is wrapped to (D2). Make a separate key for each environment, and keep no copy anywhere else. If
+   it is lost, every secret needs a new version dealt by its owner.
+
+   ```bash
+   openssl rand -hex 32 | npx wrangler secret put VAULT_HPKE_SECRET --env staging
+   ```
+
+   ```bash
+   openssl rand -hex 32 | npx wrangler secret put VAULT_HPKE_SECRET
+   ```
+
+6. Run **Deploy staging** (Actions → Deploy staging → Run workflow). It deploys
    `staging.notjustme.us` as a Workers custom domain, so Cloudflare creates the DNS record, and checks
    that the site serves the commit.
-6. Run **Deploy production** on `main` and approve it. It refuses unless staging already serves the
+7. Run **Deploy production** on `main` and approve it. It refuses unless staging already serves the
    same commit. The holding page is then live at https://notjustme.us.
 
 ## 3. devicebasedauth.org audience (F5)

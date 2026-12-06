@@ -18,7 +18,8 @@
     "live-check": "node scripts/live-check.mjs",
     "prepare": "node scripts/install-git-hooks.mjs",
     "vectors:generate": "node scripts/generate-vectors.mjs",
-    "vectors:check": "node scripts/generate-vectors.mjs --check"
+    "vectors:check": "node scripts/generate-vectors.mjs --check",
+    "smoke:local": "node scripts/smoke-local.mjs"
   },
   "author": "Curt Cox",
   "license": "MIT",
