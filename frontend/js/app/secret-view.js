@@ -71,6 +71,16 @@ function changeForm(secret, witness) {
   return details;
 }
 
+/** Path health from drills, and the people it depends on (R9.8, T5). */
+function healthBlock(secret, names) {
+  const hl = secret.health;
+  if (!hl) return null;
+  return h('section#health', null, h('h2', null, 'Will it still open?'),
+    h('ul', null, hl.people.map((p) => h('li', null, `${names[p.person] || p.person}: `, p.proven_at ? `proved they can open their piece on ${new Date(p.proven_at).toLocaleDateString()}` : 'not proved in a drill yet'))),
+    h('p', null, hl.proven_paths ? 'The people who proved it could open the secret together.' : 'Run a drill: the people proved so far could not open it on their own.'),
+    hl.depends_on.length ? h('p.warn', null, `Nobody can open this without ${hl.depends_on.map((p) => names[p] || p).join(' and ')}. Consider another way in, in case they cannot act.`) : null);
+}
+
 /** For the person a dead man's switch watches: say they are well. */
 function checkInBlock(secret) {
   if (secret.procedure?.liveness?.person !== secret.me) return null;
@@ -116,6 +126,7 @@ export async function secretView(id, me) {
     h('h2', null, 'What it takes to use it'), h('ul.preview', null, secret.description.map((line) => h('li', null, line))),
     h('h2', null, 'Custodians'), people,
     checkInBlock(secret),
+    healthBlock(secret, names),
     askForm(secret),
     secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, (await getConfig()).witnesses?.[0]?.id) : null,
     h('h2', null, 'Requests'),

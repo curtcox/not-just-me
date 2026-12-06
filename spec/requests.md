@@ -69,3 +69,21 @@ When a request is `ready`:
 
 Each share is bound to this request's digest, so a share released for one request cannot be used
 for another.
+
+## 5. Drills and path health (R9.8, STATUS L4)
+
+A drill is judged like a use but reveals nothing. Instead of releasing shares, each holder sends a
+`notjustme-possession/1` statement `{ holder, proofs: { "<leaf path>": { r, z } } }`: a Schnorr proof
+that it knows the share whose value commitment the version publishes (spec/keys.md §6), bound to the
+request's digest and the leaf path (`packages/core/src/possession.js`). The vault checks every proof
+(`bad_proof`) and records when each person last proved one.
+
+When the requester finishes a ready drill, the vault counts proven shares in place of released
+ones, and the drill ends `rehearsed` with what it found: the people involved who proved they can
+open their shares, those who did not, and whether the proven ones could open the secret together.
+A holder who lost the key their share is wrapped to cannot prove it, so the drill finds a dead path
+before the secret is needed.
+
+The secret's view carries its **health**: when each person last proved their share, whether the
+people proven so far could open it (the vault, the time witness and anchors counted as working),
+and **depends_on**, the people without whom nobody could open it (T5).

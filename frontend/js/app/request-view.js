@@ -6,6 +6,7 @@
 import { recover, rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
 import { contribute } from '/lib/packages/core/reshare.js';
 import { openShare } from '/lib/packages/core/keys.js';
+import { proveShare } from '/lib/packages/core/possession.js';
 import { h, show } from './dom.js';
 import { api, commitVersion, sendStatement } from './session.js';
 import { unlockLeafKey } from './leaf.js';
@@ -17,7 +18,7 @@ let timer = null;
 async function approve(secret, view, me) {
   await act('Unlocking your share', async () => {
     await sendStatement(secret, view.digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'approve' });
-    await (view.reshare ? contributeMine(secret, view, me) : releaseMine(secret, view, me));
+    await (view.reshare ? contributeMine(secret, view, me) : view.request.kind === 'drill' ? proveMine(secret, view, me) : releaseMine(secret, view, me));
   });
   route();
 }
@@ -52,6 +53,28 @@ async function contributeMine(secret, view, me) {
     secretKey.fill(0);
   }
   if (contributions.length) await sendStatement(secret, view.digest, { typ: 'notjustme-contribution/1', holder: `person:${view.me}`, contributions });
+}
+
+/** In a drill: proves this person can still open each of their shares, without showing them (R9.8). */
+async function proveMine(secret, view, me) {
+  const proofs = {};
+  for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
+    const key = me.keys.find((k) => k.key_id === share.key_id);
+    if (!key || proofs[share.path]) continue;
+    const secretKey = await unlockLeafKey(key);
+    proofs[share.path] = proveShare({ commitments: view.commitments, path: share.path, share: openShare(secretKey, share, { secret, version: view.request.procedure_version }), digest: view.digest });
+    secretKey.fill(0);
+  }
+  if (Object.keys(proofs).length) await sendStatement(secret, view.digest, { typ: 'notjustme-possession/1', holder: `person:${view.me}`, proofs });
+}
+
+/** What a finished drill found. */
+function drillBlock(drill, names) {
+  const list = (ids) => ids.map((p) => names[p] || p).join(', ');
+  return h('section#drill-result', null, h('h2', null, 'What the drill found'),
+    drill.proven.length ? h('p', null, `Proved they can still open their pieces: ${list(drill.proven)}.`) : null,
+    drill.unproven.length ? h('p.warn', null, `Did not prove it: ${list(drill.unproven)}. If they have lost a device, they should set up a new one, and the secret should be changed to use it.`) : null,
+    h('p', null, drill.would_open ? 'The people who proved it could open the secret together.' : 'The people who proved it could not open the secret on their own.'));
 }
 
 /** Whether this person still has to show they are at a weak place. */
@@ -121,7 +144,14 @@ function proposalBlock(proposal, names, reshare) {
     h('p.small', null, reshare ? 'Nobody sees the secret to apply this: each person approving passes on their piece of it under the new procedure.' : 'Applying this shows the secret to the person who proposed it, for a moment, because a time witness or an anchor takes part.'));
 }
 
-async function reveal(secret, view, out) {
+async function reveal(secret, view, out, me) {
+  if (view.request.kind === 'drill') {
+    await act('Finishing the drill', async () => {
+      if (!view.proven.some((p) => view.my_shares.some((s) => s.path === p))) await proveMine(secret, view, me);
+      await api('POST', `/secrets/${secret}/requests/${view.digest}/release`);
+    });
+    return route();
+  }
   const ephemeral = await loadRequestKey(view.digest);
   if (!ephemeral) return out.replaceChildren(h('p.warn', null, 'This request was opened in another browser. Reveal it there.'));
   const value = await act('Revealing', async () => {
@@ -163,6 +193,7 @@ export async function requestView(secret, digest, me) {
       view.witness ? [h('dt', null, 'Time kept by'), h('dd', null, `${view.witness.id}, an independent witness`)] : null),
     h('p.matching', null, mine ? 'Read this number to the people approving: ' : `Check that ${names[view.request.requester]} sees the same number: `, h('strong#matching', null, view.matching_number)),
     change && view.proposal ? proposalBlock(view.proposal, names, view.reshare) : null,
+    view.drill ? drillBlock(view.drill, names) : null,
     h('h2', null, 'Answers'),
     h('ul', null, info.custodians.map((c) => {
       const a = view.answers.filter((x) => x.person === c.id && x.typ === 'notjustme-answer/1').at(-1);
@@ -191,7 +222,7 @@ export async function requestView(secret, digest, me) {
       route();
     } }, 'Stop this request') : null,
     mine && change && view.state === 'ready' ? h('button.primary.big#apply', { onclick: () => applyChange(secret, view, me) }, 'Apply the change') : null,
-    mine && !change && view.state === 'ready' ? h('button.primary.big#reveal', { onclick: () => reveal(secret, view, out) }, view.request.kind === 'drill' ? 'Finish the drill' : 'Reveal') : null,
+    mine && !change && view.state === 'ready' ? h('button.primary.big#reveal', { onclick: () => reveal(secret, view, out, me) }, view.request.kind === 'drill' ? 'Finish the drill' : 'Reveal') : null,
     mine && ['open', 'ready'].includes(view.state) ? h('button#cancel', { onclick: async () => { await act('Cancelling', () => api('POST', `/secrets/${secret}/requests/${digest}/cancel`)); route(); } }, 'Cancel request') : null,
     out,
     h('p', null, h('a', { href: `#/s/${secret}` }, `Back to ${info.label}`)),

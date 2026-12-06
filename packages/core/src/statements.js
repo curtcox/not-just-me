@@ -21,6 +21,8 @@ export const STATEMENT_TYPES = {
   'notjustme-release/1': ['holder', 'wrapped'],
   // A holder's shares dealt over a proposed procedure (spec/sharing.md §6).
   'notjustme-contribution/1': ['holder', 'contributions'],
+  // Proof that a holder can open its share, in a drill (packages/core/src/possession.js).
+  'notjustme-possession/1': ['holder', 'proofs'],
   // Signs a version document (packages/core/src/witness-protocol.js); `request` is its digest.
   'notjustme-version/1': ['person'],
   // Weak place evidence: where the person's phone says it is (R5.2), in microdegrees and whole metres

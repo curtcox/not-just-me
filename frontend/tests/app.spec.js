@@ -298,3 +298,28 @@ test('a custodian proposes a change, which is re-shared once approved (L1, L2)',
   await expect(me.page.getByText('Waiting for approval from Gail')).toBeVisible();
   for (const p of [me, wife]) await p.context.close();
 });
+
+test('a drill shows who can still open their piece, and the secret page warns on dependencies (L4)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_dme', 'Ivy');
+  const wife = await person(browser, 'acct_dwife', 'Jo');
+  await createAndInvite(me, 'Locker', [['wife', wife, 'Jo']]);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel(/The secret/).fill('31-07');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.locator('#health')).toContainText('Jo: not proved in a drill yet');
+
+  await me.page.getByLabel(/What for/).fill('Yearly drill');
+  await me.page.getByLabel(/Drill only/).check();
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('#matching')).toBeVisible();
+  await wife.page.evaluate((hash) => { location.hash = hash; }, new URL(me.page.url()).hash);
+  await wife.page.getByRole('button', { name: 'Approve' }).click();
+  await expect(wife.page.locator('#state')).toHaveText('State: ready');
+  await refresh(me.page);
+  await me.page.getByRole('button', { name: 'Finish the drill' }).click();
+  await expect(me.page.locator('#drill-result')).toContainText('Proved they can still open their pieces: Ivy, Jo.');
+  await me.page.getByRole('link', { name: 'Back to Locker' }).click();
+  await expect(me.page.locator('#health')).toContainText('Jo: proved they can open their piece');
+  for (const p of [me, wife]) await p.context.close();
+});

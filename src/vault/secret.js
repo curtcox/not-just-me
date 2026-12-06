@@ -18,6 +18,7 @@ import { check } from './errors.js';
 import { pad, people } from './util.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
 import { applying } from './applying.js';
+import { checkPossession, drillResult, pathHealth } from './health.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, checkWitnessRelease, evidenceForWitness, versionEvidence } from './witnessing.js';
 
@@ -78,6 +79,7 @@ export class SecretRecord {
       procedure: current?.procedure || null,
       description: current ? describeProcedure(current.procedure, names) : null,
       my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}`) : [],
+      health: current ? pathHealth(meta, current) : null,
     };
   }
 
@@ -325,7 +327,7 @@ export class SecretRecord {
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
       description: describeProcedure(version.procedure, names),
       proposal: proposalView(r.proposal, names),
-      commitments: version.commitments || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}),
+      commitments: version.commitments || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
       me, my_shares: version.shares.filter((s) => s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account),
     };
   }
@@ -355,6 +357,10 @@ export class SecretRecord {
       const paths = Object.keys(payload.wrapped || {});
       check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 400, 'bad_release', 'wrapped must map your leaf paths to hex');
       for (const p of paths) r.releases[p] = { holder: payload.holder, wrapped: payload.wrapped[p] };
+    } else if (payload.typ === 'notjustme-possession/1') {
+      check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can prove only your own shares');
+      for (const p of checkPossession({ r, version, holder: payload.holder, payload, digest })) (r.proven ||= {})[p] = payload.holder;
+      (meta.health ||= {})[payload.holder] = new Date(this.context.now()).toISOString();
     } else if (payload.typ === 'notjustme-contribution/1') {
       // Large, so each is kept on its own, with its evidence; it does not count towards judging.
       check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can contribute only your own shares');
@@ -436,8 +442,11 @@ export class SecretRecord {
     const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === own || x.holder === `place:${version.procedure.place?.anchor}`);
     const time = version.procedure.time;
     const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
-    const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p)]);
-    check(weights, 409, 'shares_missing', 'Approvers have not released enough shares yet');
+    // A drill counts proven shares instead of released ones, and finishes either way with what it found.
+    const drill = r.request.kind === 'drill';
+    const proven = drill ? leaves(tree).filter((l) => l.holder.startsWith('place:') || (r.proven?.[l.path] && [...approved, r.request.requester].includes(l.holder.slice(7)))).map((l) => l.path) : [];
+    const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p), ...proven]);
+    check(weights || drill, 409, 'shares_missing', 'Approvers have not released enough shares yet');
     // The witness judges the request again with its own clock, and releases its share only then.
     let witnessed = null;
     if (time) {
@@ -457,10 +466,12 @@ export class SecretRecord {
       // A change is not a use of the secret for rate limits, though its proposer sees the value.
       if (r.request.kind !== 'change') meta.uses.push({ at: r.released_at, digest });
     }
+    // A drill says which of the people involved proved they can still open their shares (R9.8).
+    if (drill) r.drill = { ...drillResult(version, r, approved), would_open: !!weights };
     await this.storage.put(`r:${digest}`, r);
-    await this.log(meta, r.request.kind === 'drill' ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder) });
+    await this.log(meta, r.request.kind === 'drill' ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder), ...(r.drill ? { drill: r.drill } : {}) });
     await this.storage.put('meta', meta);
-    return { digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: r.request.kind === 'drill' ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint, value_version: version.value_version || version.version, releases };
+    return { digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: r.request.kind === 'drill' ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint, value_version: version.value_version || version.version, releases, drill: r.drill || null };
   }
 }
 

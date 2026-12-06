@@ -8,6 +8,7 @@ import { generateKeyPair } from '../packages/core/src/hpke.js';
 import { deal, recover, rewrapForRequest } from '../packages/core/src/vault-crypto.js';
 import { contribute } from '../packages/core/src/reshare.js';
 import { openShare } from '../packages/core/src/keys.js';
+import { proveShare } from '../packages/core/src/possession.js';
 import { statementDigest } from '../src/auth.js';
 import { digestOf, versionDocument } from '../packages/core/src/witness-protocol.js';
 
@@ -109,6 +110,13 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return statement(who, id, digest, { typ: 'notjustme-contribution/1', holder: `person:${view.me}`, contributions });
   }
 
+  /** In a drill, a holder proves it can open each of its shares (STATUS L4). */
+  async function prove(who, id, digest, view, { secretKey = who.leaf.secretKey } = {}) {
+    const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
+    const proofs = Object.fromEntries(mine.map((s) => [s.path, proveShare({ commitments: view.commitments, path: s.path, share: openShare(secretKey, s, { secret: id, version: view.request.procedure_version }), digest })]));
+    return statement(who, id, digest, { typ: 'notjustme-possession/1', holder: `person:${view.me}`, proofs });
+  }
+
   /** The proposer applies a re-shared change: their own contribution, then the new version. */
   async function reshare(who, id, opened) {
     const { digest } = opened.body;
@@ -126,6 +134,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const answered = await statement(who, id, digest, { typ: 'notjustme-answer/1', person: view.me, answer });
     if (answered.status !== 200 || answer !== 'approve') return answered;
     if (view.reshare) return contributeTo(who, id, digest, view);
+    if (view.request.kind === 'drill') return prove(who, id, digest, view);
     const wrapped = Object.fromEntries(view.my_shares.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest, commitments: view.commitments })]));
     return statement(who, id, digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
   }
@@ -146,5 +155,5 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return commitVersion(who, me, `/api/v1/secrets/${id}/requests/${digest}/rekey`, { id, version, procedure, value, fingerprintKey });
   }
 
-  return { call, person, createSecret, commitVersion, openRequest, proposeChange, applyChange, reshare, contributeTo, statement, approve, reveal, rekey };
+  return { call, person, createSecret, commitVersion, openRequest, proposeChange, applyChange, reshare, contributeTo, prove, statement, approve, reveal, rekey };
 }

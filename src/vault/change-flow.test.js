@@ -2,53 +2,11 @@
 // can be vetoed; removing an approver cannot be vetoed by that approver alone; strengthening needs
 // no wait. Real DBA credentials from a fake issuer, records over memory storage.
 import { describe, expect, it } from 'vitest';
-import { fakeDba } from '../../test-utils/fake-dba.js';
-import { vaultClient } from '../../test-utils/vault-client.js';
-import { localWitness } from '../../test-utils/witness.js';
-import { verifierFor } from '../auth.js';
-import { handle } from '../router.js';
-import { MemoryStorage } from './memory-storage.js';
-import { PersonRecord } from './person.js';
-import { SecretRecord } from './secret.js';
-import { vaultKey } from './vault-key.js';
+import { world } from '../../test-utils/vault-world.js';
 
-const env = { ENVIRONMENT: 'production', DBA_ISSUER: 'https://dba.test', VAULT_HPKE_SECRET: '42'.repeat(32) };
 const DAY = 86400e3;
 const people = (...ids) => ids.map((person) => ({ person }));
 const proc = (require, extra = {}) => ({ format: 'notjustme-procedure/1', id: 'main', require, ...extra });
-const twoOfThree = proc({ threshold: 2, of: people('me', 'wife', 'brother') });
-
-async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00Z') {
-  let clock = Date.parse(start);
-  const seconds = () => Math.floor(clock / 1000);
-  const dba = await fakeDba({ now: seconds });
-  const verifier = verifierFor(env, { fetch: dba.fetch, now: seconds });
-  const witness = localWitness({ verifier, now: () => clock });
-  const stores = new Map();
-  const store = (key) => stores.get(key) || stores.set(key, new MemoryStorage()).get(key);
-  const vault = vaultKey(env);
-  const deps = {
-    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault, witness: witness.client }),
-    person: (account) => new PersonRecord(store(`p:${account}`)),
-    vault,
-    witness: witness.client,
-  };
-  const c = vaultClient({ dba, origin: 'https://notjustme.us', transport: (request) => handle(request, env, { verifier, deps }), audience: 'notjustme.us', now: seconds });
-  const p = { me: await c.person('acct_me', 'Me'), wife: await c.person('acct_wife', 'Wife'), brother: await c.person('acct_brother', 'Brother') };
-  const { id, committed } = await c.createSecret(p.me, { wife: p.wife, brother: p.brother }, { procedure, value: '4921' });
-  expect(committed.status, JSON.stringify(committed.body)).toBe(200);
-  /** Moves the clocks on; DBA credentials last a day, so everyone's device signs in again. */
-  const later = async (ms) => {
-    clock += ms;
-    for (const [k, who] of Object.entries(p)) {
-      const device = await dba.device(who.account);
-      p[k] = { ...who, device, call: (...args) => c.call(device, ...args) };
-    }
-  };
-  const view = async (digest, who = 'me') => (await p[who].call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body;
-  const veto = (who, digest) => c.statement(p[who], id, digest, { typ: 'notjustme-veto/1', person: who });
-  return { ...c, p, id, later, view, veto };
-}
 
 describe('procedure changes', () => {
   it('applies a strengthening once approved under the current version, with no wait', async () => {
