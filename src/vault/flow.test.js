@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { fakeDba } from '../../test-utils/fake-dba.js';
 import { vaultClient } from '../../test-utils/vault-client.js';
+import { localWitness } from '../../test-utils/witness.js';
 import { generateKeyPair } from '../../packages/core/src/hpke.js';
 import { deal } from '../../packages/core/src/vault-crypto.js';
 import { statementDigest, verifierFor } from '../auth.js';
@@ -24,10 +25,12 @@ async function world() {
   const stores = new Map();
   const store = (key) => stores.get(key) || stores.set(key, new MemoryStorage()).get(key);
   const vault = vaultKey(env);
+  const witness = localWitness({ verifier, now: () => clock });
   const deps = {
-    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault }),
+    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault, witness: witness.client }),
     person: (account) => new PersonRecord(store(`p:${account}`)),
     vault,
+    witness: witness.client,
   };
   const client = vaultClient({ dba, origin: 'https://notjustme.us', transport: (request) => handle(request, env, { verifier, deps }), audience: 'notjustme.us', now: seconds });
   return { ...client, dba, tick: (ms) => (clock += ms) };
@@ -125,7 +128,11 @@ describe('phase 2 vault flow', () => {
     const good = deal({ secret: id, version: 1, procedure: solo, value: utf8ToBytes('x'), keys });
     expect((await commit({ procedure: solo, ...good, shares: good.shares.slice(1) })).body.code).toBe('bad_shares');
     expect((await commit({ procedure, ...good })).body.code).toBe('not_custodian');
-    expect((await commit({ procedure: { ...solo, wait: { min_seconds: 60 }, time: { witness: 'clock', tz: 'America/Chicago', windows: [{ days: ['mon'], from: '09:00', to: '17:00' }] } }, ...good })).body.code).toBe('not_yet');
+    expect((await commit({ procedure: { ...solo, place: { strength: 'weak', who: 'requester', weak: { lat: 41.9, lon: -87.6, radius_m: 200 } } }, ...good })).body.code).toBe('not_yet');
+    // A time condition needs the witness's share, and a signed version statement.
+    const timed = { ...solo, time: { witness: 'clock', tz: 'America/Chicago', windows: [{ days: ['mon'], from: '09:00', to: '17:00' }] } };
+    expect((await commit({ procedure: timed, ...good })).body.code).toBe('bad_shares');
+    expect((await commit({ procedure: timed, ...deal({ secret: id, version: 1, procedure: timed, value: utf8ToBytes('x'), keys }) })).body.code).toBe('version_not_signed');
     expect((await commit({ procedure: solo, ...good })).status).toBe(200);
     expect((await me.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'sign', purpose: 'x', ephemeral_key: bytesToHex(generateKeyPair().publicKey) } })).body.code).toBe('bad_kind');
   });

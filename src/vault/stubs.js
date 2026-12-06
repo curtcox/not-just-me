@@ -4,6 +4,7 @@
  */
 import { VaultError } from './errors.js';
 import { vaultKey } from './vault-key.js';
+import { witnessClient } from './witness-client.js';
 
 function record(stub) {
   return new Proxy({}, {
@@ -24,5 +25,6 @@ export function stubs(env) {
     secret: (id) => record(env.SECRETS.get(env.SECRETS.idFromName(id))),
     person: (account) => record(env.CUSTODIANS.get(env.CUSTODIANS.idFromName(account))),
     vault: vaultKey(env),
+    witness: witnessClient(env),
   };
 }

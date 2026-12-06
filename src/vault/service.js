@@ -16,6 +16,7 @@ const publicKeys = (keys) => keys.map(({ key_id, label, public_key, backup_eligi
  * @property {(id: string) => any} secret the secret's record (RPC stub or SecretRecord)
  * @property {(account: string) => any} person the person's record
  * @property {{key_id: string, public_key: string}} vault the vault's public key
+ * @property {ReturnType<typeof import('./witness-client.js').witnessClient>} witness the time witnesses
  */
 
 /** Each joined custodian's registered public keys, by person id. */
@@ -30,6 +31,13 @@ const secretId = (params) => {
   return params.id;
 };
 
+/** The call's proof, for a version statement sent with a dealing (its nonce must sign the statement). */
+function signedVersion(auth, body) {
+  if (!body?.statement) return undefined;
+  check(signsStatement(auth, body.statement), 401, 'statement_not_signed', "The DPoP proof's nonce must be the version statement's digest (spec/witness.md §1)");
+  return { device: auth.device, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url };
+}
+
 /**
  * `defer` runs work after the response (ctx.waitUntil in the Worker).
  * @type {Record<string, (ctx: {auth: any, body: any, params: Record<string, string>, query: URLSearchParams, deps: Deps, env: Record<string, any>, defer: (p: Promise<unknown>) => void}) => Promise<any>>}
@@ -39,7 +47,7 @@ export const VAULT_HANDLERS = {
   // statements' `aud`), and the vault's public key (for dealing).
   config: async ({ deps, env }) => {
     const { issuer, audience, namespace } = dbaSettings(env);
-    return { environment: env.ENVIRONMENT || 'production', dba_issuer: issuer, audience, namespace, vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key } };
+    return { environment: env.ENVIRONMENT || 'production', dba_issuer: issuer, audience, namespace, vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, witnesses: deps.witness.list() };
   },
 
   'me-get': async ({ auth, deps }) => ({ ...(await deps.person(auth.account).profile(auth.account)), device: auth.device }),
@@ -71,11 +79,13 @@ export const VAULT_HANDLERS = {
   },
   'secret-keys': async ({ auth, params, deps }) => {
     const accounts = await deps.secret(secretId(params)).accounts(auth.account);
-    return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people: await peopleKeys(deps, accounts) };
+    const witnesses = {};
+    for (const { id } of deps.witness.list()) witnesses[id] = await deps.witness.keys(id).catch(() => undefined);
+    return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people: await peopleKeys(deps, accounts), custodians: accounts, witnesses };
   },
   'secret-version': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
-    return record.commitFirst(auth.account, body || {}, await peopleKeys(deps, await record.accounts(auth.account)));
+    return record.commitFirst(auth.account, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
   },
   'secret-audit': async ({ auth, params, query, deps }) => ({ entries: await deps.secret(secretId(params)).audit(auth.account, { after: Number(query.get('after') ?? -1) }) }),
 
@@ -103,6 +113,6 @@ export const VAULT_HANDLERS = {
   },
   'request-rekey': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
-    return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)));
+    return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
   },
 };

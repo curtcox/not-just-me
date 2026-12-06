@@ -50,13 +50,18 @@ export const releaseKey = (digest) => `request:${digest}`;
 
 /**
  * Which registered keys receive a leaf: the vault's key for the vault, every key of the person for
- * `person:x` (any of their authenticators), or the key labelled `a` for `person:x#a`.
+ * `person:x` (any of their authenticators), the key labelled `a` for `person:x#a`, or the time
+ * witness's key for `time:w`.
  * @param {{holder: string, key: string}} leaf
- * @param {{vault: LeafKey, people: Record<string, LeafKey[]>}} keys
+ * @param {{vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>}} keys
  * @returns {LeafKey[]}
  */
 export function receiversOf(leaf, keys) {
   if (leaf.holder === 'vault') return [keys.vault];
+  if (leaf.holder.startsWith('time:')) {
+    const witness = keys.witnesses?.[leaf.holder.slice(5)];
+    return witness ? [witness] : [];
+  }
   if (!leaf.holder.startsWith('person:')) throw new Error(`${leaf.holder} is not supported yet`);
   const own = keys.people[leaf.holder.slice(7)] || [];
   const label = leaf.key.includes('#') ? leaf.key.slice(leaf.key.indexOf('#') + 1) : null;
@@ -65,7 +70,7 @@ export function receiversOf(leaf, keys) {
 
 /**
  * Deals a value under a procedure.
- * @param {{secret: string, version: number, procedure: any, value: Uint8Array, keys: {vault: LeafKey, people: Record<string, LeafKey[]>}, dataKey?: bigint}} input
+ * @param {{secret: string, version: number, procedure: any, value: Uint8Array, keys: {vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>}, dataKey?: bigint}} input
  * @returns {{ciphertext: {iv: string, ct: string}, shares: WrappedShare[]}}
  */
 export function deal({ secret, version, procedure, value, keys, dataKey = randomElement() }) {

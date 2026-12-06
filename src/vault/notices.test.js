@@ -9,6 +9,7 @@ import { message } from './notices.js';
 import { PersonRecord } from './person.js';
 import { SecretRecord } from './secret.js';
 import { vaultKey } from './vault-key.js';
+import { witnessClient } from './witness-client.js';
 
 const procedure = { format: 'notjustme-procedure/1', id: 'p', require: { threshold: 2, of: [{ person: 'me' }, { person: 'wife' }, { person: 'brother' }] } };
 
@@ -22,9 +23,10 @@ async function world() {
   const store = (key) => stores.get(key) || stores.set(key, new MemoryStorage()).get(key);
   const vault = vaultKey(env);
   const deps = {
-    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => Date.now(), audience: 'notjustme.us', vault }),
+    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => Date.now(), audience: 'notjustme.us', vault, witness: witnessClient({}) }),
     person: (account) => new PersonRecord(store(`p:${account}`)),
     vault,
+    witness: witnessClient({}),
   };
   const pending = [];
   const ctx = { waitUntil: (p) => pending.push(p) };

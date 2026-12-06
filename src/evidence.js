@@ -16,13 +16,15 @@ import { statementDigest } from './auth.js';
 export const statementUrl = (origin, secret, digest) => `${origin}/api/v1/secrets/${secret}/requests/${digest}/statements`;
 /** The URL a version statement is sent to with its version. */
 export const versionUrl = (origin, secret) => `${origin}/api/v1/secrets/${secret}/versions`;
+/** Where a version statement may be sent: with the first version, or with a re-key after a reveal. */
+export const isVersionUrl = (origin, secret) => (url) => url === versionUrl(origin, secret) || (typeof url === 'string' && url.startsWith(`${origin}/api/v1/secrets/${secret}/requests/`) && /^[A-Za-z0-9_-]{1,128}\/rekey$/.test(url.slice(`${origin}/api/v1/secrets/${secret}/requests/`.length)));
 
 /**
  * Checks one piece of evidence as of the time it was signed, and that its credential is not revoked
  * now. Fails closed.
  * @param {Evidence} evidence
- * @param {{verifier: any, audience: string, digest: string, url: string}} context
- *   verifier from vendor/dba-verify createVerifier; url the expected statement URL
+ * @param {{verifier: any, audience: string, digest: string, url: string | ((url: string) => boolean)}} context
+ *   verifier from vendor/dba-verify createVerifier; url the expected statement URL, or a test of it
  * @returns {Promise<{ok: true, account: string, device: string} | {ok: false, reason: string}>}
  */
 export async function verifyEvidence(evidence, { verifier, audience, digest, url }) {
@@ -30,12 +32,12 @@ export async function verifyEvidence(evidence, { verifier, audience, digest, url
     const { payload, credential, proof_jws } = evidence || {};
     const check = checkStatement(payload, { digest, audience, now: payload?.iat });
     if (!check.ok) return { ok: false, reason: check.reason };
-    if (evidence.url !== url) return { ok: false, reason: 'statement was sent somewhere else' };
+    if (typeof url === 'function' ? !url(evidence.url) : evidence.url !== url) return { ok: false, reason: 'statement was sent somewhere else' };
     decodeJws(credential);
     const { payload: cred } = await verifyCredential(credential, { jwks: await verifier.jwks(), issuer: verifier.issuer, audience, now: payload.iat });
     if (await verifier.isRevoked(cred)) return { ok: false, reason: 'credential revoked' };
     if (cred.sub !== payload.device) return { ok: false, reason: 'statement names another device' };
-    await verifyProof(proof_jws, { method: 'POST', url, credential, jkt: cred.cnf.jkt, now: payload.iat, nonce: statementDigest(payload) });
+    await verifyProof(proof_jws, { method: 'POST', url: evidence.url, credential, jkt: cred.cnf.jkt, now: payload.iat, nonce: statementDigest(payload) });
     return { ok: true, account: cred.acct, device: cred.sub };
   } catch (error) {
     return { ok: false, reason: error.code || error.message };

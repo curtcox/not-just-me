@@ -7,6 +7,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '../packages/core/src/hpke.js';
 import { deal, recover, rewrapForRequest } from '../packages/core/src/vault-crypto.js';
 import { statementDigest } from '../src/auth.js';
+import { digestOf, versionDocument } from '../packages/core/src/witness-protocol.js';
 
 /**
  * @param {{dba: any, origin: string, transport: (request: Request) => Promise<Response>, audience: string, now?: () => number}} options now in seconds
@@ -39,9 +40,16 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
       const accepted = await who.call('POST', '/api/v1/invites/accept', { body: { secret: id, code: invite.body.code } });
       if (accepted.status !== 200) throw new Error(JSON.stringify(accepted.body));
     }
-    const keys = (await owner.call('GET', `/api/v1/secrets/${id}/keys`)).body;
-    const committed = await owner.call('POST', `/api/v1/secrets/${id}/versions`, { body: { procedure, ...deal({ secret: id, version: 1, procedure, value: utf8ToBytes(value), keys }) } });
+    const committed = await commitVersion(owner, ownerId, `/api/v1/secrets/${id}/versions`, { id, version: 1, procedure, value: utf8ToBytes(value) });
     return { id, committed };
+  }
+
+  /** Deals a version and signs its version document (spec/witness.md §1) on the same call. */
+  async function commitVersion(who, personId, path, { id, version, procedure, value }) {
+    const keys = (await who.call('GET', `/api/v1/secrets/${id}/keys`)).body;
+    const doc = versionDocument({ secret: id, version, procedure, custodians: keys.custodians });
+    const statement = { typ: 'notjustme-version/1', aud: audience, request: digestOf(doc), iat: now(), jti: crypto.randomUUID(), device: who.device.id, person: personId };
+    return who.call('POST', path, { body: { procedure, ...deal({ secret: id, version, procedure, value, keys }), statement }, nonce: statementDigest(statement) });
   }
 
   /** Opens a request with a fresh ephemeral key, which the caller keeps for recovery. */
@@ -77,9 +85,9 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
 
   /** Re-keys after a reveal: the same value and procedure under a new data key, as the next version. */
   async function rekey(who, id, digest, { procedure, value, version }) {
-    const keys = (await who.call('GET', `/api/v1/secrets/${id}/keys`)).body;
-    return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/rekey`, { body: { procedure, ...deal({ secret: id, version, procedure, value, keys }) } });
+    const me = (await who.call('GET', `/api/v1/secrets/${id}`)).body.me;
+    return commitVersion(who, me, `/api/v1/secrets/${id}/requests/${digest}/rekey`, { id, version, procedure, value });
   }
 
-  return { call, person, createSecret, openRequest, statement, approve, reveal, rekey };
+  return { call, person, createSecret, commitVersion, openRequest, statement, approve, reveal, rekey };
 }

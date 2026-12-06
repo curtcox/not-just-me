@@ -10,6 +10,7 @@ import { VaultError } from './errors.js';
 import { PersonRecord } from './person.js';
 import { SecretRecord } from './secret.js';
 import { vaultKey } from './vault-key.js';
+import { witnessClient } from './witness-client.js';
 
 async function envelope(record, method, args) {
   if (typeof record[method] !== 'function' || method.startsWith('_') || method === 'constructor') return { ok: false, status: 500, code: 'no_method', message: method };
@@ -24,7 +25,7 @@ async function envelope(record, method, args) {
 export class SecretDO extends DurableObject {
   /** @param {string} method @param {unknown[]} args */
   async call(method, args) {
-    const record = new SecretRecord(this.ctx.storage, { now: () => Date.now(), audience: dbaSettings(this.env).audience, vault: vaultKey(this.env) });
+    const record = new SecretRecord(this.ctx.storage, { now: () => Date.now(), audience: dbaSettings(this.env).audience, vault: vaultKey(this.env), witness: witnessClient(this.env) });
     return envelope(record, method, args);
   }
 }

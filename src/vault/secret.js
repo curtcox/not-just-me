@@ -14,6 +14,7 @@ import { receiversOf, releaseKey } from '../../packages/core/src/vault-crypto.js
 import { checkStatement, matchingNumber, requestDigest, validateRequest, KINDS } from '../../packages/core/src/statements.js';
 import { FINAL, requestState } from '../../packages/core/src/requests.js';
 import { check, VaultError } from './errors.js';
+import { applyReceipt, checkWitnessRelease, evidenceForWitness, versionEvidence } from './witnessing.js';
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const HEX = /^[0-9a-f]+$/;
@@ -26,8 +27,8 @@ const sha256Hex = async (text) => bytesToHex(new Uint8Array(await crypto.subtle.
 const people = (procedure) => [...new Set(leaves(effectiveTree(procedure)).filter((l) => l.holder.startsWith('person:')).map((l) => l.holder.slice(7)))];
 
 /**
- * @typedef {{now: () => number, audience: string, vault: {key_id: string, public_key: string, secretKey: Uint8Array}}} Context
- *   now in ms; the vault's HPKE key pair (spec/keys.md)
+ * @typedef {{now: () => number, audience: string, vault: {key_id: string, public_key: string, secretKey: Uint8Array}, witness: ReturnType<typeof import('./witness-client.js').witnessClient>}} Context
+ *   now in ms; the vault's HPKE key pair (spec/keys.md); the time witnesses it works with
  */
 
 export class SecretRecord {
@@ -152,14 +153,15 @@ export class SecretRecord {
    * wrapped share for every receiving key of every leaf and nothing else, and a vault share that
    * opens with the vault's key at its place.
    */
-  checkDealing(meta, version, { procedure, ciphertext, shares }, peopleKeys) {
+  async checkDealing(meta, version, { procedure, ciphertext, shares }, peopleKeys) {
     const problems = validateProcedure(procedure);
     check(!problems.length, 400, 'bad_procedure', 'The procedure is not valid', { problems });
-    check(!procedure.time && !procedure.place, 400, 'not_yet', 'Time and place conditions arrive with the witnesses in phase 3');
+    check(!procedure.place, 400, 'not_yet', 'Place conditions arrive with anchors later in phase 3');
+    const witnesses = procedure.time ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
     for (const p of people(procedure)) check(meta.custodians[p]?.account, 400, 'not_custodian', `${p} has not joined this secret`);
     check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 400, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
     check(Array.isArray(shares), 400, 'bad_shares', 'shares must be a list');
-    const keys = { vault: { key_id: this.context.vault.key_id, public_key: this.context.vault.public_key }, people: peopleKeys };
+    const keys = { vault: { key_id: this.context.vault.key_id, public_key: this.context.vault.public_key }, people: peopleKeys, witnesses };
     const expected = [];
     for (const leaf of leaves(effectiveTree(procedure))) for (const r of receiversOf(leaf, keys)) expected.push(`${leaf.path} ${leaf.holder} ${leaf.key} ${r.key_id}`);
     const given = shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`);
@@ -179,18 +181,22 @@ export class SecretRecord {
    * @param {string} account the owner
    * @param {{procedure: any, ciphertext: {iv: string, ct: string}, shares: any[]}} dealing
    * @param {Record<string, any[]>} peopleKeys each joined custodian's registered keys
+   * @param {{device: string, credential: string, proof_jws: string, url: string}} [auth] the call's DBA proof, for the version statement
    */
-  async commitFirst(account, dealing, peopleKeys) {
+  async commitFirst(account, dealing, peopleKeys, auth) {
     const meta = await this.meta();
     check(meta.owner === account, 403, 'owner_only', 'Only the owner sets the first version');
     check(meta.status === 'draft', 409, 'not_draft', 'Procedure changes arrive in phase 4');
-    return this.commit(meta, 1, dealing, peopleKeys, account, 'first');
+    return this.commit(meta, 1, dealing, peopleKeys, account, 'first', auth);
   }
 
-  async commit(meta, version, dealing, peopleKeys, account, reason) {
-    const shares = this.checkDealing(meta, version, dealing, peopleKeys);
+  async commit(meta, version, dealing, peopleKeys, account, reason, auth) {
+    const shares = await this.checkDealing(meta, version, dealing, peopleKeys);
     const by = this.personOf(meta, account);
-    await this.storage.put(`v:${pad(version, 6)}`, { version, procedure: dealing.procedure, ciphertext: dealing.ciphertext, shares, created_at: new Date(this.context.now()).toISOString(), created_by: by, reason });
+    const signed = versionEvidence({ meta, version, procedure: dealing.procedure, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) });
+    // The witness must hold the version before it exists here, or its share could never be used.
+    if (dealing.procedure.time) await this.context.witness.acceptVersion(dealing.procedure.time.witness, meta.id, signed);
+    await this.storage.put(`v:${pad(version, 6)}`, { version, procedure: dealing.procedure, ciphertext: dealing.ciphertext, shares, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: by, reason });
     meta.version = version;
     meta.status = 'active';
     await this.log(meta, 'version.committed', { version, by, reason, people: people(dealing.procedure) });
@@ -216,14 +222,22 @@ export class SecretRecord {
       if (r.request.requester === me && !FINAL.includes((await this.stateOf(meta, r)).state)) open++;
     }
     check(open < MAX_OPEN_REQUESTS, 429, 'too_many_requests', `You already have ${open} open requests for this secret; finish or cancel one first`);
-    const request = {
+    let request = {
       format: 'notjustme-request/1', secret: meta.id, procedure_version: meta.version, kind, purpose: typeof purpose === 'string' ? purpose.trim() : purpose,
       requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / 1000), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
     };
     const problems = validateRequest(request);
     check(!problems.length, 400, 'bad_request', 'The request is not valid', { problems });
+    // With a time witness, the witness's clock fixes when the request opened (spec/witness.md §2).
+    const { time } = (await this.version(meta.version)).procedure;
+    let receipt = null;
+    if (time) {
+      const { opened_at: _ignored, ...partial } = request;
+      receipt = await this.context.witness.receipt(time.witness, meta.id, partial);
+      request = applyReceipt(request, receipt, time.witness, (await this.context.witness.keys(time.witness)).sign_key);
+    }
     const digest = requestDigest(request);
-    await this.storage.put(`r:${digest}`, { request, digest, statements: [], releases: {}, released_at: null, cancelled_at: null });
+    await this.storage.put(`r:${digest}`, { request, digest, receipt, statements: [], releases: {}, released_at: null, cancelled_at: null });
     await this.log(meta, 'request.opened', { digest, requester: me, kind, purpose: request.purpose, version: meta.version });
     await this.storage.put('meta', meta);
     return this.requestView(account, digest);
@@ -263,7 +277,7 @@ export class SecretRecord {
     const { state, failures, approved, expires_at, version } = await this.stateOf(meta, r);
     const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
     return {
-      request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved,
+      request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
       failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
       answers: r.statements.filter((s) => s.payload.typ !== 'notjustme-release/1').map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat })),
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
@@ -364,8 +378,18 @@ export class SecretRecord {
     const tree = effectiveTree(version.procedure);
     const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
     const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)));
-    const weights = coefficients(tree, [vaultLeaf.path, ...counted.map(([p]) => p)]);
+    const time = version.procedure.time;
+    const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
+    const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p)]);
     check(weights, 409, 'shares_missing', 'Approvers have not released enough shares yet');
+    // The witness judges the request again with its own clock, and releases its share only then.
+    let witnessed = null;
+    if (time) {
+      const share = version.shares.find((s) => s.holder === timeLeaf.holder);
+      const out = await this.context.witness.release(time.witness, meta.id, digest, { statements: evidenceForWitness(r.statements), wrapped: share.wrapped });
+      witnessed = checkWitnessRelease(out, { id: time.witness, digest, path: timeLeaf.path, signKey: (await this.context.witness.keys(time.witness)).sign_key, drill: r.request.kind === 'drill' });
+      r.witness_release = out;
+    }
     r.released_at = new Date(this.context.now()).toISOString();
     let releases = [];
     if (r.request.kind !== 'drill') {
@@ -373,7 +397,7 @@ export class SecretRecord {
       const where = { secret: meta.id, version: version.version, path: own.path };
       const value = unwrapShare(this.context.vault.secretKey, hexToBytes(own.wrapped), { ...where, key: own.key });
       const mine = bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { ...where, key: releaseKey(digest) }));
-      releases = [{ path: own.path, holder: 'vault', wrapped: mine }, ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
+      releases = [{ path: own.path, holder: 'vault', wrapped: mine }, ...(witnessed ? [{ path: witnessed.path, holder: timeLeaf.holder, wrapped: witnessed.wrapped }] : []), ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
       meta.uses.push({ at: r.released_at, digest });
     }
     await this.storage.put(`r:${digest}`, r);
@@ -386,7 +410,7 @@ export class SecretRecord {
    * After a reveal, the requester re-keys at once (master plan §3.2 step 4): a new data key under
    * the same procedure, as the next version, so shares released for the request become worthless.
    */
-  async rekey(account, digest, dealing, peopleKeys) {
+  async rekey(account, digest, dealing, peopleKeys, auth) {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const r = await this.loadRequest(digest);
@@ -395,6 +419,6 @@ export class SecretRecord {
     check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this request');
     const current = await this.version(meta.version);
     check(JSON.stringify(dealing.procedure) === JSON.stringify(current.procedure), 400, 'procedure_changed', 'Re-keying keeps the procedure');
-    return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `rekey after ${digest}`);
+    return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `rekey after ${digest}`, auth);
   }
 }
