@@ -73,8 +73,9 @@ into another origin fit D2/T-items, and with what extra warnings?
 - **Remaining gap:** a frame credential for `notjustme:request` *without* resources looks exactly like the
   person's own device, so it keeps every `person` route (account settings, check-in, consent, duress PINs,
   billing) and may open reveals. The kit currently asks for no resources and relies on the owner narrowing
-  at DBA consent. Safer: the kit always asks for `secret:<id>` resources from its configuration. That is a
-  kit decision, recorded in the kit's plan.
+  at DBA consent. **Closed on the kit side (2026-12-06):** the kit now requires each app to list its secrets
+  and always asks for `secret:<id>` resources. Any other DBA client that asks for `notjustme:request` without
+  resources is still treated as the person's own device.
 - K2: DBA puts no app origin in a plain-grants credential (`requested_by` stays on the enrollment record),
   and the device name is self-asserted. Asked of DBA as B20 FK5: carry `requested_by` as a signed claim.
 
