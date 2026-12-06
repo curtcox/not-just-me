@@ -54,7 +54,7 @@ export function verifierFor(env, options = {}) {
  * @param {Record<string, any>} env
  * @param {string} access one of ACCESS
  * @param {ReturnType<typeof createVerifier>} verifier
- * @returns {Promise<{ok: true, account: string, device: string, proof: any, credential: string} | {ok: false, status: number, code: string, message?: string}>}
+ * @returns {Promise<{ok: true, account: string, device: string, proof: any, credential: string, proof_jws: string, url: string} | {ok: false, status: number, code: string, message?: string}>}
  */
 export async function authorize(request, env, access, verifier) {
   const auth = await verifier.authenticateRequest(request);
@@ -65,7 +65,7 @@ export async function authorize(request, env, access, verifier) {
     const decision = verifier.decide(auth.payload, { action }, { request, proof: auth.proof, confirmation: auth.confirmation });
     if (!decision.allow) return { ok: false, status: decision.status || 403, code: decision.code || 'forbidden', message: `This device may not ${access}`, reasons: decision.reasons };
   }
-  return { ok: true, account: auth.payload.acct, device: auth.payload.sub, proof: auth.proof, credential: auth.credential };
+  return { ok: true, account: auth.payload.acct, device: auth.payload.sub, proof: auth.proof, credential: auth.credential, proof_jws: request.headers.get('DPoP'), url: `${new URL(request.url).origin}${new URL(request.url).pathname}` };
 }
 
 /**

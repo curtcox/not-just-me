@@ -88,7 +88,7 @@ export const VAULT_HANDLERS = {
   'request-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).requestView(auth.account, params.digest),
   'request-statement': async ({ auth, params, body, deps, env, defer }) => {
     check(signsStatement(auth, body), 401, 'statement_not_signed', "The DPoP proof's nonce must be the statement's digest (spec/statements.md §2)");
-    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, proof: auth.proof }, params.digest, body);
+    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, proof: auth.proof, proof_jws: auth.proof_jws, url: auth.url }, params.digest, body);
     // Tell the requester when the request becomes ready, or ends.
     if (view.state === 'ready' && body.typ === 'notjustme-release/1') defer(notify(env, deps, params.id, params.digest, 'ready'));
     if (['denied', 'vetoed'].includes(view.state)) defer(notify(env, deps, params.id, params.digest, 'closed'));

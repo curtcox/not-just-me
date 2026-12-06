@@ -276,7 +276,7 @@ export class SecretRecord {
    * Accepts a statement already authenticated by the router: the DPoP proof on the call carries the
    * statement's digest (src/auth.js signsStatement). Checks everything else itself (D3).
    * @param {string} account
-   * @param {{device: string, credential: string, proof: any}} auth
+   * @param {{device: string, credential: string, proof: any, proof_jws: string, url: string}} auth
    * @param {string} digest
    * @param {any} payload
    */
@@ -300,7 +300,7 @@ export class SecretRecord {
       check(payload.person === me, 403, 'not_you', 'A statement must be in your own name (R3.2)');
       if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 403, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
     }
-    r.statements.push({ payload, credential: auth.credential, proof: auth.proof });
+    r.statements.push({ payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url });
     await this.storage.put(`r:${digest}`, r);
     await this.log(meta, 'statement.accepted', { digest, typ: payload.typ, person: me, answer: payload.answer ?? null, device: auth.device, jti: payload.jti });
     await this.storage.put('meta', meta);

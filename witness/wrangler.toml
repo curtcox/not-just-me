@@ -1,0 +1,49 @@
+# The time witness (spec/witness.md): Cloudflare account B, separate from the vault (P5), so one
+# compromised account cannot release two shares. WITNESS_SECRET is a Worker secret in account B.
+# Deployed only by .github/workflows/deploy-witness.yml (phase 3), never with the vault.
+name = "not-just-me-witness"
+main = "src/index.js"
+compatibility_date = "2026-10-30"
+workers_dev = true
+
+[vars]
+ENVIRONMENT = "production"
+WITNESS_ID = "clock"
+VAULT_ORIGIN = "https://notjustme.us"
+DBA_AUDIENCE = "notjustme.us"
+
+[[durable_objects.bindings]]
+name = "WITNESS_SECRETS"
+class_name = "WitnessSecretDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WitnessSecretDO"]
+
+[env.staging]
+name = "not-just-me-witness-staging"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+WITNESS_ID = "clock"
+VAULT_ORIGIN = "https://staging.notjustme.us"
+DBA_AUDIENCE = "staging.notjustme.us"
+
+[[env.staging.durable_objects.bindings]]
+name = "WITNESS_SECRETS"
+class_name = "WitnessSecretDO"
+
+# Local development: run beside the vault's `wrangler dev --env local`. The key is public.
+[env.local]
+name = "not-just-me-witness-local"
+
+[env.local.vars]
+ENVIRONMENT = "local"
+WITNESS_ID = "clock"
+VAULT_ORIGIN = "http://localhost:8787"
+DBA_AUDIENCE = "localhost"
+WITNESS_SECRET = "1f1e1d1c1b1a19181716151413121110f1e1d1c1b1a191817161514131211100"
+
+[[env.local.durable_objects.bindings]]
+name = "WITNESS_SECRETS"
+class_name = "WitnessSecretDO"
