@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "lint": "eslint --ext .js,.mjs src scripts frontend/js frontend/tests playwright.config.js vitest.config.js --no-error-on-unmatched-pattern",
+    "lint": "eslint --ext .js,.mjs src scripts packages frontend/js frontend/tests playwright.config.js vitest.config.js --no-error-on-unmatched-pattern",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check:file-sizes": "node scripts/check-file-sizes.mjs",
