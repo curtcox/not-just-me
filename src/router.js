@@ -66,6 +66,12 @@ export const ROUTES = [
   { method: 'POST', path: `${R}/destroy`, access: ACCESS.MANAGE, handler: 'request-destroy' },
 ];
 const MAX_BODY = 64 * 1024;
+/**
+ * The only routes a secret-scoped credential (an app's, through DBA's frame) may use: asking for a drill on a
+ * granted secret and following or cancelling it (STATUS K3). Approving, custodian steps, releasing and every
+ * account route stay with the person's own devices.
+ */
+export const APP_HANDLERS = new Set(['request-list', 'request-open', 'request-get', 'request-cancel']);
 
 const SERVICE = 'not-just-me';
 
@@ -173,6 +179,31 @@ export async function readBody(request, max = MAX_BODY, { raw = false } = {}) {
   }
 }
 
+/** Request headers a cross-origin caller may send: DBA's frame signs with these (STATUS K1). */
+export const CORS_HEADERS = ['authorization', 'dpop', 'dba-confirmation', 'content-type', 'idempotency-key', 'x-njm-pin'];
+
+/**
+ * CORS preflight for API routes, so devicebasedauth.org's frame can call the vault from its own origin.
+ * Responses already allow any origin and never use cookies; authority comes only from the DBA credential
+ * and DPoP proof each request carries. Unknown paths get 404.
+ * @param {string} pathname
+ */
+export function preflight(pathname) {
+  const methods = [...new Set(ROUTES.filter((r) => r.path.startsWith(V1) && match(r.path, pathname)).map((r) => r.method))];
+  if (!methods.length) return json({ error: 'Not found', code: 'not_found' }, 404);
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': methods.join(', '),
+      'access-control-allow-headers': CORS_HEADERS.join(', '),
+      'access-control-max-age': '600',
+      'cache-control': 'no-store',
+      vary: 'Access-Control-Request-Headers',
+    },
+  });
+}
+
 /**
  * Handles a request that no static asset matched.
  * @param {Request} request
@@ -183,6 +214,7 @@ export async function readBody(request, max = MAX_BODY, { raw = false } = {}) {
  */
 export async function handle(request, env, overrides = {}) {
   const url = new URL(request.url);
+  if (request.method === 'OPTIONS') return preflight(url.pathname);
   const found = findRoute(request.method, url.pathname);
   if (!found) {
     if (ROUTES.some((r) => match(r.path, url.pathname))) return json({ error: 'Method not allowed', code: 'method_not_allowed' }, 405);
@@ -193,7 +225,7 @@ export async function handle(request, env, overrides = {}) {
   try {
     let auth = null;
     if (route.access !== PUBLIC) {
-      auth = await authorize(request, env, route.access, overrides.verifier || verifierFor(env));
+      auth = await authorize(request, env, route.access, overrides.verifier || verifierFor(env), { ...(route.path.includes('/:id') ? { secret: params.id } : {}), app: APP_HANDLERS.has(route.handler) });
       if (!auth.ok) return json({ error: auth.message || auth.code, code: auth.code, reasons: auth.reasons }, auth.status);
     }
     const deps = overrides.deps || stubs(env);

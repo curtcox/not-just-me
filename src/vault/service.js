@@ -196,6 +196,9 @@ export const VAULT_HANDLERS = {
 
   'request-list': async ({ auth, params, deps }) => ({ requests: await deps.secret(secretId(params)).listRequests(auth.account) }),
   'request-open': async ({ auth, params, body, deps, env, defer }) => {
+    // An app (secret-scoped credential) may open drills only: nothing is released to it, and approvers cannot
+    // yet see which app asks (STATUS K2) or approve a reveal into another origin (K5).
+    check(!auth.scoped || body?.kind === 'drill', 403, 'app_drill_only', 'An app may only ask for a drill');
     const view = await deps.secret(secretId(params)).open(auth.account, auth.device, body || {});
     defer(notify(env, deps, params.id, view.digest, 'opened'));
     return view;
