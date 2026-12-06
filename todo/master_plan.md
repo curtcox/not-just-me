@@ -126,9 +126,10 @@ Worker, the witness, the browser and the native shells.
 - **Structural changes** (adding or removing an approver or a witness, or changing a threshold) are
   carried out by **re-sharing**. A set that qualifies under the *current* procedure deals sub-shares
   of its leaf shares to the new structure, so the key is never reassembled (proactive re-sharing in the
-  style of Desmedt and Jajodia, which works for linear schemes). Spike S2 confirms this. The fallback,
-  a "ceremony device" that briefly holds the key and re-splits it, is weaker and would be disclosed to
-  custodians as such.
+  style of Desmedt and Jajodia, which works for linear schemes). Spike S2 confirmed this (GO,
+  [`done/spike-s2-resharing.md`](../done/spike-s2-resharing.md)): every contribution is verifiable
+  with nested Feldman commitments, so no ceremony device is needed. Re-sharing does not revoke old
+  shares that someone deliberately saved, so data keys are re-keyed at the next reveal.
 - Every change is **classified** as strengthening, weakening or neutral by one published, exhaustively
   tested classifier (R7.6). Strengthening takes effect at once, within P4's limits. Weakening follows
   D10: approval under the current version, an announcement, a 7-day veto window, then activation.
