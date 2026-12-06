@@ -28,7 +28,7 @@ Build and status information that does not belong on the product site goes on **
 ```
             ┌─────────────────────────── notjustme.us (Cloudflare account A) ───────────────────────────┐
  browser /  │  Vault Worker: API, procedures, requests, audit chain, POLICY SHARE (one share at most)    │
- native ───►│  Durable Objects: SecretDO · RequestDO · CustodianDO · AuditDO        R2: ciphertexts      │
+ native ───►│  Durable Objects: SecretDO (requests, audit chain) · CustodianDO      R2: documents        │
  shell      └───────────────▲───────────────────────────────▲────────────────────────────▲────────────┘
                             │ device-signed statements      │ share release requests     │ verify creds
           ┌─────────────────┴──────┐        ┌───────────────┴──────────────┐     ┌───────┴───────────┐
@@ -281,8 +281,9 @@ staging or production.
 
 ### Phase 2: vault MVP, reveal short values (V)
 
-- The Worker with `API_ROUTES` access declarations (as in DBA): `SecretDO`, `RequestDO`, `CustodianDO`,
-  `AuditDO` and the policy share.
+- The Worker with `API_ROUTES` access declarations (as in DBA): `SecretDO`, `CustodianDO` and the
+  policy share. A secret's requests and audit chain live in its `SecretDO` rather than in separate
+  objects, so each change (a statement, a release, the audit entry for it) is one atomic step.
 - Web app with no framework, as in the siblings: sign in with DBA, enroll an authenticator, create a
   secret, invite custodians (with their consent and no cold alerts), build a procedure from `all`,
   `any k of n`, `any` and `person` leaves with the plain-language preview, request, approve with number
