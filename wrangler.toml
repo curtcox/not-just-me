@@ -27,6 +27,11 @@ class_name = "SecretDO"
 name = "CUSTODIANS"
 class_name = "CustodianDO"
 
+# Documents' ciphertext (spec/inplace.md §5). The vault never sees a document's plaintext or key.
+[[r2_buckets]]
+binding = "DOCUMENTS"
+bucket_name = "notjustme-documents"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SecretDO", "CustodianDO"]
@@ -46,6 +51,10 @@ class_name = "SecretDO"
 [[env.staging.durable_objects.bindings]]
 name = "CUSTODIANS"
 class_name = "CustodianDO"
+
+[[env.staging.r2_buckets]]
+binding = "DOCUMENTS"
+bucket_name = "notjustme-documents-staging"
 
 [env.local]
 name = "not-just-me-local"
@@ -67,3 +76,7 @@ class_name = "SecretDO"
 [[env.local.durable_objects.bindings]]
 name = "CUSTODIANS"
 class_name = "CustodianDO"
+
+[[env.local.r2_buckets]]
+binding = "DOCUMENTS"
+bucket_name = "notjustme-documents-local"

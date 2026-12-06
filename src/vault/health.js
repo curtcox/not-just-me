@@ -13,14 +13,14 @@ import { check } from './errors.js';
  * Checks a holder's possession proofs for a drill and returns the paths proven.
  * @param {{r: any, version: any, holder: string, payload: any, digest: string}} input
  */
-export function checkPossession({ r, version, holder, payload, digest }) {
+export function checkPossession({ r, version, holder, payload, digest, group = 'p256' }) {
   check(r.request.kind === 'drill', 409, 'not_a_drill', 'Possession proofs are for drills');
   const mine = new Set(version.shares.filter((s) => s.holder === holder).map((s) => s.path));
   const proofs = Object.entries(payload.proofs || {});
   check(proofs.length >= 1 && proofs.length <= 16, 400, 'bad_proof', 'proofs must map 1 to 16 of your leaf paths to proofs');
   for (const [path, proof] of proofs) {
     check(mine.has(path), 403, 'not_your_share', 'You can prove only your own shares');
-    check(version.commitments && verifyPossession({ commitments: version.commitments, path, digest, proof }), 400, 'bad_proof', `The proof for ${path} does not check out: that share may no longer open`);
+    check(version.commitments && verifyPossession({ commitments: version.commitments, path, digest, proof, group }), 400, 'bad_proof', `The proof for ${path} does not check out: that share may no longer open`);
   }
   return proofs.map(([path]) => path);
 }

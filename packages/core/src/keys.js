@@ -57,10 +57,11 @@ export function wrapShare(publicKey, share, where) {
  * @param {Uint8Array} secretKey
  * @param {Uint8Array} wrapped
  * @param {{secret: string, version: number, path: string, key: string}} where
+ * @param {bigint} [order] the field of the secret's group (P-256 unless it is a signing key)
  */
-export function unwrapShare(secretKey, wrapped, where) {
+export function unwrapShare(secretKey, wrapped, where, order = ORDER) {
   const share = fromBytes(open(secretKey, wrapped, { info: WRAP_INFO, aad: shareAad(where) }));
-  if (share >= ORDER) throw new RangeError('share is not a field element');
+  if (share >= order) throw new RangeError('share is not a field element');
   return share;
 }
 
@@ -71,15 +72,15 @@ export const partKey = (key, from) => `${key}<${from}`;
  * Opens a stored share with its holder's key: a dealt share, or the weighted sum of re-shared parts.
  * @param {Uint8Array} secretKey
  * @param {{path: string, key: string, wrapped?: string, parts?: {from: string, weight: string, wrapped: string}[]}} share
- * @param {{secret: string, version: number}} where
+ * @param {{secret: string, version: number, order?: bigint}} where
  * @returns {bigint}
  */
-export function openShare(secretKey, share, { secret, version }) {
-  if (!share.parts) return unwrapShare(secretKey, hexToBytes(share.wrapped), { secret, version, path: share.path, key: share.key });
+export function openShare(secretKey, share, { secret, version, order = ORDER }) {
+  if (!share.parts) return unwrapShare(secretKey, hexToBytes(share.wrapped), { secret, version, path: share.path, key: share.key }, order);
   let sum = 0n;
   for (const part of share.parts) {
-    const value = unwrapShare(secretKey, hexToBytes(part.wrapped), { secret, version, path: share.path, key: partKey(share.key, part.from) });
-    sum = (sum + BigInt(`0x${part.weight}`) * value) % ORDER;
+    const value = unwrapShare(secretKey, hexToBytes(part.wrapped), { secret, version, path: share.path, key: partKey(share.key, part.from) }, order);
+    sum = (sum + BigInt(`0x${part.weight}`) * value) % order;
   }
   return sum;
 }

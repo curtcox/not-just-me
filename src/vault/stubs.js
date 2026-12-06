@@ -26,5 +26,6 @@ export function stubs(env) {
     person: (account) => record(env.CUSTODIANS.get(env.CUSTODIANS.idFromName(account))),
     vault: vaultKey(env),
     witness: witnessClient(env),
+    documents: env.DOCUMENTS,
   };
 }

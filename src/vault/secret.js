@@ -5,24 +5,23 @@
  * wrapped to the vault's key (D2); `release` unwraps it for a request that is ready, and wraps it
  * again to the requester's ephemeral key.
  */
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { appendEntry } from '../../packages/core/src/audit.js';
-import { describeProcedure, effectiveTree } from '../../packages/core/src/procedure.js';
-import { coefficients, leaves } from '../../packages/core/src/sharing.js';
-import { unwrapShare, wrapShare } from '../../packages/core/src/keys.js';
-import { releaseKey } from '../../packages/core/src/vault-crypto.js';
+import { describeProcedure } from '../../packages/core/src/procedure.js';
 import { checkDealing } from './dealing.js';
-import { checkStatement, matchingNumber, requestDigest, validateRequest, KINDS } from '../../packages/core/src/statements.js';
+import { checkStatement, matchingNumber, requestDigest, validateRequest } from '../../packages/core/src/statements.js';
 import { FINAL, requestState } from '../../packages/core/src/requests.js';
 import { check } from './errors.js';
-import { pad, people } from './util.js';
+import { TYPES, groupOf, pad, people } from './util.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
 import { applying } from './applying.js';
+import { releasing } from './releasing.js';
+import { KINDS_BY_TYPE, generationView, inPlace, inPlaceMethods, keptByWitness, signingView } from './in-place.js';
 import { binding, checkFinalLoss, receivingKeys } from './bindings.js';
 import { actorOf, ROLES, visibility } from './visibility.js';
-import { checkPossession, drillResult, pathHealth } from './health.js';
+import { checkPossession, pathHealth } from './health.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
-import { applyReceipt, checkWitnessRelease, evidenceForWitness, versionEvidence } from './witnessing.js';
+import { applyReceipt, versionEvidence } from './witnessing.js';
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const HEX = /^[0-9a-f]+$/;
@@ -79,7 +78,7 @@ export class SecretRecord {
     const current = meta.version ? await this.version(meta.version) : null;
     const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
     return {
-      id: meta.id, label: meta.label, status: meta.status, owner: meta.owner === account, me, version: meta.version, head: meta.head,
+      id: meta.id, label: meta.label, type: meta.type || 'value', public_key: meta.type && meta.type !== 'value' ? current?.commitments?.r?.[0] || null : null, generating: generationView(meta), status: meta.status, owner: meta.owner === account, me, version: meta.version, head: meta.head,
       custodians: Object.entries(meta.custodians).map(([id, c]) => ({ id, name: c.name, joined: !!c.account, role: c.role || 'approver' })),
       checked_in_at: meta.checkins?.[me] || null,
       anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account })),
@@ -105,14 +104,16 @@ export class SecretRecord {
 
   /**
    * Creates the secret, with its creator as the first custodian.
-   * @param {{id: string, account: string, person: string, name: string, label: string}} input
+   * @param {{id: string, account: string, person: string, name: string, label: string, type?: string}} input
+   *   type: a value revealed, or a key used in place (spec/inplace.md §1); fixed for good
    */
-  async create({ id, account, person, name, label }) {
+  async create({ id, account, person, name, label, type = 'value' }) {
     check(!(await this.storage.get('meta')), 409, 'exists', 'That secret already exists');
     check(ID.test(person || ''), 400, 'bad_person', 'Your id in this secret must be a lowercase id such as "me"');
     check(typeof label === 'string' && label.trim() && label.length <= 120, 400, 'bad_label', 'A label is 1–120 characters');
-    const meta = { id, label: label.trim(), owner: account, status: 'draft', version: 0, head: null, created_at: new Date(this.context.now()).toISOString(), custodians: { [person]: { account, name, invite: null } }, uses: [] };
-    await this.log(meta, 'secret.created', { label: meta.label, owner: person });
+    check(TYPES.includes(type), 400, 'bad_type', `type is one of ${TYPES.join(', ')}`);
+    const meta = { id, label: label.trim(), type, owner: account, status: 'draft', version: 0, head: null, created_at: new Date(this.context.now()).toISOString(), custodians: { [person]: { account, name, invite: null } }, uses: [] };
+    await this.log(meta, 'secret.created', { label: meta.label, owner: person, type });
     await this.storage.put('meta', meta);
     return this.view(account);
   }
@@ -233,6 +234,7 @@ export class SecretRecord {
   }
 
   async commit(meta, version, dealing, peopleKeys, account, reason, auth, { rotation = false } = {}) {
+    check(!inPlace(meta) || !keptByWitness(dealing.procedure || {}), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
     const shares = await this.checkDealing(meta, version, dealing, peopleKeys, rotation);
     const by = this.personOf(meta, account);
     const signed = versionEvidence({ meta, version, procedure: dealing.procedure, fingerprint: dealing.fingerprint, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) });
@@ -254,12 +256,16 @@ export class SecretRecord {
    * @param {string} device the requesting DBA device
    * @param {{kind: string, purpose: string, ephemeral_key: string, proposal?: any}} input proposal: the procedure a change proposes
    */
-  async open(account, device, { kind, purpose, ephemeral_key, proposal }) {
+  async open(account, device, input) {
+    const { kind, purpose, ephemeral_key, proposal } = input;
     const meta = await this.meta();
     const me = actorOf(this, meta, account);
     check(meta.status === 'active', 409, 'not_active', 'The secret has no version yet');
-    check(KINDS.includes(kind) && ['reveal', 'drill', 'change', 'rotate', 'destroy'].includes(kind), 400, 'bad_kind', 'Requests may reveal, drill, change the procedure, rotate or destroy');
+    const allowed = KINDS_BY_TYPE[meta.type || 'value'];
+    check(allowed.includes(kind), 400, 'bad_kind', `Requests for this secret may ${allowed.join(', ')}`);
     const current = await this.version(meta.version);
+    const document = kind === 'decrypt' && input.document ? await this.storage.get(`d:${input.document}`) : null;
+    check(!input.document || (document && !document.deleted_at && document.key.e === input.target), 404, 'no_document', 'No such document, or it was not encrypted to this key');
     check(!['rotate', 'destroy'].includes(kind) || !current.procedure.time, 409, 'witness_unsupported', 'Rotating or destroying a secret kept by a time witness arrives later');
     let proposed = null;
     if (kind === 'change') {
@@ -268,6 +274,7 @@ export class SecretRecord {
         if (r.request.kind === 'change' && !FINAL.includes((await this.stateOf(meta, r)).state)) check(false, 409, 'change_pending', 'Another change is pending; it must end first');
       }
       proposed = checkProposal({ meta, current: current.procedure, proposed: proposal, witnesses: this.context.witness.list().map((w) => w.id) });
+      check(!inPlace(meta) || !keptByWitness(proposed.procedure), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
     }
     let open = 0;
     for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
@@ -278,6 +285,7 @@ export class SecretRecord {
       format: 'notjustme-request/1', secret: meta.id, procedure_version: meta.version, kind, purpose: typeof purpose === 'string' ? purpose.trim() : purpose,
       requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / 1000), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
       ...(proposed ? { proposal: digestOf(proposed.procedure) } : {}),
+      ...(['decrypt', 'sign'].includes(kind) ? { target: input.target } : {}), ...(document ? { document: input.document } : {}),
     };
     const problems = validateRequest(request);
     check(!problems.length, 400, 'bad_request', 'The request is not valid', { problems });
@@ -336,12 +344,12 @@ export class SecretRecord {
     return {
       request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
       failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
-      answers: r.statements.filter((s) => s.payload.typ !== 'notjustme-release/1').map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, jti: s.payload.jti } : {}) })),
+      answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, jti: s.payload.jti } : {}) })),
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
       description: describeProcedure(version.procedure, names),
       proposal: proposalView(r.proposal, names),
       commitments: version.commitments || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
-      me, my_shares: version.shares.filter((s) => (s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account) && !meta.disabled_keys?.includes(s.key_id)),
+      signing: signingView(r, me), me, my_shares: version.shares.filter((s) => (s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account) && !meta.disabled_keys?.includes(s.key_id)),
     };
   }
 
@@ -365,21 +373,24 @@ export class SecretRecord {
     check(payload.device === auth.device, 400, 'bad_statement', 'The statement names another device');
     if (payload.typ === 'notjustme-release/1') {
       // Shares go to the requester only when they need them: a reveal, or a change recovered (L1).
-      check(r.request.kind === 'reveal' || (r.request.kind === 'change' && !reshares(version, r)), 409, 'no_release', `Nothing is released for a ${r.request.kind} request`);
+      check(['reveal', 'decrypt'].includes(r.request.kind) || (r.request.kind === 'change' && !reshares(version, r)), 409, 'no_release', `Nothing is released for a ${r.request.kind} request`);
       const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
       check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 403, 'not_your_share', 'You can release only your own shares');
       const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
       const paths = Object.keys(payload.wrapped || {});
       check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 400, 'bad_release', 'wrapped must map your leaf paths to hex');
       for (const p of paths) r.releases[p] = { holder: payload.holder, wrapped: payload.wrapped[p] };
+    } else if (payload.typ.startsWith('notjustme-sign-')) {
+      check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can sign only with your own shares');
+      this.signStatement(meta, r, version, payload, digest);
     } else if (payload.typ === 'notjustme-possession/1') {
       check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can prove only your own shares');
-      for (const p of checkPossession({ r, version, holder: payload.holder, payload, digest })) (r.proven ||= {})[p] = payload.holder;
+      for (const p of checkPossession({ r, version, holder: payload.holder, payload, digest, group: groupOf(meta) })) (r.proven ||= {})[p] = payload.holder;
       (meta.health ||= {})[payload.holder] = new Date(this.context.now()).toISOString();
     } else if (payload.typ === 'notjustme-contribution/1') {
       // Large, so each is kept on its own, with its evidence; it does not count towards judging.
       check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can contribute only your own shares');
-      for (const c of checkContributions({ r, version, holder: payload.holder, payload })) {
+      for (const c of checkContributions({ r, version, holder: payload.holder, payload, group: groupOf(meta) })) {
         await this.storage.put(`c:${digest}:${c.from}`, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url } });
         (r.contributed ||= {})[c.from] = payload.jti;
       }
@@ -388,6 +399,8 @@ export class SecretRecord {
       if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 403, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
     }
     if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url });
+    // Once approvals and nonce commitments allow it, the vault fixes the signing session (spec/inplace.md §3).
+    if (r.request.kind === 'sign') await this.advanceSigning(meta, r, digest);
     await this.storage.put(`r:${digest}`, r);
     await this.log(meta, 'statement.accepted', { digest, typ: payload.typ, person: me, answer: payload.answer ?? null, device: auth.device, jti: payload.jti });
     await this.storage.put('meta', meta);
@@ -437,59 +450,7 @@ export class SecretRecord {
     return this.requestView(account, digest);
   }
 
-  /**
-   * Releases a ready request to its requester: the released shares of approving holders, plus the
-   * vault's own share re-wrapped to the ephemeral key, once they satisfy the procedure. A drill is
-   * checked the same way and releases nothing (R2.12).
-   */
-  async release(account, digest) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const r = await this.loadRequest(digest);
-    check(r.request.requester === me, 403, 'requester_only', 'Only the requester receives the release');
-    const { state, failures, approved, version } = await this.stateOf(meta, r);
-    check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
-    check(!['rotate', 'destroy'].includes(r.request.kind), 409, 'not_a_use', `A ${r.request.kind} request is applied with its own call, not released`);
-    check(!reshares(version, r), 409, 'reshare_instead', 'This change is applied by re-sharing, so nobody needs to see the value');
-    const tree = effectiveTree(version.procedure);
-    const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
-    // A change's proposer may add their own shares: the remaining holders may need them (spec/changes.md §2).
-    const own = r.request.kind === 'change' ? `person:${r.request.requester}` : null;
-    const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === own || x.holder === `place:${version.procedure.place?.anchor}`);
-    const time = version.procedure.time;
-    const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
-    // A drill counts proven shares instead of released ones, and finishes either way with what it found.
-    const drill = r.request.kind === 'drill';
-    const proven = drill ? leaves(tree).filter((l) => l.holder.startsWith('place:') || (r.proven?.[l.path] && [...approved, r.request.requester].includes(l.holder.slice(7)))).map((l) => l.path) : [];
-    const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p), ...proven]);
-    check(weights || drill, 409, 'shares_missing', 'Approvers have not released enough shares yet');
-    // The witness judges the request again with its own clock, and releases its share only then.
-    let witnessed = null;
-    if (time) {
-      const share = version.shares.find((s) => s.holder === timeLeaf.holder);
-      const out = await this.context.witness.release(time.witness, meta.id, digest, { statements: evidenceForWitness(r.statements), wrapped: share.wrapped });
-      witnessed = checkWitnessRelease(out, { id: time.witness, digest, path: timeLeaf.path, signKey: (await this.context.witness.keys(time.witness)).sign_key, drill: r.request.kind === 'drill' });
-      r.witness_release = out;
-    }
-    r.released_at = new Date(this.context.now()).toISOString();
-    let releases = [];
-    if (r.request.kind !== 'drill') {
-      const own = version.shares.find((s) => s.holder === 'vault');
-      const where = { secret: meta.id, version: version.version, path: own.path };
-      const value = unwrapShare(this.context.vault.secretKey, hexToBytes(own.wrapped), { ...where, key: own.key });
-      const mine = bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { ...where, key: releaseKey(digest) }));
-      releases = [{ path: own.path, holder: 'vault', wrapped: mine }, ...(witnessed ? [{ path: witnessed.path, holder: timeLeaf.holder, wrapped: witnessed.wrapped }] : []), ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
-      // A change is not a use of the secret for rate limits, though its proposer sees the value.
-      if (r.request.kind !== 'change') meta.uses.push({ at: r.released_at, digest });
-    }
-    // A drill says which of the people involved proved they can still open their shares (R9.8).
-    if (drill) r.drill = { ...drillResult(version, r, approved), would_open: !!weights };
-    await this.storage.put(`r:${digest}`, r);
-    await this.log(meta, r.request.kind === 'drill' ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder), ...(r.drill ? { drill: r.drill } : {}) });
-    await this.storage.put('meta', meta);
-    return { digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: r.request.kind === 'drill' ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint, value_version: version.value_version || version.version, releases, drill: r.drill || null };
-  }
 }
 
 // Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying, binding, visibility);
+Object.assign(SecretRecord.prototype, applying, binding, visibility, releasing, inPlaceMethods);

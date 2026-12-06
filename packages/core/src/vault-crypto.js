@@ -18,7 +18,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { effectiveTree } from './procedure.js';
 import { leaves, randomElement, reconstruct, toBytes } from './sharing.js';
-import { commitmentsFromJson, commitmentsToJson, dealVerifiable, verifyShare } from './vss.js';
+import { GROUPS, commitmentsFromJson, commitmentsToJson, dealVerifiable, verifyShare } from './vss.js';
 import { openShare, unwrapShare, wrapShare } from './keys.js';
 
 const DATA_INFO = utf8ToBytes('notjustme-data/1');
@@ -92,14 +92,15 @@ export function receiversOf(leaf, keys) {
 
 /**
  * Deals a value under a procedure.
- * @param {{secret: string, version: number, procedure: any, value: Uint8Array, keys: {vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>, anchors?: Record<string, LeafKey>}, dataKey?: bigint}} input
- * @param {Uint8Array} [fingerprintKey] the key sealed with the value; a re-key or change passes the one it recovered
+ * @param {{secret: string, version: number, procedure: any, value: Uint8Array, keys: {vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>, anchors?: Record<string, LeafKey>}, dataKey?: bigint, fingerprintKey?: Uint8Array, group?: string}} input
+ *   fingerprintKey: the key sealed with the value; a re-key or change passes the one it recovered.
+ *   group: 'p256', or 'ed25519' for a signing key; dataKey: a key to import (spec/inplace.md §4)
  * @returns {{ciphertext: {iv: string, ct: string}, shares: WrappedShare[], commitments: Record<string, string[]>, fingerprint: string}}
  */
-export function deal({ secret, version, procedure, value, keys, dataKey = randomElement(), fingerprintKey = crypto.getRandomValues(new Uint8Array(32)) }) {
+export function deal({ secret, version, procedure, value, keys, group = 'p256', dataKey = randomElement(GROUPS[group].ORDER), fingerprintKey = crypto.getRandomValues(new Uint8Array(32)) }) {
   if (fingerprintKey.length !== 32) throw new Error('the fingerprint key must be 32 bytes');
   const tree = effectiveTree(procedure);
-  const { shares: values, commitments } = dealVerifiable(tree, dataKey);
+  const { shares: values, commitments } = dealVerifiable(tree, dataKey, { group: GROUPS[group] });
   const shares = [];
   for (const leaf of leaves(tree)) {
     const receivers = receiversOf(leaf, keys);

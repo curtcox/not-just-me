@@ -68,3 +68,28 @@ describe('re-sharing without reconstruction', () => {
     expect(canReshare({ ...plain, place: { strength: 'witnessed', anchor: 'a', who: 'requester' } }, plain)).toBe(false);
   });
 });
+
+describe('distributed key generation (STATUS U3)', () => {
+  it('sums parts from every contributor into a key nobody held, shared over the procedure', async () => {
+    const { generatePart, checkGenerated, combineGenerated } = await import('./reshare.js');
+    const { generateKeyPair } = await import('./hpke.js');
+    const { openShare } = await import('./keys.js');
+    const { effectiveTree: tree } = await import('./procedure.js');
+    const { reconstruct } = await import('./sharing.js');
+    const { commitmentsFromJson, verifyDealing, GROUPS, mulBase } = await import('./vss.js');
+    const { bytesToHex: hex } = await import('@noble/hashes/utils.js');
+    for (const group of ['p256', 'ed25519']) {
+      const pairs = { vault: generateKeyPair(), a: generateKeyPair(), b: generateKeyPair() };
+      const keys = { vault: { key_id: 'v', public_key: hex(pairs.vault.publicKey) }, people: { a: [{ key_id: 'ka', public_key: hex(pairs.a.publicKey) }], b: [{ key_id: 'kb', public_key: hex(pairs.b.publicKey) }] } };
+      const procedure = { format: 'notjustme-procedure/1', id: 'g', require: { any: [{ person: 'a' }, { person: 'b' }] } };
+      const parts = ['gen:a', 'gen:b'].map((from) => generatePart({ secret: 's', from, procedure, keys, group }));
+      expect(parts.every((part) => checkGenerated({ procedure, part, group }))).toBe(true);
+      const { commitments, shares } = combineGenerated({ parts, group });
+      const t = tree(procedure);
+      expect(verifyDealing(t, commitmentsFromJson(commitments, GROUPS[group]))).toBe(true);
+      const opened = new Map(shares.map((s) => [s.path, openShare((s.holder === 'vault' ? pairs.vault : pairs[s.holder.slice(7)]).secretKey, s, { secret: 's', version: 1, order: GROUPS[group].ORDER })]));
+      const key = reconstruct(t, opened, GROUPS[group].ORDER);
+      expect(mulBase(key, GROUPS[group]).equals(commitmentsFromJson(commitments, GROUPS[group]).get('r')[0])).toBe(true);
+    }
+  });
+});

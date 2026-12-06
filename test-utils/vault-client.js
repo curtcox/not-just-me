@@ -9,6 +9,7 @@ import { deal, recover, rewrapForRequest } from '../packages/core/src/vault-cryp
 import { contribute } from '../packages/core/src/reshare.js';
 import { openShare } from '../packages/core/src/keys.js';
 import { proveShare } from '../packages/core/src/possession.js';
+import { GROUPS } from '../packages/core/src/vss.js';
 import { statementDigest } from '../src/auth.js';
 import { digestOf, versionDocument } from '../packages/core/src/witness-protocol.js';
 
@@ -106,14 +107,16 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const keys = (await who.call('GET', `/api/v1/secrets/${id}/keys`)).body;
     const version = view.request.procedure_version;
     const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
-    const contributions = mine.map((s) => contribute({ secret: id, version: version + 1, from: s.path, share: openShare(who.leaf.secretKey, s, { secret: id, version }), procedure: view.proposal.procedure, keys }));
+    const group = (await who.call('GET', `/api/v1/secrets/${id}`)).body.type === 'signing-key' ? 'ed25519' : 'p256';
+    const contributions = mine.map((s) => contribute({ secret: id, version: version + 1, from: s.path, share: openShare(who.leaf.secretKey, s, { secret: id, version, order: GROUPS[group].ORDER }), procedure: view.proposal.procedure, keys, group }));
     return statement(who, id, digest, { typ: 'notjustme-contribution/1', holder: `person:${view.me}`, contributions });
   }
 
   /** In a drill, a holder proves it can open each of its shares (STATUS L4). */
   async function prove(who, id, digest, view, { secretKey = who.leaf.secretKey } = {}) {
     const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
-    const proofs = Object.fromEntries(mine.map((s) => [s.path, proveShare({ commitments: view.commitments, path: s.path, share: openShare(secretKey, s, { secret: id, version: view.request.procedure_version }), digest })]));
+    const group = (await who.call('GET', `/api/v1/secrets/${id}`)).body.type === 'signing-key' ? 'ed25519' : 'p256';
+    const proofs = Object.fromEntries(mine.map((s) => [s.path, proveShare({ commitments: view.commitments, path: s.path, share: openShare(secretKey, s, { secret: id, version: view.request.procedure_version, order: GROUPS[group].ORDER }), digest, group })]));
     return statement(who, id, digest, { typ: 'notjustme-possession/1', holder: `person:${view.me}`, proofs });
   }
 

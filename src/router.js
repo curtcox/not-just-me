@@ -15,7 +15,7 @@ const V1 = '/api/v1';
 const S = `${V1}/secrets/:id`;
 const R = `${S}/requests/:digest`;
 
-/** @type {{method: string, path: string, access: string, handler: string}[]} */
+/** @type {{method: string, path: string, access: string, handler: string, max_body?: number}[]} */
 export const ROUTES = [
   { method: 'GET', path: '/health', access: PUBLIC, handler: 'health' },
   { method: 'GET', path: '/version', access: PUBLIC, handler: 'version' },
@@ -37,6 +37,11 @@ export const ROUTES = [
   { method: 'POST', path: `${S}/anchors`, access: ACCESS.MANAGE, handler: 'secret-anchor' },
   { method: 'POST', path: `${S}/checkin`, access: ACCESS.PERSON, handler: 'secret-checkin' },
   { method: 'POST', path: `${S}/consent`, access: ACCESS.PERSON, handler: 'secret-consent' },
+  { method: 'POST', path: `${S}/generate`, access: ACCESS.MANAGE, handler: 'secret-generate' },
+  { method: 'POST', path: `${S}/generate/parts`, access: ACCESS.PERSON, handler: 'secret-generate-part' },
+  { method: 'GET', path: `${S}/documents`, access: ACCESS.PERSON, handler: 'document-list' },
+  { method: 'POST', path: `${S}/documents`, access: ACCESS.MANAGE, handler: 'document-add', max_body: 12 * 1024 * 1024 },
+  { method: 'GET', path: `${S}/documents/:doc`, access: ACCESS.PERSON, handler: 'document-get' },
   { method: 'POST', path: `${S}/custodians/:person/remove`, access: ACCESS.MANAGE, handler: 'secret-remove' },
   { method: 'GET', path: `${S}/audit`, access: ACCESS.PERSON, handler: 'secret-audit' },
   { method: 'GET', path: `${S}/requests`, access: ACCESS.PERSON, handler: 'request-list' },
@@ -115,11 +120,12 @@ export function findRoute(method, pathname) {
   return null;
 }
 
-async function readBody(request) {
+async function readBody(request, max = MAX_BODY) {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
+  if (Number(request.headers.get('content-length') || 0) > max) throw new VaultError(413, 'too_large', 'The body is too large');
   const text = await request.text();
   if (!text) return undefined;
-  if (text.length > MAX_BODY) throw new VaultError(413, 'too_large', 'The body is too large');
+  if (text.length > max) throw new VaultError(413, 'too_large', 'The body is too large');
   try {
     return JSON.parse(text);
   } catch {
@@ -151,7 +157,7 @@ export async function handle(request, env, overrides = {}) {
       if (!auth.ok) return json({ error: auth.message || auth.code, code: auth.code, reasons: auth.reasons }, auth.status);
     }
     const deps = overrides.deps || stubs(env);
-    const body = await readBody(request);
+    const body = await readBody(request, route.max_body);
     return json(await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, deps, env, defer: (p) => overrides.ctx?.waitUntil(p) }));
   } catch (error) {
     if (error instanceof VaultError) return json({ error: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) }, error.status);

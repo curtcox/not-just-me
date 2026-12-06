@@ -8,16 +8,12 @@
  *   R = k·G,  e = H("notjustme-possession/1", digest, path, C, R) mod n,  z = k + e·s mod n.
  * It verifies when z·G = R + e·C. It shows nothing about s.
  */
-import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { ORDER, randomElement } from './sharing.js';
-import { commitmentAt, commitmentsFromJson, mulG } from './vss.js';
+import { randomElement } from './sharing.js';
+import { GROUPS, commitmentAt, commitmentsFromJson, mulBase } from './vss.js';
 
-const { Point } = p256;
-const mod = (a) => ((a % ORDER) + ORDER) % ORDER;
-
-function challenge(digest, path, commitment, r) {
+function challenge(digest, path, commitment, r, ORDER) {
   const parts = ['notjustme-possession/1', digest, path, commitment.toHex(true), r.toHex(true)].map((x) => utf8ToBytes(x));
   const joined = new Uint8Array(parts.reduce((n, p) => n + p.length + 1, 0));
   let at = 0;
@@ -25,34 +21,37 @@ function challenge(digest, path, commitment, r) {
     joined.set(p, at);
     at += p.length + 1;
   }
-  return mod(BigInt(`0x${bytesToHex(sha256(joined))}`));
+  return BigInt(`0x${bytesToHex(sha256(joined))}`) % ORDER;
 }
 
 /**
  * Proves possession of the share at `path` for one request.
- * @param {{commitments: Record<string, string[]>, path: string, share: bigint, digest: string}} input
+ * @param {{commitments: Record<string, string[]>, path: string, share: bigint, digest: string, group?: string}} input
+ *   group: 'ed25519' for a signing key's shares
  * @returns {{r: string, z: string}} hex
  */
-export function proveShare({ commitments, path, share, digest }) {
-  const c = commitmentAt(commitmentsFromJson(commitments), path);
-  const k = randomElement(ORDER);
-  const r = mulG(k);
-  const e = challenge(digest, path, c, r);
-  return { r: r.toHex(true), z: mod(k + e * share).toString(16) };
+export function proveShare({ commitments, path, share, digest, group = 'p256' }) {
+  const G = GROUPS[group];
+  const c = commitmentAt(commitmentsFromJson(commitments, G), path);
+  const k = randomElement(G.ORDER) || 1n;
+  const r = mulBase(k, G);
+  const e = challenge(digest, path, c, r, G.ORDER);
+  return { r: r.toHex(true), z: ((((k + e * share) % G.ORDER) + G.ORDER) % G.ORDER).toString(16) };
 }
 
 /**
  * Checks a possession proof against the version's commitments.
- * @param {{commitments: Record<string, string[]>, path: string, digest: string, proof: {r: string, z: string}}} input
+ * @param {{commitments: Record<string, string[]>, path: string, digest: string, proof: {r: string, z: string}, group?: string}} input
  */
-export function verifyPossession({ commitments, path, digest, proof }) {
+export function verifyPossession({ commitments, path, digest, proof, group = 'p256' }) {
   try {
-    const c = commitmentAt(commitmentsFromJson(commitments), path);
-    const r = Point.fromHex(proof.r);
-    if (!/^[0-9a-f]{1,64}$/.test(proof.z)) return false;
-    const e = challenge(digest, path, c, r);
-    const left = mulG(BigInt(`0x${proof.z}`));
-    const right = e === 0n || c.equals(Point.ZERO) ? r : r.add(c.multiply(e));
+    const G = GROUPS[group];
+    const c = commitmentAt(commitmentsFromJson(commitments, G), path);
+    const r = G.Point.fromHex(proof.r);
+    if (!/^[0-9a-f]{1,64}$/.test(proof.z) || (group !== 'p256' && !r.isTorsionFree())) return false;
+    const e = challenge(digest, path, c, r, G.ORDER);
+    const left = mulBase(BigInt(`0x${proof.z}`), G);
+    const right = e === 0n || c.equals(G.Point.ZERO) ? r : r.add(c.multiply(e));
     return left.equals(right);
   } catch {
     return false;

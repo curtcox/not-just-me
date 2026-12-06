@@ -76,3 +76,24 @@ describe('threshold Ed25519 signing over a procedure (spike S3)', () => {
     expect(error.message).toMatch(/aggregation failed/);
   });
 });
+
+describe('signing keys dealt verifiably (STATUS U2, U3)', () => {
+  it('signs with shares of an imported Ed25519 key, checking signers against the commitments', async () => {
+    const { commitmentsToJson, dealVerifiable, GROUPS } = await import('./vss.js');
+    const { importSeed, verifyingSharesFrom } = await import('./threshold-sign.js');
+    const seed = ed25519.utils.randomSecretKey();
+    const { scalar, publicKey } = importSeed(seed);
+    const t = tree({ threshold: 2, of: people('a', 'b', 'c') });
+    const { shares, commitments } = dealVerifiable(t, scalar, { group: GROUPS.ed25519 });
+    const json = commitmentsToJson(commitments);
+    expect(json.r[0]).toBe(Buffer.from(publicKey).toString('hex'));
+    const set = leaves(t).filter((l) => l.holder !== 'person:a').map((l) => l.path);
+    const members = session(t, set);
+    const pub = sessionPublic(members, publicKey, verifyingSharesFrom(json, set));
+    const secrets = members.map((m) => sessionSecret(m, shares.get(m.path)));
+    const rounds = secrets.map((s) => commit(s));
+    const list = rounds.map((r) => r.commitments);
+    const sigShares = Object.fromEntries(secrets.map((s, i) => [s.identifier, signShare(s, pub, rounds[i].nonces, list, msg)]));
+    expect(ed25519.verify(aggregate(pub, list, msg, sigShares), msg, ed25519.getPublicKey(seed))).toBe(true);
+  });
+});

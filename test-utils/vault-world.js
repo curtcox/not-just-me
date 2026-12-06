@@ -9,6 +9,7 @@ import { localWitness } from './witness.js';
 import { verifierFor } from '../src/auth.js';
 import { handle } from '../src/router.js';
 import { MemoryStorage } from '../src/vault/memory-storage.js';
+import { MemoryBucket } from './memory-bucket.js';
 import { PersonRecord } from '../src/vault/person.js';
 import { SecretRecord } from '../src/vault/secret.js';
 import { vaultKey } from '../src/vault/vault-key.js';
@@ -35,8 +36,17 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
     person: (account) => new PersonRecord(store(`p:${account}`)),
     vault,
     witness: witness.client,
+    documents: new MemoryBucket(),
   };
-  const c = vaultClient({ dba, origin: 'https://notjustme.us', transport: (request) => handle(request, env, { verifier, deps }), audience: 'notjustme.us', now: seconds });
+  // Every body that crosses the API, for tests that check what the vault ever saw (spec/inplace.md §6).
+  const traffic = [];
+  const transport = async (request) => {
+    traffic.push(await request.clone().text());
+    const response = await handle(request, env, { verifier, deps });
+    traffic.push(await response.clone().text());
+    return response;
+  };
+  const c = vaultClient({ dba, origin: 'https://notjustme.us', transport, audience: 'notjustme.us', now: seconds });
   const p = { me: await c.person('acct_me', 'Me'), wife: await c.person('acct_wife', 'Wife'), brother: await c.person('acct_brother', 'Brother') };
   const { id, committed } = await c.createSecret(p.me, { wife: p.wife, brother: p.brother }, { procedure, value: '4921' });
   expect(committed.status, JSON.stringify(committed.body)).toBe(200);
@@ -50,5 +60,5 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
   };
   const view = async (digest, who = 'me') => (await p[who].call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body;
   const veto = (who, digest) => c.statement(p[who], id, digest, { typ: 'notjustme-veto/1', person: who });
-  return { ...c, p, id, later, view, veto };
+  return { ...c, p, id, later, view, veto, stores, deps, traffic };
 }

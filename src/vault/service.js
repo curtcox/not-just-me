@@ -18,6 +18,7 @@ const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, l
  * @property {(account: string) => any} person the person's record
  * @property {{key_id: string, public_key: string}} vault the vault's public key
  * @property {ReturnType<typeof import('./witness-client.js').witnessClient>} witness the time witnesses
+ * @property {any} [documents] the R2 bucket for documents' ciphertext (env.DOCUMENTS)
  */
 
 /** Each joined custodian's registered public keys, by person id. */
@@ -26,6 +27,13 @@ async function peopleKeys(deps, accounts) {
   for (const [person, account] of Object.entries(accounts)) out[person] = publicKeys((await deps.person(account).profile(account)).keys);
   return out;
 }
+
+/** Where a document's ciphertext lives in the R2 bucket. */
+const documentKey = (secret, doc) => `docs/${secret}/${doc}`;
+const documents = (deps) => {
+  check(deps.documents, 503, 'not_configured', 'Document storage is not configured');
+  return deps.documents;
+};
 
 const secretId = (params) => {
   check(SECRET_ID.test(params.id || ''), 404, 'not_found', 'No such secret');
@@ -78,7 +86,7 @@ export const VAULT_HANDLERS = {
     const profile = await deps.person(auth.account).profile(auth.account);
     check(profile.name, 409, 'name_required', 'Set your name first');
     const id = `sec_${[...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-    const view = await deps.secret(id).create({ id, account: auth.account, person: body?.person, name: profile.name, label: body?.label });
+    const view = await deps.secret(id).create({ id, account: auth.account, person: body?.person, name: profile.name, label: body?.label, type: body?.type });
     await deps.person(auth.account).addSecret(auth.account, id);
     return view;
   },
@@ -105,6 +113,30 @@ export const VAULT_HANDLERS = {
   'secret-version': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
     return record.commitFirst(auth.account, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
+  },
+  'secret-generate': async ({ auth, params, body, deps }) => {
+    const record = deps.secret(secretId(params));
+    return record.startGeneration(auth.account, body?.procedure, await peopleKeys(deps, await record.accounts(auth.account)));
+  },
+  'secret-generate-part': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addPart(auth.account, body?.part),
+  // Documents (spec/inplace.md §5): the record keeps who added what; R2 keeps the ciphertext.
+  'document-list': async ({ auth, params, deps }) => ({ documents: await deps.secret(secretId(params)).documents(auth.account) }),
+  'document-add': async ({ auth, params, body, deps }) => {
+    check(typeof body?.content === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(body.content), 400, 'bad_document', 'content is the ciphertext in base64');
+    const bytes = Uint8Array.from(atob(body.content), (c) => c.charCodeAt(0));
+    check(bytes.length === body.size, 400, 'bad_document', 'size must be the ciphertext length');
+    const doc = await deps.secret(secretId(params)).addDocument(auth.account, { id: body.id, name: body.name, size: body.size, key: body.key });
+    await documents(deps).put(documentKey(params.id, doc.id), bytes);
+    return doc;
+  },
+  'document-get': async ({ auth, params, deps }) => {
+    const doc = await deps.secret(secretId(params)).document(auth.account, params.doc);
+    const object = await documents(deps).get(documentKey(params.id, doc.id));
+    check(object, 404, 'no_document', 'The document content is missing');
+    const bytes = new Uint8Array(await object.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { ...doc, content: btoa(binary) };
   },
   'secret-audit': async ({ auth, params, query, deps }) => ({ entries: await deps.secret(secretId(params)).audit(auth.account, { after: Number(query.get('after') ?? -1) }) }),
 
@@ -142,7 +174,14 @@ export const VAULT_HANDLERS = {
     const record = deps.secret(secretId(params));
     return record.rotate(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
   },
-  'request-destroy': async ({ auth, params, deps }) => deps.secret(secretId(params)).destroy(auth.account, params.digest),
+  'request-destroy': async ({ auth, params, deps }) => {
+    const record = deps.secret(secretId(params));
+    const view = await record.destroy(auth.account, params.digest);
+    // Destruction deletes documents' contents too (R1.7).
+    const listed = deps.documents ? (await deps.documents.list({ prefix: documentKey(params.id, '') })).objects : [];
+    for (const object of listed) await deps.documents.delete(object.key);
+    return view;
+  },
   'request-rekey': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
     return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));

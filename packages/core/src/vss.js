@@ -11,49 +11,67 @@
  * vₗ = wₗ·shareₗ verifiably over the NEW tree. New leaf j's share is the sum of what it receives.
  * Linearity makes the sums a sharing of s over the new tree, and nobody ever holds s.
  */
+import { ed25519 } from '@noble/curves/ed25519.js';
 import { p256 } from '@noble/curves/nist.js';
-import { ORDER, coefficients, randomElement } from './sharing.js';
+import { coefficients, randomElement } from './sharing.js';
 
-const { Point } = p256;
-const mod = (a) => ((a % ORDER) + ORDER) % ORDER;
+/**
+ * The groups a secret's key can live in: P-256 for values and decryption keys, Ed25519 for signing
+ * keys (done/spike-s3-threshold-signing.md). A secret's group is fixed when it is created.
+ */
+export const GROUPS = {
+  p256: { name: 'p256', Point: p256.Point, ORDER: p256.Point.Fn.ORDER },
+  ed25519: { name: 'ed25519', Point: ed25519.Point, ORDER: ed25519.Point.Fn.ORDER },
+};
+const P256 = GROUPS.p256;
 
-/** k·G, allowing k = 0. */
-export const mulG = (k) => (mod(k) === 0n ? Point.ZERO : Point.BASE.multiply(mod(k)));
+/** The group a point belongs to. */
+const groupOf = (point) => (point instanceof ed25519.Point ? GROUPS.ed25519 : P256);
+const mod = (a, n = P256.ORDER) => ((a % n) + n) % n;
+
+/** k·B in the group, allowing k = 0. */
+export const mulBase = (k, group = P256) => (mod(k, group.ORDER) === 0n ? group.Point.ZERO : group.Point.BASE.multiply(mod(k, group.ORDER)));
+/** k·G on P-256, allowing k = 0. */
+export const mulG = (k) => mulBase(k, P256);
 /** k·P, allowing k = 0 and P = 0. */
-const mul = (point, k) => (mod(k) === 0n || point.equals(Point.ZERO) ? Point.ZERO : point.multiply(mod(k)));
+const mul = (point, k) => {
+  const { ORDER } = groupOf(point);
+  return mod(k, ORDER) === 0n || point.equals(groupOf(point).Point.ZERO) ? groupOf(point).Point.ZERO : point.multiply(mod(k, ORDER));
+};
 
 /** @typedef {import('./procedure.js').Node} Node */
-/** @typedef {Map<string, InstanceType<typeof Point>[]>} Commitments inner-node path -> [A₀ … Aₖ₋₁] */
+/** @typedef {Map<string, any[]>} Commitments inner-node path -> [A₀ … Aₖ₋₁] */
 
 /**
  * Deals `secret` over the tree and returns the shares and the commitments.
  * @param {Node} tree
  * @param {bigint} secret
- * @param {{rng?: (m: bigint) => bigint}} [options]
+ * @param {{rng?: (m: bigint) => bigint, group?: typeof GROUPS.p256}} [options]
  * @returns {{shares: Map<string, bigint>, commitments: Commitments}}
  */
-export function dealVerifiable(tree, secret, { rng = randomElement } = {}) {
+export function dealVerifiable(tree, secret, { rng = randomElement, group = P256 } = {}) {
+  const ORDER = group.ORDER;
   const shares = new Map();
   const commitments = new Map();
   const visit = (node, value, path) => {
     if (node.type === 'leaf') return shares.set(path, value);
     const coeffs = [value];
     for (let j = 1; j < node.k; j++) coeffs.push(rng(ORDER));
-    commitments.set(path, coeffs.map(mulG));
+    commitments.set(path, coeffs.map((c) => mulBase(c, group)));
     node.children.forEach((child, i) => {
       const x = BigInt(i + 1);
       let y = 0n;
-      for (let j = coeffs.length - 1; j >= 0; j--) y = mod(y * x + coeffs[j]);
+      for (let j = coeffs.length - 1; j >= 0; j--) y = mod(y * x + coeffs[j], ORDER);
       visit(child, y, `${path}.${i}`);
     });
   };
-  visit(tree, mod(secret), 'r');
+  visit(tree, mod(secret, ORDER), 'r');
   return { shares, commitments };
 }
 
 /** Σ Aₘ·xᵐ: the commitment to child x of a node. */
 function evaluateCommitment(points, x) {
-  let acc = Point.ZERO;
+  let acc = groupOf(points[0]).Point.ZERO;
   for (let j = points.length - 1; j >= 0; j--) acc = mul(acc, x).add(points[j]);
   return acc;
 }
@@ -75,7 +93,7 @@ export function commitmentAt(commitments, path) {
  * root commitment (secret·G).
  * @param {Node} tree
  * @param {Commitments} commitments
- * @param {InstanceType<typeof Point>} [root]
+ * @param {any} [root] a point of the same group
  */
 export function verifyDealing(tree, commitments, root) {
   const visit = (node, path) => {
@@ -100,19 +118,20 @@ export function verifyDealing(tree, commitments, root) {
  * @param {bigint} share
  */
 export function verifyShare(commitments, path, share) {
-  return commitmentAt(commitments, path).equals(mulG(share));
+  const c = commitmentAt(commitments, path);
+  return c.equals(mulBase(share, groupOf(c)));
 }
 
 /**
  * One re-sharing contribution: holder `path` of the old tree, part of the qualified set `quorum`,
  * deals its weighted share over the new tree.
- * @param {{oldTree: Node, quorum: string[], path: string, share: bigint, newTree: Node, rng?: (m: bigint) => bigint}} input
+ * @param {{oldTree: Node, quorum: string[], path: string, share: bigint, newTree: Node, rng?: (m: bigint) => bigint, group?: typeof GROUPS.p256}} input
  * @returns {{from: string, shares: Map<string, bigint>, commitments: Commitments}}
  */
-export function reshareContribution({ oldTree, quorum, path, share, newTree, rng }) {
-  const weights = coefficients(oldTree, quorum);
+export function reshareContribution({ oldTree, quorum, path, share, newTree, rng, group = P256 }) {
+  const weights = coefficients(oldTree, quorum, group.ORDER);
   if (!weights || !weights.has(path)) throw new Error('the quorum does not satisfy the old tree with this holder in it');
-  const dealt = dealVerifiable(newTree, mod(weights.get(path) * share), { rng });
+  const dealt = dealVerifiable(newTree, mod(weights.get(path) * share, group.ORDER), { rng, group });
   return { from: path, ...dealt };
 }
 
@@ -123,7 +142,7 @@ export function reshareContribution({ oldTree, quorum, path, share, newTree, rng
  * @param {{from: string, commitments: Commitments}} contribution
  */
 export function verifyContribution({ oldTree, oldCommitments, quorum, newTree }, contribution) {
-  const weights = coefficients(oldTree, quorum);
+  const weights = coefficients(oldTree, quorum, groupOf(oldCommitments.get('r')[0]).ORDER);
   if (!weights?.has(contribution.from)) return false;
   const expected = mul(commitmentAt(oldCommitments, contribution.from), weights.get(contribution.from));
   return verifyDealing(newTree, contribution.commitments, expected);
@@ -138,8 +157,9 @@ export function verifyContribution({ oldTree, oldCommitments, quorum, newTree },
 export function combineContributions(contributions) {
   const shares = new Map();
   const commitments = new Map();
+  const { ORDER } = groupOf(contributions[0].commitments.get('r')[0]);
   for (const c of contributions) {
-    for (const [path, value] of c.shares) shares.set(path, mod((shares.get(path) || 0n) + value));
+    for (const [path, value] of c.shares) shares.set(path, mod((shares.get(path) || 0n) + value, ORDER));
     for (const [path, points] of c.commitments) {
       const current = commitments.get(path);
       commitments.set(path, current ? current.map((p, i) => p.add(points[i])) : points);
@@ -154,20 +174,28 @@ export function combineContributions(contributions) {
  * @returns {Record<string, string[]>}
  */
 export function commitmentsToJson(commitments) {
-  return Object.fromEntries([...commitments].map(([path, points]) => [path, points.map((pt) => (pt.equals(Point.ZERO) ? '00' : pt.toHex(true)))]));
+  return Object.fromEntries([...commitments].map(([path, points]) => [path, points.map((pt) => (pt.equals(groupOf(pt).Point.ZERO) ? '00' : pt.toHex(true)))]));
 }
 
 /**
  * Commitments from JSON; null if any point is not on the curve.
  * @param {any} json
+ * @param {typeof GROUPS.p256} [group]
  * @returns {Commitments | null}
  */
-export function commitmentsFromJson(json) {
+export function commitmentsFromJson(json, group = P256) {
+  const { Point } = group;
   if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
   try {
     return new Map(Object.entries(json).map(([path, points]) => {
       if (!/^r(\.\d{1,3}){0,16}$/.test(path) || !Array.isArray(points) || points.length > 64) throw new Error('bad');
-      return [path, points.map((hex) => (hex === '00' ? Point.ZERO : Point.fromHex(hex)))];
+      return [path, points.map((hex) => {
+        if (hex === '00') return Point.ZERO;
+        const point = Point.fromHex(hex);
+        // An Ed25519 point outside the prime-order subgroup could hide a share's value.
+        if (group !== P256 && !point.isTorsionFree()) throw new Error('bad');
+        return point;
+      })];
     }));
   } catch {
     return null;

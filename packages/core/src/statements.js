@@ -21,6 +21,9 @@ export const STATEMENT_TYPES = {
   'notjustme-release/1': ['holder', 'wrapped'],
   // A holder's shares dealt over a proposed procedure (spec/sharing.md §6).
   'notjustme-contribution/1': ['holder', 'contributions'],
+  // Threshold signing, round one and two (spec/inplace.md §3): nonce commitments, then signature shares.
+  'notjustme-sign-commit/1': ['holder', 'commitments'],
+  'notjustme-sign-share/1': ['holder', 'session', 'shares'],
   // Proof that a holder can open its share, in a drill (packages/core/src/possession.js).
   'notjustme-possession/1': ['holder', 'proofs'],
   // Signs a version document (packages/core/src/witness-protocol.js); `request` is its digest.
@@ -47,8 +50,13 @@ const REQUEST_MEMBERS = ['format', 'secret', 'procedure_version', 'kind', 'purpo
 export function validateRequest(request) {
   const problems = [];
   if (!request || typeof request !== 'object') return ['not an object'];
-  // A change request names the procedure it proposes by digest (spec/changes.md §2).
-  for (const key of Object.keys(request)) if (!REQUEST_MEMBERS.includes(key) && !(key === 'proposal' && request.kind === 'change')) problems.push(`unknown member ${key}`);
+  // A change request names the procedure it proposes by digest (spec/changes.md §2); decrypt and sign
+  // name what they decrypt or sign (spec/inplace.md §1), so approvers approve exactly that.
+  const extra = { change: ['proposal'], decrypt: ['target', 'document'], sign: ['target'] }[request.kind] || [];
+  for (const key of Object.keys(request)) if (!REQUEST_MEMBERS.includes(key) && !extra.includes(key)) problems.push(`unknown member ${key}`);
+  if (request.kind === 'decrypt' && !(typeof request.target === 'string' && /^0[23][0-9a-f]{64}$/.test(request.target))) problems.push('target');
+  if (request.kind === 'sign' && !(typeof request.target === 'string' && /^([0-9a-f]{2}){1,4096}$/.test(request.target))) problems.push('target');
+  if ('document' in request && !(typeof request.document === 'string' && /^doc_[0-9a-f]{16}$/.test(request.document))) problems.push('document');
   if (request.kind === 'change' && !(typeof request.proposal === 'string' && /^[A-Za-z0-9_-]{43}$/.test(request.proposal))) problems.push('proposal');
   for (const key of REQUEST_MEMBERS) if (!(key in request)) problems.push(`missing ${key}`);
   if (request.format !== REQUEST_FORMAT) problems.push('format');

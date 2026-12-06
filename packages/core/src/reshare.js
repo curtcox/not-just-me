@@ -9,17 +9,17 @@
  * ciphertext stays as it is and nobody sees the value. Contributions are unweighted, so a holder
  * can contribute as it approves, before anyone knows which set Q will be used.
  */
-import { p256 } from '@noble/curves/nist.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { effectiveTree } from './procedure.js';
-import { ORDER, coefficients, leaves } from './sharing.js';
+import { coefficients, leaves, randomElement } from './sharing.js';
 import { partKey, wrapShare } from './keys.js';
-import { commitmentAt, commitmentsFromJson, commitmentsToJson, dealVerifiable, verifyDealing } from './vss.js';
+import { GROUPS, commitmentAt, commitmentsFromJson, commitmentsToJson, dealVerifiable, verifyDealing } from './vss.js';
 import { receiversOf } from './vault-crypto.js';
 
-const { Point } = p256;
-const mod = (a) => ((a % ORDER) + ORDER) % ORDER;
-const mul = (point, k) => (mod(k) === 0n || point.equals(Point.ZERO) ? Point.ZERO : point.multiply(mod(k)));
+const mul = (group, point, k) => {
+  const n = ((k % group.ORDER) + group.ORDER) % group.ORDER;
+  return n === 0n || point.equals(group.Point.ZERO) ? group.Point.ZERO : point.multiply(n);
+};
 
 /**
  * Whether a change can be re-shared: the time witness and anchors do not take part yet, so the old
@@ -31,13 +31,13 @@ export const canReshare = (before, after) => ![before, after].some((p) => p.time
 
 /**
  * One holder's contribution: its share at old leaf `from`, dealt over the new procedure.
- * @param {{secret: string, version: number, from: string, share: bigint, procedure: any, keys: any}} input
- *   version: the new version; procedure: the new procedure; keys: as for deal
+ * @param {{secret: string, version: number, from: string, share: bigint, procedure: any, keys: any, group?: string}} input
+ *   version: the new version; procedure: the new procedure; keys: as for deal; group: the secret's group
  * @returns {{from: string, commitments: Record<string, string[]>, shares: {path: string, holder: string, key: string, key_id: string, wrapped: string}[]}}
  */
-export function contribute({ secret, version, from, share, procedure, keys }) {
+export function contribute({ secret, version, from, share, procedure, keys, group = 'p256' }) {
   const tree = effectiveTree(procedure);
-  const dealt = dealVerifiable(tree, share);
+  const dealt = dealVerifiable(tree, share, { group: GROUPS[group] });
   const shares = [];
   for (const leaf of leaves(tree)) {
     const receivers = receiversOf(leaf, keys);
@@ -53,11 +53,11 @@ export function contribute({ secret, version, from, share, procedure, keys }) {
 /**
  * Checks a contribution's commitments: one consistent dealing over the new tree, of exactly the
  * share the old commitments say leaf `from` holds. The wrapped parts are checked by their holders.
- * @param {{oldCommitments: Record<string, string[]>, procedure: any, contribution: {from: string, commitments: any}}} input
+ * @param {{oldCommitments: Record<string, string[]>, procedure: any, contribution: {from: string, commitments: any}, group?: string}} input
  */
-export function checkContribution({ oldCommitments, procedure, contribution }) {
-  const old = commitmentsFromJson(oldCommitments);
-  const mine = commitmentsFromJson(contribution?.commitments);
+export function checkContribution({ oldCommitments, procedure, contribution, group = 'p256' }) {
+  const old = commitmentsFromJson(oldCommitments, GROUPS[group]);
+  const mine = commitmentsFromJson(contribution?.commitments, GROUPS[group]);
   if (!old || !mine || typeof contribution.from !== 'string') return false;
   let expected;
   try {
@@ -71,19 +71,20 @@ export function checkContribution({ oldCommitments, procedure, contribution }) {
 /**
  * Combines checked contributions into the new version's shares and commitments, using a set of
  * them that satisfies the old procedure; null when they do not.
- * @param {{before: any, contributions: {from: string, commitments: Record<string, string[]>, shares: any[]}[]}} input
+ * @param {{before: any, contributions: {from: string, commitments: Record<string, string[]>, shares: any[]}[], group?: string}} input
  * @returns {{quorum: string[], commitments: Record<string, string[]>, shares: {path: string, holder: string, key: string, key_id: string, parts: {from: string, weight: string, wrapped: string}[]}[]} | null}
  */
-export function combine({ before, contributions }) {
-  const weights = coefficients(effectiveTree(before), contributions.map((c) => c.from));
+export function combine({ before, contributions, group: name = 'p256' }) {
+  const group = GROUPS[name];
+  const weights = coefficients(effectiveTree(before), contributions.map((c) => c.from), group.ORDER);
   if (!weights) return null;
   const used = contributions.filter((c) => weights.has(c.from));
   const commitments = new Map();
   const shares = new Map();
   for (const c of used) {
     const w = weights.get(c.from);
-    for (const [path, points] of commitmentsFromJson(c.commitments)) {
-      const scaled = points.map((pt) => mul(pt, w));
+    for (const [path, points] of commitmentsFromJson(c.commitments, group)) {
+      const scaled = points.map((pt) => mul(group, pt, w));
       const sum = commitments.get(path);
       commitments.set(path, sum ? sum.map((pt, i) => pt.add(scaled[i])) : scaled);
     }
@@ -94,4 +95,46 @@ export function combine({ before, contributions }) {
     }
   }
   return { quorum: used.map((c) => c.from), commitments: commitmentsToJson(commitments), shares: [...shares.values()] };
+}
+
+/**
+ * Distributed key generation (STATUS U3, spec/inplace.md §4): each contributor deals a random value
+ * over the procedure as a re-sharing contribution would, and the key is the sum of the values. No
+ * device ever holds the key: only all contributors together could rebuild it outside the procedure.
+ * @param {{secret: string, from: string, procedure: any, keys: any, group?: string}} input from: the contributor, e.g. "gen:me"
+ */
+export function generatePart({ secret, from, procedure, keys, group = 'p256' }) {
+  return contribute({ secret, version: 1, from, share: randomElement(GROUPS[group].ORDER), procedure, keys, group });
+}
+
+/**
+ * Checks a generated part's commitments: one consistent dealing over the procedure, of any value.
+ * @param {{procedure: any, part: {from: string, commitments: any}, group?: string}} input
+ */
+export function checkGenerated({ procedure, part, group = 'p256' }) {
+  const mine = commitmentsFromJson(part?.commitments, GROUPS[group]);
+  return !!mine && typeof part.from === 'string' && verifyDealing(effectiveTree(procedure), mine) && !mine.get('r')[0].equals(GROUPS[group].Point.ZERO);
+}
+
+/**
+ * Sums checked parts with weight one: the first version's shares and commitments. The public key is
+ * the root commitment.
+ * @param {{parts: {from: string, commitments: Record<string, string[]>, shares: any[]}[], group?: string}} input
+ */
+export function combineGenerated({ parts, group: name = 'p256' }) {
+  const group = GROUPS[name];
+  const commitments = new Map();
+  const shares = new Map();
+  for (const c of parts) {
+    for (const [path, points] of commitmentsFromJson(c.commitments, group)) {
+      const sum = commitments.get(path);
+      commitments.set(path, sum ? sum.map((pt, i) => pt.add(points[i])) : points);
+    }
+    for (const s of c.shares) {
+      const id = `${s.path} ${s.key_id}`;
+      if (!shares.has(id)) shares.set(id, { path: s.path, holder: s.holder, key: s.key, key_id: s.key_id, parts: [] });
+      shares.get(id).parts.push({ from: c.from, weight: '1', wrapped: s.wrapped });
+    }
+  }
+  return { commitments: commitmentsToJson(commitments), shares: [...shares.values()] };
 }
