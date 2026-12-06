@@ -30,7 +30,7 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 | S4 | Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) | ⬜ |
 | S5 | Spike: anchor-mode proximity by QR code and Web Bluetooth | ⬜ |
 | S6 | `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol | ⬜ |
-| S7 | `docs/threat-model.md` | ⬜ |
+| S7 | `docs/threat-model.md` | 🟨 Written. **Left (owner)**: review |
 | S8 | `packages/core` with property tests and vectors | ⬜ |
 
 ## Phase 2: vault MVP (reveal short values)
