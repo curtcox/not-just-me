@@ -6,6 +6,7 @@
  *   #/join/<secret>/<code>   accept an invitation
  *   #/s/<secret>             a secret
  *   #/s/<secret>/r/<digest>  a request
+ *   #/balance                the prepaid balance
  */
 import { anchorView } from './anchor-view.js';
 import { h, notice, show } from './dom.js';
@@ -15,6 +16,7 @@ import { secretView } from './secret-view.js';
 import { requestView } from './request-view.js';
 import { noticesSection } from './notices.js';
 import { TYPE_NAMES } from './key-view.js';
+import { balanceLine, balanceView, createQuote } from './balance-view.js';
 
 let me = null;
 
@@ -85,6 +87,7 @@ async function homeView() {
     secrets.filter(Boolean).length
       ? h('ul.cards', null, secrets.filter(Boolean).map((s) => h('li', null, h('a', { href: `#/s/${s.id}` }, s.label), ' ', h('span.badge', null, s.status === 'draft' ? 'setting up' : 'active'))))
       : h('p', null, 'None yet. Create one, or open the invitation link someone gave you.'),
+    await balanceLine(),
     me.may_create ? h('p', null, h('a.button', { href: '#/new' }, 'New secret')) : h('p.small', null, 'Not Just Me is invite-only for now. Once you accept an invitation from someone you know, you can create secrets of your own.'),
     noticesSection(me, act, route),
     h('h2', null, 'Your authenticators'),
@@ -98,7 +101,7 @@ async function homeView() {
   );
 }
 
-function newView() {
+async function newView() {
   const label = h('input#label', { required: true, maxlength: 120, placeholder: 'Bank PIN' });
   const person = h('input#person', { required: true, value: 'me', pattern: '[a-z0-9][a-z0-9_\\-]{0,63}' });
   const type = h('select#type', null, Object.entries(TYPE_NAMES).map(([value, name]) => h('option', { value }, name)));
@@ -113,6 +116,7 @@ function newView() {
     h('label', { for: 'type' }, 'Kind'), type,
     h('p.small', null, 'A value (a PIN, a password) is revealed to whoever is approved. A document safe and a signing key are never revealed: approved requests open one document, or sign one message, and the key stays split.'),
     h('label', { for: 'person' }, 'Your short id in this secret (others will be "wife", "brother"…)'), person,
+    await createQuote(),
     h('button.primary', { type: 'submit' }, 'Create')),
   );
 }
@@ -139,6 +143,7 @@ export async function route() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     if (!me.name || !me.keys.length) return setupView();
     if (parts[0] === 'new') return newView();
+    if (parts[0]?.startsWith('balance')) return balanceView(act);
     if (parts[0] === 'anchor' && parts.length === 3) return anchorView(parts[1], parts[2]);
     if (parts[0] === 'join' && parts.length === 3) return joinView(parts[1], parts[2]);
     if (parts[0] === 's' && parts[2] === 'r' && parts[3]) return requestView(parts[1], parts[3], me);

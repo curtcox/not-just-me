@@ -5,6 +5,22 @@
  * Email arrives once the owner chooses a provider (STATUS V3).
  */
 import { broadcast, noticeText } from './push.js';
+import { charged, ensureFunded, PRICES } from './billing.js';
+
+/** Pays for `count` notices from the owner's balance; false when it cannot (PL1). */
+async function paidFor(env, deps, secret, count, now) {
+  if (!count) return true;
+  if (!(await ensureFunded(env, deps, secret, now))) return false;
+  const { payer } = await deps.secret(secret).funding();
+  if (!charged(env, payer)) return true;
+  try {
+    await deps.person(payer).charge(payer, { amount: PRICES.notice * count, kind: 'notice', ref: secret }, now);
+    return true;
+  } catch (error) {
+    if (error.code === 'insufficient_balance') return false;
+    throw error;
+  }
+}
 
 /** The message for an event. */
 export function message(event, { label, requester, kind }, url, { watched = false } = {}) {
@@ -33,11 +49,18 @@ export async function notify(env, deps, secret, digest, event) {
     const info = await record.noticeTargets(digest, event);
     const msg = message(event, info, `/app/#/s/${secret}/r/${digest}`);
     const results = [];
+    const now = Date.now();
+    const planned = [];
     for (const target of info.targets) {
       const person = deps.person(target.account);
-      const subscriptions = (await person.profile(target.account)).subscriptions || [];
-      if (!subscriptions.length) {
-        results.push({ person: target.person, event, sent: 0, failed: 0, statuses: [], reason: 'no_browser' });
+      planned.push({ target, person, subscriptions: (await person.profile(target.account)).subscriptions || [] });
+    }
+    // Notices are paid for by the secret's owner (PL1). Without balance they are not sent, and are
+    // recorded as undelivered; nothing else about the request changes (P7).
+    const unfunded = !(await paidFor(env, deps, secret, planned.reduce((n, p) => n + p.subscriptions.length, 0), now));
+    for (const { target, person, subscriptions } of planned) {
+      if (!subscriptions.length || unfunded) {
+        results.push({ person: target.person, event, sent: 0, failed: 0, statuses: [], reason: subscriptions.length ? 'unfunded' : 'no_browser' });
         continue;
       }
       // The person a dead man's switch watches hears how to stop it: a check-in link.

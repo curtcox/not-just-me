@@ -5,6 +5,7 @@
  * wrapped to the vault's key (D2); `release` unwraps it for a request that is ready, and wraps it
  * again to the requester's ephemeral key.
  */
+import { fundingMethods } from './billing.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { appendEntry } from '../../packages/core/src/audit.js';
 import { describeProcedure } from '../../packages/core/src/procedure.js';
@@ -453,4 +454,4 @@ export class SecretRecord {
 }
 
 // Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying, binding, visibility, releasing, inPlaceMethods);
+Object.assign(SecretRecord.prototype, applying, binding, visibility, releasing, inPlaceMethods, fundingMethods);

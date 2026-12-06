@@ -34,3 +34,13 @@ proposed as defaults and accepted by the owner, unchanged, on 2026-12-06. They k
 | P7 | **A lack of funds never destroys a secret or lets a request through.** When the balance is empty, paid notices stop and are shown as undelivered, and approvals can still be given in the app. The family phase runs on an owner-funded account. | T14, R10.7 |
 | P8 | **Records are kept for 2 years after a secret is destroyed**, then deleted. The audit hash chain keeps only digests after deletion. | R10.5 |
 | P9 | **Mobile development** starts with a feasibility spike in phase 1. Builds go no further than internal testers until the web gate passes. TestFlight external testing, Play closed testing and store release all come after it. | D7 |
+
+## Open proposals (phase 7)
+
+Built so that each can change by editing one table or constant; the owner accepts or amends them
+before the public launch.
+
+| ID | Proposal | Settles |
+|----|----------|---------|
+| P10 | **Prices** (src/vault/billing.js `PRICES`): a secret costs **$3.00 a year**, charged when it is created and then yearly when it is next used; a notice to one browser costs **$0.001**; a document costs **$0.05 per MB** once, for as long as its key exists. Top-ups are $5–$500 in whole dollars through Stripe Checkout. Whoever creates a secret pays for it; whoever adds a document pays for it. Each price is at least twice its modelled cost (price-floor tests). | R10.7, T14 |
+

@@ -85,7 +85,7 @@ staging" are met locally (`wrangler dev` in the browser tests) and not yet on st
 
 | ID | Item | State |
 |----|------|-------|
-| PL1 | Stripe prepaid balance, pricing, price-floor tests | ⬜ |
+| PL1 | Stripe prepaid balance, pricing, price-floor tests | 🟨 src/vault/billing.js: balances in integer micro-dollars per account; a secret's first year is charged when it is created and renewed when next used, notices and documents are charged as used, and refused actions are refunded. A lack of balance refuses only what costs money: notices are recorded as undelivered (`unfunded`), and requests, approvals and secrets are untouched (P7). Stripe Checkout top-ups, credited once by a signed webhook from Stripe's own total. Price-floor tests check each price is at least twice its modelled cost. `BILLING=on` turns it on; founders and `SPONSORED` accounts are never charged. Prices are proposal P10. **Left (owner)**: accept P10, set up Stripe (setup §4) |
 | PL2 | Terms, privacy, user docs, published change classification | ⬜ |
 | PL3 | Duress answers and role hand-off | ⬜ |
 | PL4 | Second implementation passing the vectors | ⬜ |

@@ -109,6 +109,33 @@ GitHub environment secrets or your own shell.
 3. File the G6 request in device-based-auth's backlog. The text is ready in
    [`docs/dba-requests/g6-device-statements.md`](../dba-requests/g6-device-statements.md).
 
+## 4. Stripe, for the public launch (PL1)
+
+Not needed for the family launch: billing stays off (`BILLING` is unset), and the owner pays
+Cloudflare and DBA directly (P7).
+
+1. In Stripe, create a **restricted key** with *Checkout Sessions: Write* only. Test mode first.
+2. Add a **webhook endpoint** at `https://notjustme.us/api/v1/stripe/webhook` (and one for
+   `https://staging.notjustme.us/...` with the test-mode key), listening for
+   `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy its signing
+   secret.
+3. Give each Worker both:
+
+   ```bash
+   npx wrangler secret put STRIPE_SECRET_KEY --env staging
+   ```
+
+   ```bash
+   npx wrangler secret put STRIPE_WEBHOOK_SECRET --env staging
+   ```
+
+   Repeat without `--env staging` with the live-mode values.
+4. Set the GitHub variable `SPONSORED` to the DBA account ids the owner keeps paying for (the family),
+   comma-separated. Founders are never charged either.
+5. On staging, set `BILLING = "on"` under `[env.staging.vars]`, deploy, and add $5 with Stripe's test
+   card. The balance page should show it within a minute. Then do the same in production, with a
+   real card, when the public launch begins (master plan §8, phase 7).
+
 ## When everything is done
 
 The status site's Environments table shows production and staging up, with the deployed commit.

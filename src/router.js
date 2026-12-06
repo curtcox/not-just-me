@@ -15,12 +15,15 @@ const V1 = '/api/v1';
 const S = `${V1}/secrets/:id`;
 const R = `${S}/requests/:digest`;
 
-/** @type {{method: string, path: string, access: string, handler: string, max_body?: number}[]} */
+/** @type {{method: string, path: string, access: string, handler: string, max_body?: number, raw?: boolean}[]} */
 export const ROUTES = [
   { method: 'GET', path: '/health', access: PUBLIC, handler: 'health' },
   { method: 'GET', path: '/version', access: PUBLIC, handler: 'version' },
   { method: 'GET', path: '/.well-known/devicebasedauth.json', access: PUBLIC, handler: 'dba-domain' },
   { method: 'GET', path: `${V1}/config`, access: PUBLIC, handler: 'config' },
+  { method: 'GET', path: `${V1}/prices`, access: PUBLIC, handler: 'prices' },
+  // Stripe signs the exact bytes it sends, so this body reaches the handler unparsed.
+  { method: 'POST', path: `${V1}/stripe/webhook`, access: PUBLIC, handler: 'stripe-webhook', raw: true },
   { method: 'GET', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-get' },
   { method: 'PUT', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-put' },
   { method: 'POST', path: `${V1}/me/keys`, access: ACCESS.PERSON, handler: 'me-keys' },
@@ -28,6 +31,8 @@ export const ROUTES = [
   { method: 'GET', path: `${V1}/push/key`, access: PUBLIC, handler: 'push-key' },
   { method: 'POST', path: `${V1}/me/push`, access: ACCESS.PERSON, handler: 'me-push-add' },
   { method: 'DELETE', path: `${V1}/me/push/:sid`, access: ACCESS.PERSON, handler: 'me-push-remove' },
+  { method: 'GET', path: `${V1}/me/billing`, access: ACCESS.PERSON, handler: 'me-billing' },
+  { method: 'POST', path: `${V1}/me/billing/checkout`, access: ACCESS.PERSON, handler: 'me-billing-checkout' },
   { method: 'POST', path: `${V1}/secrets`, access: ACCESS.MANAGE, handler: 'secret-create' },
   { method: 'POST', path: `${V1}/invites/accept`, access: ACCESS.PERSON, handler: 'invite-accept' },
   { method: 'GET', path: S, access: ACCESS.PERSON, handler: 'secret-get' },
@@ -120,8 +125,8 @@ export function findRoute(method, pathname) {
   return null;
 }
 
-/** Reads a JSON body of at most `max` bytes. */
-export async function readBody(request, max = MAX_BODY) {
+/** Reads a JSON body of at most `max` bytes, or its text with `raw`. */
+export async function readBody(request, max = MAX_BODY, { raw = false } = {}) {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   if (Number(request.headers.get('content-length') || 0) > max) throw new VaultError(413, 'too_large', 'The body is too large');
   // Counted in bytes as they arrive, so a body with no content-length cannot run past the limit.
@@ -142,6 +147,7 @@ export async function readBody(request, max = MAX_BODY) {
     at += chunk.byteLength;
   }
   const text = new TextDecoder().decode(bytes);
+  if (raw) return text;
   try {
     return JSON.parse(text);
   } catch {
@@ -173,8 +179,8 @@ export async function handle(request, env, overrides = {}) {
       if (!auth.ok) return json({ error: auth.message || auth.code, code: auth.code, reasons: auth.reasons }, auth.status);
     }
     const deps = overrides.deps || stubs(env);
-    const body = await readBody(request, route.max_body);
-    return json(await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, deps, env, defer: (p) => overrides.ctx?.waitUntil(p) }));
+    const body = await readBody(request, route.max_body, { raw: route.raw });
+    return json(await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, headers: request.headers, deps, env, defer: (p) => overrides.ctx?.waitUntil(p) }));
   } catch (error) {
     if (error instanceof VaultError) return json({ error: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) }, error.status);
     console.error(JSON.stringify({ level: 'error', route: route.handler, message: error.message }));

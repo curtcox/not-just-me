@@ -7,6 +7,8 @@ import { dbaSettings, signsStatement } from '../auth.js';
 import { check } from './errors.js';
 import { notify } from './notices.js';
 import { cleanSubscription, vapidKeys } from './push.js';
+import { BILLING_HANDLERS } from './billing-service.js';
+import { charged, documentPrice, PRICES, yearAfter } from './billing.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
 /** A person's enabled keys, as dealers see them. */
@@ -19,6 +21,7 @@ const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, l
  * @property {{key_id: string, public_key: string}} vault the vault's public key
  * @property {ReturnType<typeof import('./witness-client.js').witnessClient>} witness the time witnesses
  * @property {any} [documents] the R2 bucket for documents' ciphertext (env.DOCUMENTS)
+ * @property {ReturnType<typeof import('./stripe.js').stripeClient>} [stripe] payments (PL1)
  */
 
 /** Each joined custodian's registered public keys, by person id. */
@@ -65,7 +68,7 @@ function signedVersion(auth, body) {
 
 /**
  * `defer` runs work after the response (ctx.waitUntil in the Worker).
- * @type {Record<string, (ctx: {auth: any, body: any, params: Record<string, string>, query: URLSearchParams, deps: Deps, env: Record<string, any>, defer: (p: Promise<unknown>) => void}) => Promise<any>>}
+ * @type {Record<string, (ctx: {auth: any, body: any, params: Record<string, string>, query: URLSearchParams, headers: Headers, deps: Deps, env: Record<string, any>, defer: (p: Promise<unknown>) => void}) => Promise<any>>}
  */
 export const VAULT_HANDLERS = {
   // What a client needs before it signs in: DBA's address and this deployment's audience (for
@@ -106,7 +109,19 @@ export const VAULT_HANDLERS = {
     check(profile.name, 409, 'name_required', 'Set your name first');
     check(mayCreate(env, auth.account, profile), 403, 'invite_only', 'Not Just Me is invite-only for now: accept an invitation from someone you know first');
     const id = `sec_${[...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-    const view = await deps.secret(id).create({ id, account: auth.account, person: body?.person, name: profile.name, label: body?.label, type: body?.type });
+    // Paid in advance (PL1): the first year is charged before the secret exists, and refunded if
+    // creating it fails.
+    const pays = charged(env, auth.account);
+    const now = Date.now();
+    if (pays) await deps.person(auth.account).charge(auth.account, { amount: PRICES.secret_year, kind: 'secret_year', ref: id }, now);
+    let view;
+    try {
+      view = await deps.secret(id).create({ id, account: auth.account, person: body?.person, name: profile.name, label: body?.label, type: body?.type });
+    } catch (error) {
+      if (pays) await deps.person(auth.account).credit(auth.account, { amount: PRICES.secret_year, kind: 'refund', ref: `refund:${id}` }, now);
+      throw error;
+    }
+    if (pays) await deps.secret(id).funded(yearAfter(now));
     await deps.person(auth.account).addSecret(auth.account, id);
     return view;
   },
@@ -141,11 +156,23 @@ export const VAULT_HANDLERS = {
   'secret-generate-part': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addPart(auth.account, body?.part),
   // Documents (spec/inplace.md §5): the record keeps who added what; R2 keeps the ciphertext.
   'document-list': async ({ auth, params, deps }) => ({ documents: await deps.secret(secretId(params)).documents(auth.account) }),
-  'document-add': async ({ auth, params, body, deps }) => {
+  'document-add': async ({ auth, params, body, deps, env }) => {
     check(typeof body?.content === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(body.content), 400, 'bad_document', 'content is the ciphertext in base64');
     const bytes = Uint8Array.from(atob(body.content), (c) => c.charCodeAt(0));
     check(bytes.length === body.size, 400, 'bad_document', 'size must be the ciphertext length');
-    const doc = await deps.secret(secretId(params)).addDocument(auth.account, { id: body.id, name: body.name, size: body.size, key: body.key });
+    documents(deps);
+    // Whoever adds a document pays for keeping it (PL1), and is refunded if it is refused.
+    const price = charged(env, auth.account) ? documentPrice(bytes.length) : 0;
+    const ref = `doc:${params.id}:${body.id}`;
+    const now = Date.now();
+    if (price) await deps.person(auth.account).charge(auth.account, { amount: price, kind: 'document', ref }, now);
+    let doc;
+    try {
+      doc = await deps.secret(secretId(params)).addDocument(auth.account, { id: body.id, name: body.name, size: body.size, key: body.key });
+    } catch (error) {
+      if (price) await deps.person(auth.account).credit(auth.account, { amount: price, kind: 'refund', ref: `refund:${ref}:${crypto.randomUUID()}` }, now);
+      throw error;
+    }
     await documents(deps).put(documentKey(params.id, doc.id), bytes);
     return doc;
   },
@@ -206,4 +233,5 @@ export const VAULT_HANDLERS = {
     const record = deps.secret(secretId(params));
     return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
   },
+  ...BILLING_HANDLERS,
 };

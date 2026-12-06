@@ -8,6 +8,8 @@ import { h } from './dom.js';
 import { api } from './session.js';
 
 const SHOWN = 12;
+/** Why a notice was not sent (R10.2). */
+const REASONS = { no_browser: 'no browser set up for notices', unfunded: 'not sent: the owner’s balance is empty' };
 const remembered = (secret) => `njm-head-${secret}`;
 
 function readHead(secret) {
@@ -30,5 +32,5 @@ export async function activitySection(secret, names) {
       ? h('p', null, `The record of everything done with this secret checks out in this browser: ${entries.length} entries.`)
       : h('p.warn', null, `This secret’s record does not check out (${checked.reason}). Tell everyone involved, and do not approve anything until it is explained.`),
     checked.ok && checked.head ? h('p.small', null, 'Latest entry: ', h('code#audit-head', null, `${checked.head.seq}:${checked.head.hash.slice(0, 16)}`)) : null,
-    h('ol.activity', { start: Math.max(0, entries.length - SHOWN) }, entries.slice(-SHOWN).map((e) => h('li', null, `${new Date(e.at).toLocaleString()}: ${e.kind}`, who(e.body) ? ` (${who(e.body)})` : ''))));
+    h('ol.activity', { start: Math.max(0, entries.length - SHOWN) }, entries.slice(-SHOWN).map((e) => h('li', null, `${new Date(e.at).toLocaleString()}: ${e.kind}`, who(e.body) ? ` (${who(e.body)})` : '', REASONS[e.body?.reason] ? `: ${REASONS[e.body.reason]}` : ''))));
 }
