@@ -16,16 +16,35 @@ import { check } from './errors.js';
 import { drillResult } from './health.js';
 import { reshares } from './changes.js';
 import { checkWitnessRelease, evidenceForWitness } from './witnessing.js';
-import { groupOf } from './util.js';
+import { groupOf, pad } from './util.js';
+import { keyFor } from './vault-key.js';
 
 /** Methods of SecretRecord for releasing requests. */
 /** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
 export const releasing = {
-  /** The vault's own share for a request: re-wrapped, or as a partial decryption. */
-  vaultPart(meta, version, r, digest) {
+  /**
+   * The vault's own share of a version. A share still wrapped to the previous vault key is
+   * re-wrapped to the current one and stored (docs/ops/runbooks.md §4); the caller stores meta.
+   */
+  async ownShare(meta, version) {
+    const { vault } = this.context;
     const own = version.shares.find((s) => s.holder === 'vault');
     const where = { secret: meta.id, version: version.version };
-    const value = openShare(this.context.vault.secretKey, own, { ...where, order: GROUPS[groupOf(meta)].ORDER });
+    const value = openShare(keyFor(vault, own), own, { ...where, order: GROUPS[groupOf(meta)].ORDER });
+    if (own.key_id !== vault.key_id) {
+      const fresh = { ...own, key_id: vault.key_id, wrapped: bytesToHex(wrapShare(hexToBytes(vault.public_key), value, { ...where, path: own.path, key: own.key })) };
+      version.shares = version.shares.map((s) => (s === own ? fresh : s));
+      await this.storage.put(`v:${pad(version.version, 6)}`, version);
+      await this.log(meta, 'vault.share_rewrapped', { version: version.version, key_id: vault.key_id });
+    }
+    return value;
+  },
+
+  /** The vault's own share for a request: re-wrapped, or as a partial decryption. */
+  async vaultPart(meta, version, r, digest) {
+    const own = version.shares.find((s) => s.holder === 'vault');
+    const where = { secret: meta.id, version: version.version };
+    const value = await this.ownShare(meta, version);
     if (r.request.kind === 'decrypt') return wrapPartial({ ...where, path: own.path, share: value, commitments: version.commitments, target: r.request.target, digest, ephemeralKey: r.request.ephemeral_key });
     return bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { ...where, path: own.path, key: releaseKey(digest) }));
   },
@@ -63,7 +82,7 @@ export const releasing = {
     r.released_at = new Date(this.context.now()).toISOString();
     let releases = [];
     if (!drill) {
-      releases = [{ path: vaultLeaf.path, holder: 'vault', wrapped: this.vaultPart(meta, version, r, digest) }, ...(witnessed ? [{ path: witnessed.path, holder: timeLeaf.holder, wrapped: witnessed.wrapped }] : []), ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
+      releases = [{ path: vaultLeaf.path, holder: 'vault', wrapped: await this.vaultPart(meta, version, r, digest) }, ...(witnessed ? [{ path: witnessed.path, holder: timeLeaf.holder, wrapped: witnessed.wrapped }] : []), ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
       // A change is not a use of the secret for rate limits, though its proposer sees the value.
       if (r.request.kind !== 'change') meta.uses.push({ at: r.released_at, digest });
     }

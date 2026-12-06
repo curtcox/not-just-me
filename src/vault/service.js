@@ -28,6 +28,20 @@ async function peopleKeys(deps, accounts) {
   return out;
 }
 
+/**
+ * Whether an account may create secrets (D5, STATUS FL1). With SIGNUP=invite, the family launch is
+ * invite-only: the accounts in FOUNDERS (comma-separated DBA account ids), and anyone who has
+ * accepted an invitation, may create secrets. Anyone may accept an invitation.
+ * @param {Record<string, any>} env
+ * @param {string} account
+ * @param {{secrets: string[]}} profile
+ */
+export function mayCreate(env, account, profile) {
+  if (env.SIGNUP !== 'invite') return true;
+  const founders = String(env.FOUNDERS || '').split(',').map((a) => a.trim()).filter(Boolean);
+  return founders.includes(account) || profile.secrets.length > 0;
+}
+
 /** Where a document's ciphertext lives in the R2 bucket. */
 const documentKey = (secret, doc) => `docs/${secret}/${doc}`;
 const documents = (deps) => {
@@ -59,7 +73,10 @@ export const VAULT_HANDLERS = {
     return { environment: env.ENVIRONMENT || 'production', dba_issuer: issuer, audience, namespace, vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, witnesses: deps.witness.list() };
   },
 
-  'me-get': async ({ auth, deps }) => ({ ...(await deps.person(auth.account).profile(auth.account)), device: auth.device }),
+  'me-get': async ({ auth, deps, env }) => {
+    const profile = await deps.person(auth.account).profile(auth.account);
+    return { ...profile, device: auth.device, may_create: mayCreate(env, auth.account, profile) };
+  },
   'me-put': async ({ auth, body, deps }) => deps.person(auth.account).setName(auth.account, body?.name),
   'push-key': async ({ env }) => {
     const keys = await vapidKeys(env);
@@ -82,9 +99,10 @@ export const VAULT_HANDLERS = {
     return key;
   },
 
-  'secret-create': async ({ auth, body, deps }) => {
+  'secret-create': async ({ auth, body, deps, env }) => {
     const profile = await deps.person(auth.account).profile(auth.account);
     check(profile.name, 409, 'name_required', 'Set your name first');
+    check(mayCreate(env, auth.account, profile), 403, 'invite_only', 'Not Just Me is invite-only for now: accept an invitation from someone you know first');
     const id = `sec_${[...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
     const view = await deps.secret(id).create({ id, account: auth.account, person: body?.person, name: profile.name, label: body?.label, type: body?.type });
     await deps.person(auth.account).addSecret(auth.account, id);

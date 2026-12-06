@@ -16,6 +16,9 @@ directory = "frontend"
 
 [vars]
 ENVIRONMENT = "production"
+# The family launch is invite-only (D5): FOUNDERS (a GitHub variable, passed with --var) and anyone
+# who has accepted an invitation may create secrets.
+SIGNUP = "invite"
 
 # One SecretDO per secret, one CustodianDO per DBA account (src/vault/durable-objects.js).
 # VAULT_HPKE_SECRET is a Worker secret (docs/ops/setup.md), never a var.
@@ -43,6 +46,7 @@ routes = [{ pattern = "staging.notjustme.us", custom_domain = true }]
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
+SIGNUP = "invite"
 
 [[env.staging.durable_objects.bindings]]
 name = "SECRETS"

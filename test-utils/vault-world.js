@@ -30,7 +30,7 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
   const witness = localWitness({ verifier, now: () => clock });
   const stores = new Map();
   const store = (key) => stores.get(key) || stores.set(key, new MemoryStorage()).get(key);
-  const vault = vaultKey(env);
+  let vault = vaultKey(env);
   const deps = {
     secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault, witness: witness.client }),
     person: (account) => new PersonRecord(store(`p:${account}`)),
@@ -60,5 +60,10 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
   };
   const view = async (digest, who = 'me') => (await p[who].call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body;
   const veto = (who, digest) => c.statement(p[who], id, digest, { typ: 'notjustme-veto/1', person: who });
-  return { ...c, p, id, later, view, veto, stores, deps, traffic };
+  /** Changes the vault's key settings, as a deploy with new Worker secrets would. */
+  const setVaultKeys = (keys) => {
+    vault = vaultKey({ ...env, ...keys });
+    deps.vault = vault;
+  };
+  return { ...c, p, id, later, view, veto, stores, deps, traffic, setVaultKeys };
 }

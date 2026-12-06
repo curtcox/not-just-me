@@ -10,6 +10,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { canReshare, checkContribution, combine, contribute } from '../../packages/core/src/reshare.js';
 import { openShare, wrapShare } from '../../packages/core/src/keys.js';
 import { receiversOf } from '../../packages/core/src/vault-crypto.js';
+import { keyFor } from './vault-key.js';
 import { GROUPS, commitmentsFromJson, verifyDealing, verifyShare } from '../../packages/core/src/vss.js';
 import { changeRules } from '../../packages/core/src/changes.js';
 import { describeProcedure, effectiveTree, validateProcedure } from '../../packages/core/src/procedure.js';
@@ -97,7 +98,7 @@ export function checkContributions({ r, version, holder, payload, group = 'p256'
 export function reshareVersion({ secret, version, next, procedure, contributions, vault, keys, group = 'p256' }) {
   const { ORDER } = GROUPS[group];
   const own = version.shares.find((s) => s.holder === 'vault');
-  const mine = contribute({ secret, version: next, from: own.path, share: openShare(vault.secretKey, own, { secret, version: version.version, order: ORDER }), procedure, keys, group });
+  const mine = contribute({ secret, version: next, from: own.path, share: openShare(keyFor(vault, own), own, { secret, version: version.version, order: ORDER }), procedure, keys, group });
   const tree = effectiveTree(procedure);
   const expected = leaves(tree).flatMap((leaf) => receiversOf(leaf, keys).map((k) => `${leaf.path} ${leaf.holder} ${leaf.key} ${k.key_id}`)).sort().join('|');
   for (const c of contributions) check(c.shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`).sort().join('|') === expected, 409, 'bad_contribution', `The contribution from ${c.from} is not wrapped to the keys the new procedure needs; it must be sent again`);

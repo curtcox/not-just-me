@@ -192,8 +192,8 @@ function buildsPage(data) {
 function livePage(data) {
   const streak = (env) => greenStreakDays(data.history, env).toFixed(1);
   const recent = [...data.history].reverse().slice(0, 96);
-  const rows = recent.map((e) => `<tr><td>${escapeHtml(e.checked_at)}</td><td>${escapeHtml(e.environment)}</td><td>${badge(e.ok, 'up', escapeHtml(e.error || `HTTP ${e.status}`))}</td><td>${e.ms ?? ''}</td><td>${escapeHtml((e.git_sha || '').slice(0, 7))}</td></tr>`);
-  return `<h1>Live checks</h1><p>Hourly checks of each environment's <code>/health</code> and <code>/version</code>, kept for 30 days.</p>
+  const rows = recent.map((e) => `<tr><td>${escapeHtml(e.checked_at)}</td><td>${escapeHtml(e.environment)}</td><td>${badge(e.ok, 'ok', escapeHtml(e.failed?.length ? `failing: ${e.failed.join(', ')}` : e.error || `HTTP ${e.status}`))}</td><td>${e.ms ?? ''}</td><td>${escapeHtml((e.git_sha || '').slice(0, 7))}</td></tr>`);
+  return `<h1>Live checks</h1><p>Hourly checks of each environment, kept for 30 days: <code>/health</code>, <code>/version</code>, the config's vault key and time witness, the witness itself, the app page's security policy and the DBA domain file. Green means all of them.</p>
 <ul><li>Production green streak: ${streak('production')} days (the web gate needs 14)</li><li>Staging green streak: ${streak('staging')} days</li></ul>
 ${environmentTable(data.latest)}<h2>Recent checks</h2>${rows.length ? `<table><thead><tr><th>Checked</th><th>Environment</th><th>Health</th><th>ms</th><th>Commit</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : '<p class="muted">No checks yet.</p>'}`;
 }

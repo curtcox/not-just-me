@@ -16,6 +16,7 @@ import { check } from './errors.js';
 import { actorOf } from './visibility.js';
 import { receivingKeys } from './bindings.js';
 import { groupOf, people } from './util.js';
+import { keyFor } from './vault-key.js';
 
 /** The requests each type of secret allows. A key used in place is never revealed or rotated. */
 export const KINDS_BY_TYPE = {
@@ -103,7 +104,7 @@ export const inPlaceMethods = {
     check(part.shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`).sort().join('|') === expected, 400, 'bad_part', 'The part must be wrapped to the keys the generation lists');
     // The vault checks its own piece now, so a bad part cannot make the key unusable later.
     const theirs = part.shares.find((s) => s.holder === 'vault');
-    const value = openShare(this.context.vault.secretKey, { ...theirs, parts: [{ from: part.from, weight: '1', wrapped: theirs.wrapped }] }, { secret: meta.id, version: 1, order: GROUPS[group].ORDER });
+    const value = openShare(keyFor(this.context.vault, theirs), { ...theirs, parts: [{ from: part.from, weight: '1', wrapped: theirs.wrapped }] }, { secret: meta.id, version: 1, order: GROUPS[group].ORDER });
     check(verifyShare(commitmentsFromJson(part.commitments, GROUPS[group]), theirs.path, value), 400, 'bad_part', "The vault's piece does not match the part's commitments");
     const clean = { from: part.from, commitments: part.commitments, shares: part.shares.map(({ path, holder, key, key_id, wrapped }) => ({ path, holder, key, key_id, wrapped })) };
     await this.storage.put(`g:${me}`, clean);
@@ -117,7 +118,7 @@ export const inPlaceMethods = {
   async finishGeneration(meta) {
     const g = meta.generating;
     const group = groupOf(meta);
-    const keys = { ...g.keys, vault: this.context.vault };
+    const keys = g.keys;
     const parts = [generatePart({ secret: meta.id, from: 'gen:vault', procedure: g.procedure, keys, group })];
     for (const p of g.people) parts.push(await this.storage.get(`g:${p}`));
     const combined = combineGenerated({ parts, group });
@@ -126,7 +127,7 @@ export const inPlaceMethods = {
     // The vault keeps its own summed share as one, like any other version.
     const shares = combined.shares.map((s) => {
       if (s.holder !== 'vault') return s;
-      const value = openShare(this.context.vault.secretKey, s, { secret: meta.id, version: 1, order: GROUPS[group].ORDER });
+      const value = openShare(keyFor(this.context.vault, s), s, { secret: meta.id, version: 1, order: GROUPS[group].ORDER });
       return { path: s.path, holder: s.holder, key: s.key, key_id: s.key_id, wrapped: bytesToHex(wrapShare(hexToBytes(this.context.vault.public_key), value, { secret: meta.id, version: 1, path: s.path, key: s.key })) };
     });
     await this.storage.put('v:000001', { version: 1, procedure: g.procedure, ciphertext: null, shares, commitments: combined.commitments, fingerprint: null, statement: null, created_at: new Date(this.context.now()).toISOString(), created_by: 'generated', reason: 'generated' });
@@ -181,7 +182,7 @@ export const inPlaceMethods = {
       const counts = new Set([...approved, r.request.requester].map((p) => `person:${p}`));
       const offered = Object.fromEntries(Object.entries(r.sign_commits || {}).filter(([, c]) => counts.has(c.holder)).map(([path, c]) => [path, c]));
       const own = version.shares.find((s) => s.holder === 'vault');
-      const share = openShare(this.context.vault.secretKey, own, { secret: meta.id, version: version.version, order: GROUPS.ed25519.ORDER });
+      const share = await this.ownShare(meta, version);
       const round = presentCommit(share);
       offered[own.path] = { hiding: bytesToHex(round.commitments.hiding), binding: bytesToHex(round.commitments.binding) };
       let fixed;

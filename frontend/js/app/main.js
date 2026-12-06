@@ -85,7 +85,7 @@ async function homeView() {
     secrets.filter(Boolean).length
       ? h('ul.cards', null, secrets.filter(Boolean).map((s) => h('li', null, h('a', { href: `#/s/${s.id}` }, s.label), ' ', h('span.badge', null, s.status === 'draft' ? 'setting up' : 'active'))))
       : h('p', null, 'None yet. Create one, or open the invitation link someone gave you.'),
-    h('p', null, h('a.button', { href: '#/new' }, 'New secret')),
+    me.may_create ? h('p', null, h('a.button', { href: '#/new' }, 'New secret')) : h('p.small', null, 'Not Just Me is invite-only for now. Once you accept an invitation from someone you know, you can create secrets of your own.'),
     noticesSection(me, act, route),
     h('h2', null, 'Your authenticators'),
     h('ul.keys', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.disabled_at ? `disabled on ${new Date(k.disabled_at).toLocaleDateString()}` : k.backup_eligible ? 'transferable via your platform account' : 'this device only',
