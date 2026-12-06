@@ -157,11 +157,16 @@ export class WitnessRecord {
     // A drill is checked the same way, and releases nothing (R2.12).
     if (r.request.kind !== 'drill') {
       let value;
-      try {
-        value = unwrapShare(this.context.keys.hpkeSecret, hexToBytes(String(wrapped || '')), { ...where, key: leaf.key });
-      } catch {
-        check(false, 400, 'bad_share', "That is not this witness's share of this secret version");
+      // The current key, then the previous one while a rotation runs.
+      for (const secretKey of [this.context.keys.hpkeSecret, this.context.keys.previousHpkeSecret].filter(Boolean)) {
+        try {
+          value = unwrapShare(secretKey, hexToBytes(String(wrapped || '')), { ...where, key: leaf.key });
+          break;
+        } catch {
+          // try the next key
+        }
       }
+      check(value !== undefined, 400, 'bad_share', "That is not this witness's share of this secret version");
       out = bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { ...where, key: releaseKey(digest) }));
     }
     r.released_at = new Date(this.context.now()).toISOString();

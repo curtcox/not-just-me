@@ -27,6 +27,8 @@ GitHub environment secrets or your own shell.
    - `CLOUDFLARE_ACCOUNT_ID`: the account A id;
    - `DBA_ACCOUNT`: your devicebasedauth.org account id. It is public, and is served at
      `/.well-known/devicebasedauth.json` so that DBA can verify the domain;
+   - `FOUNDERS`: your DBA account id (and any others, comma-separated) who may create secrets
+     without an invitation. The family launch is invite-only (runbooks §7);
    - `NJM_STAGING_DEPLOY_ENABLED`: `true`, once the steps above are done.
 5. Give each Worker its **vault key**: the private key that the vault's one share of every secret
    is wrapped to (D2). Make a separate key for each environment, and keep no copy anywhere else. If
@@ -110,4 +112,5 @@ GitHub environment secrets or your own shell.
 ## When everything is done
 
 The status site's Environments table shows production and staging up, with the deployed commit.
-Mark F3, F4 and F5 ✅ in STATUS.md.
+Mark F3, F4 and F5 ✅ in STATUS.md. From then on, changes to production follow
+[`runbooks.md`](runbooks.md), and the family drill is [`family-drill.md`](family-drill.md).

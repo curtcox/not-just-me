@@ -27,12 +27,12 @@ const procedure = {
 
 const { wait: _wait, ...noWait } = procedure;
 
-async function world() {
+async function world(e = env) {
   let clock = Date.parse('2026-12-07T16:00:00Z'); // Monday 10:00 in Chicago
   const seconds = () => Math.floor(clock / 1000);
   const dba = await fakeDba({ now: seconds });
-  const verifier = verifierFor(env, { fetch: dba.fetch, now: seconds });
-  const keys = witnessKeys(env);
+  const verifier = verifierFor(e, { fetch: dba.fetch, now: seconds });
+  const keys = witnessKeys(e);
   const storage = new MemoryStorage();
   const record = new WitnessRecord(storage, { now: () => clock, keys, verifier, audience: 'notjustme.us', vaultOrigin: VAULT, origin: 'https://witness.test' }, SECRET);
   const people = { me: await dba.device('acct_me'), wife: await dba.device('acct_wife'), brother: await dba.device('acct_brother') };
@@ -95,6 +95,20 @@ describe('time witness', () => {
     expect(unwrapShare(w.eph.secretKey, hexToBytes(out.wrapped), { secret: SECRET, version: 1, path: w.path, key: releaseKey(digest) })).toEqual(w.share);
     // Asking again returns the same release.
     expect(await w.record.release(digest, { statements: [], wrapped: w.wrapped })).toEqual(out);
+  });
+
+  it('opens shares wrapped to its previous key while a rotation runs, and signs with the new one', async () => {
+    const rotated = { ...env, WITNESS_SECRET: '2e'.repeat(32), WITNESS_SECRET_PREVIOUS: env.WITNESS_SECRET };
+    const w = await world(rotated);
+    expect(w.keys.hpke_key).not.toBe(witnessKeys(env).hpke_key);
+    await w.accept(versionDocument({ secret: SECRET, version: 1, procedure: noWait, custodians: { me: 'acct_me', wife: 'acct_wife', brother: 'acct_brother' }, fingerprint: 'f1'.repeat(32) }));
+    const { digest } = await w.record.receipt({ ...w.partial });
+    const old = bytesToHex(wrapShare(hexToBytes(witnessKeys(env).hpke_key), w.share, { secret: SECRET, version: 1, path: w.path, key: 'time:clock' }));
+    const out = await w.record.release(digest, { statements: [await w.answer('wife', digest)], wrapped: old });
+    const { signature, ...payload } = out;
+    expect(witnessVerify(payload, signature, w.keys.sign_key)).toBe(true);
+    expect(unwrapShare(w.eph.secretKey, hexToBytes(out.wrapped), { secret: SECRET, version: 1, path: w.path, key: releaseKey(digest) })).toEqual(w.share);
+    expect(() => witnessKeys({ ...rotated, WITNESS_SECRET_PREVIOUS: 'nope' })).toThrow();
   });
 
   it("refuses the requester's own approval and statements it cannot check", async () => {

@@ -207,10 +207,19 @@ export function keyRequestBlock(secret, view, me, names, out) {
   const mine = view.request.requester === view.me;
   if (view.request.kind === 'sign') {
     const s = view.signing;
-    const message = new TextDecoder('utf-8', { fatal: false }).decode(hexToBytes(view.request.target));
+    // A message that is not text is shown as hex, so approvers never see a softened rendering (review N4).
+    let message;
+    let binary = false;
+    try {
+      message = new TextDecoder('utf-8', { fatal: true }).decode(hexToBytes(view.request.target));
+      binary = [...message].some((ch) => { const c = ch.codePointAt(0); return (c < 32 && c !== 9 && c !== 10) || c === 127 || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069); });
+    } catch {
+      binary = true;
+    }
+    if (binary) message = view.request.target;
     const needsNonces = ['open', 'ready'].includes(view.state) && !s.session && !s.committed.some((c) => c.holder === `person:${view.me}`);
     const canSign = s.session && Object.keys(s.mine).some((p) => s.session.members.some((m) => m.path === p)) && view.state === 'ready';
-    return h('section#signing', null, h('h2', null, 'The message'), h('pre#sign-target', null, message),
+    return h('section#signing', null, h('h2', null, 'The message'), binary ? h('p.warn', null, 'This message is not plain text, so it is shown as hex. Approve only if you know what these bytes are.') : null, h('pre#sign-target', null, message),
       s.signature ? [h('h2', null, 'The signature'), h('code#signature', null, s.signature), h('p.small', null, 'A standard Ed25519 signature, valid under the key’s public key.')] : null,
       s.session && !s.signature ? h('p', null, `Signing: ${s.session.signed.length} of ${s.session.members.length} have signed.`) : null,
       mine && needsNonces ? h('button#commit-sign', { onclick: async () => { await act('Getting ready to sign', () => commitMine(secret, view, me)); route(); } }, 'Take part in signing') : null,
@@ -218,7 +227,8 @@ export function keyRequestBlock(secret, view, me, names, out) {
   }
   if (view.request.kind === 'decrypt') {
     return h('section#decrypt', null,
-      view.request.document ? h('p', null, 'This opens one document. Nothing else is decrypted, and the key stays split.') : null,
+      view.request.document ? h('p', null, 'This opens one document. Nothing else is decrypted, and the key stays split.')
+        : h('p.warn', null, 'This decrypts something that is not one of the documents kept here. Approve only if you know what the requester is opening (review N3).'),
       mine && view.state === 'ready' ? h('button.primary.big#open-document', { onclick: () => openDocument(secret, view, me, out) }, 'Open the document') : null);
   }
   return null;

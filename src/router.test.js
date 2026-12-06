@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import worker from './index.js';
-import { ROUTES, PUBLIC, findRoute } from './router.js';
+import { ROUTES, PUBLIC, findRoute, readBody } from './router.js';
 import { ACCESS } from './auth.js';
 import { VAULT_HANDLERS } from './vault/service.js';
 
@@ -64,4 +64,16 @@ it('returns JSON 404 for unknown paths', async () => {
   const response = await call('/nope');
   expect(response.status).toBe(404);
   expect((await response.json()).code).toBe('not_found');
+});
+
+describe('request bodies', () => {
+  it('counts bytes, not characters, and stops a body with no length at the limit', async () => {
+    const post = (body) => new Request('https://notjustme.us/x', { method: 'POST', body, duplex: 'half' });
+    expect(await readBody(post(JSON.stringify({ a: 'é' })), 11)).toEqual({ a: 'é' });
+    await expect(readBody(post(JSON.stringify({ a: 'éé' })), 11)).rejects.toMatchObject({ code: 'too_large' });
+    const stream = new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(1024)); } });
+    await expect(readBody(post(stream), 4096)).rejects.toMatchObject({ code: 'too_large' });
+    expect(await readBody(post(''), 10)).toBeUndefined();
+    await expect(readBody(post('{nope'), 10)).rejects.toMatchObject({ code: 'bad_json' });
+  });
 });

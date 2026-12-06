@@ -9,9 +9,11 @@ holds all of it. It is served at **notjustme.us** and is built on
 [devicebasedauth.org](https://github.com/curtcox/device-based-auth) (DBA), which authenticates people
 and their devices.
 
-**Stage:** phases 0–5 are built: revealing values, the time witness and places, changes and their
-lifecycle, and keys used in place with documents ([`spec/inplace.md`](spec/inplace.md)). Deploying
-waits on owner steps ([`docs/ops/setup.md`](docs/ops/setup.md)). Phase 6 (family launch) is next.
+**Stage:** phases 0–6 are built: revealing values, the time witness and places, changes and their
+lifecycle, keys used in place with documents ([`spec/inplace.md`](spec/inplace.md)), and the family
+launch's invite-only signup, key rotation and runbooks ([`docs/ops/runbooks.md`](docs/ops/runbooks.md)).
+Deploying, the drill and two weeks of green checks wait on owner steps
+([`docs/ops/setup.md`](docs/ops/setup.md)). Phase 7 (public web launch) is next.
 
 ## Start here
 
@@ -50,7 +52,7 @@ frontend/            Static site with no framework, served as Workers assets; fr
 scripts/             File-size check, git hooks, status site (build-status-site.mjs, status-data.mjs,
                      collect-checks.mjs, live-check.mjs), DBA audience registration
 config/              dba-audience.json (production and staging audiences)
-status/ todo/ docs/  Decisions, parity matrix, plans, requirements, ops runbooks, requests to DBA
+status/ todo/ docs/  Decisions, parity matrix, plans, requirements, ops runbooks, security review log, requests to DBA
 .github/workflows/   ci.yml, pages.yml (status site), deploy-staging.yml, deploy-prod.yml (manual, approved)
 wrangler.toml        Production, plus [env.staging] and [env.local]
 ```

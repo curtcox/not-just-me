@@ -53,6 +53,24 @@ test('three people create, approve and reveal a secret', async ({ browser }) => 
   await expect(me.page.locator('#revealed')).toHaveText('12-34-56');
   await refresh(wife.page);
   await expect(wife.page.locator('#state')).toHaveText('State: released');
+
+  // Everyone sees the same audit chain head (the drill record, docs/ops/family-drill.md).
+  const secretPath = requestPath.replace(/\/r\/.*$/, '');
+  const heads = [];
+  for (const who of [me, wife, brother]) {
+    await who.page.evaluate((hash) => { location.hash = hash; }, secretPath);
+    await who.page.locator('#activity summary').click();
+    await expect(who.page.locator('#activity')).toContainText('checks out');
+    heads.push(await who.page.locator('#audit-head').textContent());
+  }
+  expect(new Set(heads).size).toBe(1);
+
+  // A browser that remembers a different head warns instead (review N8).
+  const secretId = secretPath.split('/')[2];
+  await brother.page.evaluate((id) => localStorage.setItem(`njm-head-${id}`, JSON.stringify({ seq: 1, hash: 'ab'.repeat(32) })), secretId);
+  await refresh(brother.page);
+  await brother.page.locator('#activity summary').click();
+  await expect(brother.page.locator('#activity .warn')).toContainText('does not check out');
   for (const p of [me, wife, brother]) await p.context.close();
 });
 

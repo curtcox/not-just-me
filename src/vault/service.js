@@ -31,12 +31,14 @@ async function peopleKeys(deps, accounts) {
 /**
  * Whether an account may create secrets (D5, STATUS FL1). With SIGNUP=invite, the family launch is
  * invite-only: the accounts in FOUNDERS (comma-separated DBA account ids), and anyone who has
- * accepted an invitation, may create secrets. Anyone may accept an invitation.
+ * accepted an invitation, may create secrets. Anyone may accept an invitation. SIGNUP=closed stops
+ * all new secrets during an incident (docs/ops/runbooks.md §5); existing ones keep working.
  * @param {Record<string, any>} env
  * @param {string} account
  * @param {{secrets: string[]}} profile
  */
 export function mayCreate(env, account, profile) {
+  if (env.SIGNUP === 'closed') return false;
   if (env.SIGNUP !== 'invite') return true;
   const founders = String(env.FOUNDERS || '').split(',').map((a) => a.trim()).filter(Boolean);
   return founders.includes(account) || profile.secrets.length > 0;

@@ -15,6 +15,10 @@ describe('invite-only signup', () => {
     expect(mayCreate({ SIGNUP: 'invite' }, 'acct_stranger', { secrets: [] })).toBe(false);
   });
 
+  it('lets nobody create secrets while closed for an incident', () => {
+    expect(mayCreate({ ...env, SIGNUP: 'closed' }, 'acct_owner', { secrets: ['sec_0123456789abcdef0123'] })).toBe(false);
+  });
+
   it('is open where SIGNUP is not set (local development and tests)', () => {
     expect(mayCreate({}, 'acct_stranger', { secrets: [] })).toBe(true);
   });

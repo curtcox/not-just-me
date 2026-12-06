@@ -11,6 +11,7 @@ import { act, route } from './main.js';
 import { pairForm } from './anchor-view.js';
 import { procedureForm } from './procedure-form.js';
 import { generationBlock, keyBuilder, keySections } from './key-view.js';
+import { activitySection } from './activity-view.js';
 
 const STATES = { open: 'waiting for approvals', ready: 'approved', released: 'revealed', rehearsed: 'drill done', denied: 'denied', vetoed: 'vetoed', expired: 'expired', cancelled: 'cancelled' };
 
@@ -159,6 +160,7 @@ export async function secretView(id, me) {
         h('span.badge', { dataset: { state: r.state } }, r.kind === 'change' && r.state === 'released' ? 'applied' : STATES[r.state] || r.state),
         r.state === 'open' && r.requester !== secret.me && !r.my_answer ? h('strong', null, ' Needs your answer') : null)))
       : h('p', null, 'No requests yet.'),
+    await activitySection(secret, names),
     h('p.small', null, `You are signed in as ${me.name}.`),
   );
 }

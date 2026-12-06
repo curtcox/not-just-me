@@ -120,12 +120,28 @@ export function findRoute(method, pathname) {
   return null;
 }
 
-async function readBody(request, max = MAX_BODY) {
+/** Reads a JSON body of at most `max` bytes. */
+export async function readBody(request, max = MAX_BODY) {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   if (Number(request.headers.get('content-length') || 0) > max) throw new VaultError(413, 'too_large', 'The body is too large');
-  const text = await request.text();
-  if (!text) return undefined;
-  if (text.length > max) throw new VaultError(413, 'too_large', 'The body is too large');
+  // Counted in bytes as they arrive, so a body with no content-length cannot run past the limit.
+  const chunks = [];
+  let size = 0;
+  if (request.body) {
+    for await (const chunk of request.body) {
+      size += chunk.byteLength;
+      if (size > max) throw new VaultError(413, 'too_large', 'The body is too large');
+      chunks.push(chunk);
+    }
+  }
+  if (!size) return undefined;
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  const text = new TextDecoder().decode(bytes);
   try {
     return JSON.parse(text);
   } catch {

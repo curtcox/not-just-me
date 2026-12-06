@@ -6,10 +6,12 @@ discovers an item updates its row in the same commit.
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked
 
-**Now:** phase 5 is built (keys used in place and documents), and phases 2–4 before it. Every
-deployment step is an owner step: accounts, credentials, buckets and the first deploys, listed in
-[`docs/ops/setup.md`](docs/ops/setup.md). Until then, the phase exits that say "on staging" are met
-locally (`wrangler dev` in the browser tests) and not yet on staging.
+**Now:** phase 6 (family launch) is built: invite-only signup, key rotation for the vault and the
+witness, deeper live checks, runbooks, the internal security review log and the family drill guide.
+What is left is the owner's: accounts, credentials, buckets and the first deploys
+([`docs/ops/setup.md`](docs/ops/setup.md)), then two weeks of green production checks and the drill
+([`docs/ops/family-drill.md`](docs/ops/family-drill.md)). Until then, the phase exits that say "on
+staging" are met locally (`wrangler dev` in the browser tests) and not yet on staging.
 
 ## Phase 0: foundations
 
@@ -75,9 +77,9 @@ locally (`wrangler dev` in the browser tests) and not yet on staging.
 
 | ID | Item | State |
 |----|------|-------|
-| FL1 | Production deploy workflow with environment approval; witness production deploy | ⬜ |
-| FL2 | Runbooks, internal security review log, production live checks | ⬜ |
-| FL3 | Family drill recorded | ⬜ |
+| FL1 | Production deploy workflow with environment approval; witness production deploy | 🟨 Deploy production and Deploy time witness are manual, need the owner's approval, and refuse unless staging serves the commit. Invite-only signup (D5, P7): `SIGNUP=invite` lets `FOUNDERS` and invited people create secrets; `closed` stops new secrets in an incident. **Left (owner)**: setup §2, then the first production deploys |
+| FL2 | Runbooks, internal security review log, production live checks | 🟨 [docs/ops/runbooks.md](docs/ops/runbooks.md): deploy, rollback, witness outage, key rotation (both keys keep a previous key while secrets move), incident, live checks, invitations. [docs/security/review-log.md](docs/security/review-log.md): 13 items, none high open; fixes for opaque decrypt targets, non-text messages to sign, an unseen audit chain (the app's Activity section) and byte-counted body limits. Live checks now check config, the witness, the app's CSP and the DBA domain file (`ok` vs `up`). **Left (owner)**: 14 days of green production checks |
+| FL3 | Family drill recorded | ⬜ Guide and record template in [docs/ops/family-drill.md](docs/ops/family-drill.md). **Left (owner)**: run it in production |
 
 ## Phase 7: public web launch
 
