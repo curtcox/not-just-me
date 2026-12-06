@@ -9,7 +9,6 @@ routes = [{ pattern = "notjustme.us", custom_domain = true }]
 
 [assets]
 directory = "frontend"
-exclude = ["tests/**"]
 
 [vars]
 ENVIRONMENT = "production"
@@ -25,6 +24,7 @@ ENVIRONMENT = "staging"
 [env.local]
 name = "not-just-me-local"
 workers_dev = true
+routes = []
 
 [env.local.vars]
 ENVIRONMENT = "local"

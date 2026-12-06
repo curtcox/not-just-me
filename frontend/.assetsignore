@@ -1,0 +1,2 @@
+# Not served: Playwright tests live beside the site they test.
+tests

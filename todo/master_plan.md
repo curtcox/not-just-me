@@ -210,7 +210,7 @@ them.
 
 | Capability | Web (notjustme.us) | Native shell adds |
 |------------|-------------------|-------------------|
-| Leaf keys | WebAuthn PRF (passkeys and security keys). Fallback: non-extractable WebCrypto keys with `navigator.storage.persist()`. | Secure Enclave and StrongBox keys |
+| Leaf keys | WebAuthn PRF (passkeys and security keys) only: an authenticator without PRF cannot hold a leaf on the web (spike S1) | Secure Enclave and StrongBox keys |
 | Non-transferable binding | Security keys only (not backup-eligible) | Platform keys that cannot be synced |
 | Attestation | WebAuthn attestation where offered | App Attest, Play Integrity, Android key attestation |
 | Notices | Email, SMS, Web Push (desktop, Android, iOS 16.4+ as an installed PWA) | APNs and FCM, time-sensitive alerts |
