@@ -10,7 +10,7 @@
 import { p256 } from '@noble/curves/nist.js';
 import { extract, expand } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { utf8ToBytes } from '@noble/hashes/utils.js';
+import { hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { open, seal } from './hpke.js';
 import { ORDER, fromBytes, toBytes } from './sharing.js';
 
@@ -62,4 +62,24 @@ export function unwrapShare(secretKey, wrapped, where) {
   const share = fromBytes(open(secretKey, wrapped, { info: WRAP_INFO, aad: shareAad(where) }));
   if (share >= ORDER) throw new RangeError('share is not a field element');
   return share;
+}
+
+/** The receiving-key label of contributor `from`'s part of a leaf, so parts cannot be swapped. */
+export const partKey = (key, from) => `${key}<${from}`;
+
+/**
+ * Opens a stored share with its holder's key: a dealt share, or the weighted sum of re-shared parts.
+ * @param {Uint8Array} secretKey
+ * @param {{path: string, key: string, wrapped?: string, parts?: {from: string, weight: string, wrapped: string}[]}} share
+ * @param {{secret: string, version: number}} where
+ * @returns {bigint}
+ */
+export function openShare(secretKey, share, { secret, version }) {
+  if (!share.parts) return unwrapShare(secretKey, hexToBytes(share.wrapped), { secret, version, path: share.path, key: share.key });
+  let sum = 0n;
+  for (const part of share.parts) {
+    const value = unwrapShare(secretKey, hexToBytes(part.wrapped), { secret, version, path: share.path, key: partKey(share.key, part.from) });
+    sum = (sum + BigInt(`0x${part.weight}`) * value) % ORDER;
+  }
+  return sum;
 }
