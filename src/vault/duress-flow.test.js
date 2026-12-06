@@ -31,7 +31,8 @@ describe('duress answers', () => {
     expect(mine.duress).toBeNull();
     expect((await w.view(digest, 'wife')).duress).toBeNull();
     const audit = JSON.stringify((await w.p.me.call('GET', `/api/v1/secrets/${w.id}/audit`)).body);
-    expect(audit).not.toMatch(/duress|9999/);
+    // Not the word, a PIN field, or the PIN as a value (bare digits can occur inside random hex).
+    expect(audit).not.toMatch(/duress|"9999"|"pin"|x-njm-pin/i);
     expect((await w.p.me.call('POST', `/api/v1/secrets/${w.id}/requests/${digest}/release`)).body.code).toBe('not_ready');
 
     // Brother was alerted, sees why, and stops it, although this procedure has no veto.
