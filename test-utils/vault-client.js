@@ -17,6 +17,8 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const response = await transport(await device.request(method, `${origin}${path}`, { body, nonce }));
     return { status: response.status, body: await response.json() };
   };
+  /** Each secret's fingerprint key, as the clients that dealt or recovered it know it (spec/keys.md §6). */
+  const fingerprintKeys = new Map();
 
   /** Signs in a new person: a DBA device, a display name and one leaf key labelled "phone". */
   async function person(account, name) {
@@ -44,12 +46,18 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return { id, committed };
   }
 
-  /** Deals a version and signs its version document (spec/witness.md §1) on the same call. */
-  async function commitVersion(who, personId, path, { id, version, procedure, value }) {
+  /**
+   * Deals a version and signs its version document (spec/witness.md §1) on the same call. The
+   * fingerprint key is the one this client knows for the secret, unless one is given.
+   */
+  async function commitVersion(who, personId, path, { id, version, procedure, value, fingerprintKey }) {
     const keys = (await who.call('GET', `/api/v1/secrets/${id}/keys`)).body;
-    const doc = versionDocument({ secret: id, version, procedure, custodians: keys.custodians });
+    const key = fingerprintKey || fingerprintKeys.get(id) || crypto.getRandomValues(new Uint8Array(32));
+    if (!fingerprintKeys.has(id)) fingerprintKeys.set(id, key);
+    const dealt = deal({ secret: id, version, procedure, value, keys, fingerprintKey: key });
+    const doc = versionDocument({ secret: id, version, procedure, custodians: keys.custodians, fingerprint: dealt.fingerprint });
     const statement = { typ: 'notjustme-version/1', aud: audience, request: digestOf(doc), iat: now(), jti: crypto.randomUUID(), device: who.device.id, person: personId };
-    return who.call('POST', path, { body: { procedure, ...deal({ secret: id, version, procedure, value, keys }), statement }, nonce: statementDigest(statement) });
+    return who.call('POST', path, { body: { procedure, ...dealt, statement }, nonce: statementDigest(statement) });
   }
 
   /** Opens a request with a fresh ephemeral key, which the caller keeps for recovery. */
@@ -72,7 +80,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const view = (await who.call('GET', `/api/v1/secrets/${id}/requests/${opened.body.digest}`)).body;
     const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
     if (mine.length && !view.released_by.includes(`person:${view.me}`)) {
-      const wrapped = Object.fromEntries(mine.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest: opened.body.digest })]));
+      const wrapped = Object.fromEntries(mine.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest: opened.body.digest, commitments: view.commitments })]));
       await statement(who, id, opened.body.digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
     }
     const { released, bytes } = await reveal(who, id, opened);
@@ -92,7 +100,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const view = (await who.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body;
     const answered = await statement(who, id, digest, { typ: 'notjustme-answer/1', person: view.me, answer });
     if (answered.status !== 200 || answer !== 'approve') return answered;
-    const wrapped = Object.fromEntries(view.my_shares.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest })]));
+    const wrapped = Object.fromEntries(view.my_shares.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest, commitments: view.commitments })]));
     return statement(who, id, digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
   }
 
@@ -101,14 +109,15 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const released = await who.call('POST', `/api/v1/secrets/${id}/requests/${opened.body.digest}/release`);
     if (released.status !== 200 || released.body.kind === 'drill') return { released };
     const r = released.body;
-    const value = recover({ secret: id, version: r.version, procedure: r.procedure, digest: r.digest, releases: r.releases, ephemeralSecretKey: opened.eph.secretKey, ciphertext: r.ciphertext });
-    return { released, value: new TextDecoder().decode(value), bytes: value };
+    const { value, fingerprintKey } = recover({ secret: id, version: r.version, procedure: r.procedure, digest: r.digest, releases: r.releases, ephemeralSecretKey: opened.eph.secretKey, ciphertext: r.ciphertext, commitments: r.commitments, fingerprint: r.fingerprint });
+    fingerprintKeys.set(id, fingerprintKey);
+    return { released, value: new TextDecoder().decode(value), bytes: value, fingerprintKey };
   }
 
   /** Re-keys after a reveal: the same value and procedure under a new data key, as the next version. */
-  async function rekey(who, id, digest, { procedure, value, version }) {
+  async function rekey(who, id, digest, { procedure, value, version, fingerprintKey }) {
     const me = (await who.call('GET', `/api/v1/secrets/${id}`)).body.me;
-    return commitVersion(who, me, `/api/v1/secrets/${id}/requests/${digest}/rekey`, { id, version, procedure, value });
+    return commitVersion(who, me, `/api/v1/secrets/${id}/requests/${digest}/rekey`, { id, version, procedure, value, fingerprintKey });
   }
 
   return { call, person, createSecret, commitVersion, openRequest, proposeChange, applyChange, statement, approve, reveal, rekey };

@@ -26,7 +26,8 @@ POST /v1/secrets/:secret/versions   { "doc": <version document>, "evidence": <ev
 ```
 
 - The **version document** is `{ format: "notjustme-version/1", secret, version, procedure,
-  custodians }`, where `custodians` maps each joined person id to their DBA account.
+  custodians, fingerprint }`, where `custodians` maps each joined person id to their DBA account and
+  `fingerprint` is the value's fingerprint (spec/keys.md §6).
 - The committing custodian's device signs it: a `notjustme-version/1` statement
   (spec/statements.md) whose `request` is the document's digest and whose `person` is the signer's
   own id. The statement travels in the body of the dealing call (`statement`), and that call's DPoP
@@ -36,8 +37,8 @@ POST /v1/secrets/:secret/versions   { "doc": <version document>, "evidence": <ev
   nonce against the payload's digest, and the credential's revocation status now
   (`src/evidence.js`).
 - The witness accepts a version only if the signer is one of its custodians and the procedure names
-  this witness. Until phase 4, a later version must keep the procedure and the custodians (a re-key);
-  the version statement may then be sent with the re-key call instead.
+  this witness. A later version keeps the fingerprint, and keeps the procedure and the custodians
+  unless it applies a change this witness released (§4).
 
 ## 2. Opening receipt
 

@@ -21,7 +21,7 @@ export const digestOf = (value) => b64url(sha256(bytesOf(value)));
  * @param {{secret: string, version: number, procedure: any, custodians: Record<string, string>}} v
  *   custodians maps person ids to DBA accounts
  */
-export const versionDocument = ({ secret, version, procedure, custodians }) => ({ format: 'notjustme-version/1', secret, version, procedure, custodians });
+export const versionDocument = ({ secret, version, procedure, custodians, fingerprint }) => ({ format: 'notjustme-version/1', secret, version, procedure, custodians, ...(fingerprint ? { fingerprint } : {}) });
 
 /**
  * Signs a witness statement (a receipt or a release).

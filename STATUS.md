@@ -55,7 +55,7 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 
 | ID | Item | State |
 |----|------|-------|
-| L1 | Versions, classifier, pending changes, 7-day and 30-day paths, satisfiability check. Includes verifiable dealing (Feldman commitments from S2) for first versions and re-keys: today a re-keying requester could deal a different value or bad shares unnoticed | ⬜ |
+| L1 | Versions, classifier, pending changes, 7-day and 30-day paths, satisfiability check. Includes verifiable dealing (Feldman commitments from S2) for first versions and re-keys | ✅ Changes are requests of kind `change` judged by `changeRules` in both the vault and the witness (spec/changes.md §2, spec/witness.md §4): strengthening with no wait, weakening 7 days with vetoes, removal 30 days decided by the others, one at a time, refused when it could never apply. In the app: propose from the builder, apply from the request. Dealing is verifiable (spec/keys.md §6): Feldman commitments checked by the vault, each holder and the requester; a fingerprint pinned at version 1 catches a re-key or change that deals a different value. Applying a change still shows the value to the proposer until L2 |
 | L2 | Re-sharing for structural changes | ⬜ |
 | L3 | Bindings: transferable and non-transferable, transfer, final-loss consent, device disable | ⬜ |
 | L4 | Rotation, destruction, succession, drills, path health, dependency warnings | ⬜ |

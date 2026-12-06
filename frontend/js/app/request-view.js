@@ -27,7 +27,8 @@ async function releaseMine(secret, view, me) {
     const key = me.keys.find((k) => k.key_id === share.key_id);
     if (!key || wrapped[share.path]) continue;
     const secretKey = await unlockLeafKey(key);
-    wrapped[share.path] = rewrapForRequest({ secret, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: view.digest });
+    // The share is checked against the version's commitments first (spec/keys.md §6).
+    wrapped[share.path] = rewrapForRequest({ secret, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: view.digest, commitments: view.commitments });
     secretKey.fill(0);
   }
   if (Object.keys(wrapped).length) await sendStatement(secret, view.digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
@@ -72,9 +73,9 @@ async function applyChange(secret, view, me) {
   await act('Applying the change', async () => {
     if (!view.released_by.includes(`person:${view.me}`)) await releaseMine(secret, view, me);
     const r = await api('POST', `/secrets/${secret}/requests/${view.digest}/release`);
-    const bytes = recover({ secret, version: r.version, procedure: r.procedure, digest: r.digest, releases: r.releases, ephemeralSecretKey: ephemeral, ciphertext: r.ciphertext });
-    await commitVersion(`/secrets/${secret}/requests/${view.digest}/change`, { secret, version: r.version + 1, procedure: view.proposal.procedure, value: bytes, person: view.me });
-    bytes.fill(0);
+    const { value, fingerprintKey } = recover({ ...r, secret, ephemeralSecretKey: ephemeral });
+    await commitVersion(`/secrets/${secret}/requests/${view.digest}/change`, { secret, version: r.version + 1, procedure: view.proposal.procedure, value, person: view.me, fingerprintKey });
+    value.fill(0);
   });
   await deleteRequestKey(view.digest);
   route();
@@ -97,9 +98,9 @@ async function reveal(secret, view, out) {
   const value = await act('Revealing', async () => {
     const r = await api('POST', `/secrets/${secret}/requests/${view.digest}/release`);
     if (r.kind === 'drill') return null;
-    const bytes = recover({ secret, version: r.version, procedure: r.procedure, digest: r.digest, releases: r.releases, ephemeralSecretKey: ephemeral, ciphertext: r.ciphertext });
+    const { value: bytes, fingerprintKey } = recover({ ...r, secret, ephemeralSecretKey: ephemeral });
     // Re-key at once, so the shares released for this request are worthless from now on.
-    await commitVersion(`/secrets/${secret}/requests/${view.digest}/rekey`, { secret, version: r.version + 1, procedure: r.procedure, value: bytes, person: view.me });
+    await commitVersion(`/secrets/${secret}/requests/${view.digest}/rekey`, { secret, version: r.version + 1, procedure: r.procedure, value: bytes, person: view.me, fingerprintKey });
     return new TextDecoder().decode(bytes);
   });
   await deleteRequestKey(view.digest);

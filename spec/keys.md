@@ -65,6 +65,38 @@ that the tree shares):
 
 - `key = HKDF-SHA256(salt = "notjustme-data/1", ikm = I2OSP(K, 32), info = "notjustme-data/1", L = 32)`;
 - a random 96-bit IV;
-- `aad = UTF-8(JSON ["notjustme-data/1", i, v])`.
+- `aad = UTF-8(JSON ["notjustme-data/1", i, v])`;
+- plaintext `F ‖ value`, where `F` is the 32-byte **fingerprint key** (§6).
 
 Implemented by `packages/core/src/vault-crypto.js`.
+
+## 6. Verifiable dealing
+
+Without these checks a dealer, and above all a requester re-keying after a reveal, could deal bad
+shares or a different value and nobody would notice until the secret was needed (STATUS L1). The
+dealer cannot be trusted to deal correctly, but every dealing can be checked.
+
+**Commitments.** The dealer shares `K` with `dealVerifiable` (`packages/core/src/vss.js`) and
+publishes Feldman commitments on P-256: for each inner node at path `p` with polynomial coefficients
+`a₀ … aₖ₋₁`, the points `Aⱼ = aⱼ·G`. They travel as JSON, `{ "<path>": ["<compressed point hex>", …] }`
+(`"00"` for the point at infinity), and are stored with the version.
+
+- The **vault** checks that the commitments describe one consistent dealing over the procedure's
+  effective tree (each child node's `A₀` is its parent's polynomial at the child's index) and that
+  its own share `s` satisfies `s·G = Σ Aⱼ·xʲ` (`bad_commitments`, `bad_vault_share`).
+- A **holder** checks its own share in the same way before releasing it, and refuses a share that
+  does not match.
+- The **requester** checks every released share and names the bad ones instead of recovering a
+  wrong key.
+
+The commitments reveal `K·G`, never `K`.
+
+**Fingerprint.** The value carries `fingerprint = HMAC-SHA256(F, "notjustme-fingerprint/1" ‖ value)`
+in hex, stored with the version and included in its version document (spec/witness.md §1). `F` is
+random at the first version and travels sealed with the value, so whoever recovers the value also
+recovers `F`, and a re-key or change deals the same `F` again. The vault and the time witness refuse a
+version whose fingerprint differs from the version before (`fingerprint_changed`). A requester
+checks the value against it on every recovery. A dealer who swaps the value would need a key `F'`
+with `HMAC(F', value') = fingerprint`, which they cannot find. A swap is therefore detected at the
+next recovery at the latest; the earlier version's ciphertext and shares remain stored. Since `F`
+is random and secret, the fingerprint says nothing about a short value such as a PIN.

@@ -65,6 +65,8 @@ describe('phase 2 vault flow', () => {
     expect(released.body.releases.map((r) => r.holder).sort()).toEqual(['person:brother', 'person:wife', 'vault']);
     expect(value).toBe('4921');
 
+    // A re-key must keep the value: a different one cannot keep the fingerprint (spec/keys.md §6).
+    expect((await w.rekey(me, id, digest, { procedure, value: utf8ToBytes('0000'), version: 2, fingerprintKey: new Uint8Array(32) })).body.code).toBe('fingerprint_changed');
     // Re-key at once: a new data key, version 2, same procedure. The request is closed.
     expect((await w.rekey(me, id, digest, { procedure, value: bytes, version: 2 })).body.version).toBe(2);
     expect((await w.reveal(me, id, opened)).released.body.code).toBe('not_ready');
@@ -128,6 +130,11 @@ describe('phase 2 vault flow', () => {
     expect((await commit({ procedure: solo, ...deal({ secret: id, version: 7, procedure: solo, value: utf8ToBytes('x'), keys }) })).body.code).toBe('bad_vault_share');
     const good = deal({ secret: id, version: 1, procedure: solo, value: utf8ToBytes('x'), keys });
     expect((await commit({ procedure: solo, ...good, shares: good.shares.slice(1) })).body.code).toBe('bad_shares');
+    // Commitments must describe the dealing, and the vault's share must match them.
+    const other = deal({ secret: id, version: 1, procedure: solo, value: utf8ToBytes('x'), keys });
+    expect((await commit({ procedure: solo, ...good, commitments: { r: ['zz'] } })).body.code).toBe('bad_commitments');
+    expect((await commit({ procedure: solo, ...good, commitments: other.commitments })).body.code).toBe('bad_vault_share');
+    expect((await commit({ procedure: solo, ...good, fingerprint: 'x' })).body.code).toBe('bad_fingerprint');
     expect((await commit({ procedure, ...good })).body.code).toBe('not_custodian');
     expect((await commit({ procedure: { ...solo, place: { strength: 'witnessed', who: 'requester', anchor: 'parents' } }, ...good })).body.code).toBe('unknown_anchor');
     // A time condition needs the witness's share, and a signed version statement.

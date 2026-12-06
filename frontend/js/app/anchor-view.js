@@ -77,7 +77,7 @@ export async function anchorView(secretId, anchor) {
       if (everyonePresent(state, r.digest, required) && !view.released_by.includes(`place:${anchor}`)) {
         const wrapped = {};
         for (const share of view.my_shares.filter((s) => s.holder === `place:${anchor}`)) {
-          wrapped[share.path] = rewrapForRequest({ secret: secretId, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: r.digest });
+          wrapped[share.path] = rewrapForRequest({ secret: secretId, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: r.digest, commitments: view.commitments });
         }
         await sendStatement(secretId, r.digest, { typ: 'notjustme-release/1', holder: `place:${anchor}`, wrapped });
         released.add(r.digest);

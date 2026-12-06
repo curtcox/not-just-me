@@ -7,20 +7,20 @@
  */
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { appendEntry } from '../../packages/core/src/audit.js';
-import { describeProcedure, effectiveTree, validateProcedure } from '../../packages/core/src/procedure.js';
+import { describeProcedure, effectiveTree } from '../../packages/core/src/procedure.js';
 import { coefficients, leaves } from '../../packages/core/src/sharing.js';
 import { unwrapShare, wrapShare } from '../../packages/core/src/keys.js';
-import { receiversOf, releaseKey } from '../../packages/core/src/vault-crypto.js';
+import { releaseKey } from '../../packages/core/src/vault-crypto.js';
+import { checkDealing } from './dealing.js';
 import { checkStatement, matchingNumber, requestDigest, validateRequest, KINDS } from '../../packages/core/src/statements.js';
 import { FINAL, requestState } from '../../packages/core/src/requests.js';
-import { check, VaultError } from './errors.js';
+import { check } from './errors.js';
 import { checkProposal, judging, proposalView } from './changes.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, checkWitnessRelease, evidenceForWitness, versionEvidence } from './witnessing.js';
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const HEX = /^[0-9a-f]+$/;
-const MAX_VALUE_HEX = 2 * 8192;
 const REKEY_WINDOW_MS = 3600 * 1000;
 /** Open requests one person may have on one secret at a time (prompt fatigue, R3.10). */
 export const MAX_OPEN_REQUESTS = 2;
@@ -196,33 +196,13 @@ export class SecretRecord {
     return Object.fromEntries(Object.entries(meta.anchors || {}).map(([id, a]) => [id, { key_id: a.key_id, public_key: a.public_key, label: `anchor-${id}` }]));
   }
 
-  /**
-   * Checks that a dealing has the right shape: a valid procedure the vault can enforce today, a
-   * wrapped share for every receiving key of every leaf and nothing else, and a vault share that
-   * opens with the vault's key at its place.
-   */
-  async checkDealing(meta, version, { procedure, ciphertext, shares }, peopleKeys) {
-    const problems = validateProcedure(procedure);
-    check(!problems.length, 400, 'bad_procedure', 'The procedure is not valid', { problems });
-    if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
-    const witnesses = procedure.time ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
-    if (procedure.liveness) check(meta.custodians[procedure.liveness.person]?.account, 400, 'not_custodian', `${procedure.liveness.person} has not joined this secret`);
-    for (const p of people(procedure)) check(meta.custodians[p]?.account, 400, 'not_custodian', `${p} has not joined this secret`);
-    check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 400, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
-    check(Array.isArray(shares), 400, 'bad_shares', 'shares must be a list');
-    const keys = { vault: { key_id: this.context.vault.key_id, public_key: this.context.vault.public_key }, people: peopleKeys, witnesses, anchors: await this.anchorKeys(meta.owner) };
-    const expected = [];
-    for (const leaf of leaves(effectiveTree(procedure))) for (const r of receiversOf(leaf, keys)) expected.push(`${leaf.path} ${leaf.holder} ${leaf.key} ${r.key_id}`);
-    const given = shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`);
-    check(expected.length === given.length && expected.every((e) => given.includes(e)), 400, 'bad_shares', 'shares must hold one wrapped share for each receiving key of each leaf', { expected });
-    check(shares.every((s) => typeof s.wrapped === 'string' && HEX.test(s.wrapped) && s.wrapped.length < 512), 400, 'bad_shares', 'wrapped shares must be hex');
-    const own = shares.find((s) => s.holder === 'vault');
-    try {
-      unwrapShare(this.context.vault.secretKey, hexToBytes(own.wrapped), { secret: meta.id, version, path: own.path, key: own.key });
-    } catch {
-      throw new VaultError(400, 'bad_vault_share', "The vault's share does not open at its place");
-    }
-    return shares.map(({ path, holder, key, key_id, wrapped }) => ({ path, holder, key, key_id, wrapped }));
+  /** Checks a dealing (src/vault/dealing.js) against this secret and its previous version. */
+  async checkDealing(meta, version, dealing, peopleKeys) {
+    const { procedure } = dealing;
+    const witnesses = procedure?.time?.witness ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
+    const keys = { vault: this.context.vault, people: peopleKeys, witnesses, anchors: await this.anchorKeys(meta.owner) };
+    const previous = version > 1 ? await this.version(version - 1) : null;
+    return checkDealing({ meta, version, dealing, keys, previous, people });
   }
 
   /**
@@ -242,10 +222,10 @@ export class SecretRecord {
   async commit(meta, version, dealing, peopleKeys, account, reason, auth) {
     const shares = await this.checkDealing(meta, version, dealing, peopleKeys);
     const by = this.personOf(meta, account);
-    const signed = versionEvidence({ meta, version, procedure: dealing.procedure, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) });
+    const signed = versionEvidence({ meta, version, procedure: dealing.procedure, fingerprint: dealing.fingerprint, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) });
     // The witness must hold the version before it exists here, or its share could never be used.
     if (dealing.procedure.time) await this.context.witness.acceptVersion(dealing.procedure.time.witness, meta.id, signed);
-    await this.storage.put(`v:${pad(version, 6)}`, { version, procedure: dealing.procedure, ciphertext: dealing.ciphertext, shares, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: by, reason });
+    await this.storage.put(`v:${pad(version, 6)}`, { version, procedure: dealing.procedure, ciphertext: dealing.ciphertext, shares, commitments: dealing.commitments, fingerprint: dealing.fingerprint, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: by, reason });
     meta.version = version;
     meta.status = 'active';
     await this.log(meta, 'version.committed', { version, by, reason, people: people(dealing.procedure) });
@@ -346,6 +326,7 @@ export class SecretRecord {
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
       description: describeProcedure(version.procedure, names),
       proposal: proposalView(r.proposal, names),
+      commitments: version.commitments || null,
       me, my_shares: version.shares.filter((s) => s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account),
     };
   }
@@ -472,7 +453,7 @@ export class SecretRecord {
     await this.storage.put(`r:${digest}`, r);
     await this.log(meta, r.request.kind === 'drill' ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder) });
     await this.storage.put('meta', meta);
-    return { digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: r.request.kind === 'drill' ? null : version.ciphertext, releases };
+    return { digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: r.request.kind === 'drill' ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint, releases };
   }
 
   /**

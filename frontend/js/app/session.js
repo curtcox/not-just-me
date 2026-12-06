@@ -140,14 +140,16 @@ export async function sendStatement(secret, digest, fields) {
  * Deals a version of a secret and signs its version document (spec/witness.md §1) on the same call,
  * so a time witness holds the procedure this device chose, not one the vault reports.
  * @param {string} path the API path: the secret's versions, or a request's rekey
- * @param {{secret: string, version: number, procedure: any, value: Uint8Array, person: string}} input
+ * @param {{secret: string, version: number, procedure: any, value: Uint8Array, person: string, fingerprintKey?: Uint8Array}} input
+ *   fingerprintKey: the key recovered with the value, which a re-key or change keeps (spec/keys.md §6)
  */
-export async function commitVersion(path, { secret, version, procedure, value, person }) {
+export async function commitVersion(path, { secret, version, procedure, value, person, fingerprintKey }) {
   const [{ deal }, { digestOf, versionDocument }] = await Promise.all([import('/lib/packages/core/vault-crypto.js'), import('/lib/packages/core/witness-protocol.js')]);
   const cfg = await getConfig();
   const d = await getDevice();
   const keys = await api('GET', `/secrets/${secret}/keys`);
-  const doc = versionDocument({ secret, version, procedure, custodians: keys.custodians });
+  const dealt = deal({ secret, version, procedure, value, keys, ...(fingerprintKey ? { fingerprintKey } : {}) });
+  const doc = versionDocument({ secret, version, procedure, custodians: keys.custodians, fingerprint: dealt.fingerprint });
   const statement = { typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person };
-  return api('POST', path, { body: { procedure, ...deal({ secret, version, procedure, value, keys }), statement }, nonce: statementDigest(statement) });
+  return api('POST', path, { body: { procedure, ...dealt, statement }, nonce: statementDigest(statement) });
 }

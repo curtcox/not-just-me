@@ -5,13 +5,20 @@
  * client recovers: holders re-wrap their shares to the request's ephemeral key, and the requester
  * combines them. The vault runs neither; it only checks the shape of what it stores, and unwraps
  * and re-wraps its own one share.
+ *
+ * Dealing is verifiable (spec/keys.md §6): Feldman commitments let anyone check that the shares are
+ * one consistent dealing, each holder check its own share, and the requester find a bad one. A
+ * fingerprint, an HMAC of the value under a key sealed with it, is fixed at the first version, so a
+ * re-key or change that deals a different value is found when the value is next recovered.
  */
+import { hmac } from '@noble/hashes/hmac.js';
 import { gcm } from '@noble/ciphers/aes.js';
 import { extract, expand } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { effectiveTree } from './procedure.js';
-import { leaves, randomElement, reconstruct, share, toBytes } from './sharing.js';
+import { leaves, randomElement, reconstruct, toBytes } from './sharing.js';
+import { commitmentsFromJson, commitmentsToJson, dealVerifiable, verifyShare } from './vss.js';
 import { unwrapShare, wrapShare } from './keys.js';
 
 const DATA_INFO = utf8ToBytes('notjustme-data/1');
@@ -39,6 +46,15 @@ export function encryptValue(dataKey, plaintext, { secret, version }) {
 export function decryptValue(dataKey, { iv, ct }, { secret, version }) {
   return gcm(aesKey(dataKey), hexToBytes(iv), dataAad(secret, version)).decrypt(hexToBytes(ct));
 }
+
+const FINGERPRINT_INFO = utf8ToBytes('notjustme-fingerprint/1');
+
+/**
+ * The value's fingerprint under its fingerprint key: hex HMAC-SHA-256.
+ * @param {Uint8Array} fingerprintKey 32 bytes
+ * @param {Uint8Array} value
+ */
+export const fingerprintOf = (fingerprintKey, value) => bytesToHex(hmac(sha256, fingerprintKey, new Uint8Array([...FINGERPRINT_INFO, ...value])));
 
 /** The receiving-key label at which a holder's share is re-wrapped for one request. */
 export const releaseKey = (digest) => `request:${digest}`;
@@ -77,11 +93,13 @@ export function receiversOf(leaf, keys) {
 /**
  * Deals a value under a procedure.
  * @param {{secret: string, version: number, procedure: any, value: Uint8Array, keys: {vault: LeafKey, people: Record<string, LeafKey[]>, witnesses?: Record<string, LeafKey>, anchors?: Record<string, LeafKey>}, dataKey?: bigint}} input
- * @returns {{ciphertext: {iv: string, ct: string}, shares: WrappedShare[]}}
+ * @param {Uint8Array} [fingerprintKey] the key sealed with the value; a re-key or change passes the one it recovered
+ * @returns {{ciphertext: {iv: string, ct: string}, shares: WrappedShare[], commitments: Record<string, string[]>, fingerprint: string}}
  */
-export function deal({ secret, version, procedure, value, keys, dataKey = randomElement() }) {
+export function deal({ secret, version, procedure, value, keys, dataKey = randomElement(), fingerprintKey = crypto.getRandomValues(new Uint8Array(32)) }) {
+  if (fingerprintKey.length !== 32) throw new Error('the fingerprint key must be 32 bytes');
   const tree = effectiveTree(procedure);
-  const values = share(tree, dataKey);
+  const { shares: values, commitments } = dealVerifiable(tree, dataKey);
   const shares = [];
   for (const leaf of leaves(tree)) {
     const receivers = receiversOf(leaf, keys);
@@ -91,28 +109,49 @@ export function deal({ secret, version, procedure, value, keys, dataKey = random
       shares.push({ path: leaf.path, holder: leaf.holder, key: leaf.key, key_id: r.key_id, wrapped: bytesToHex(wrapped) });
     }
   }
-  return { ciphertext: encryptValue(dataKey, value, { secret, version }), shares };
+  const sealed = new Uint8Array([...fingerprintKey, ...value]);
+  return { ciphertext: encryptValue(dataKey, sealed, { secret, version }), shares, commitments: commitmentsToJson(commitments), fingerprint: fingerprintOf(fingerprintKey, value) };
+}
+
+/** A share that does not match its version's commitments. */
+export class BadShareError extends Error {
+  /** @param {string[]} paths */
+  constructor(paths) {
+    super(`the shares at ${paths.join(', ')} do not match the version's commitments`);
+    this.paths = paths;
+  }
 }
 
 /**
- * A holder's step: unwrap its share with its leaf key and re-wrap it to the request's ephemeral key.
- * @param {{secret: string, version: number, share: WrappedShare, secretKey: Uint8Array, ephemeralKey: string, digest: string}} input
+ * A holder's step: unwrap its share with its leaf key, check it against the version's commitments
+ * when given, and re-wrap it to the request's ephemeral key.
+ * @param {{secret: string, version: number, share: WrappedShare, secretKey: Uint8Array, ephemeralKey: string, digest: string, commitments?: Record<string, string[]>}} input
  * @returns {string} hex
  */
-export function rewrapForRequest({ secret, version, share: s, secretKey, ephemeralKey, digest }) {
+export function rewrapForRequest({ secret, version, share: s, secretKey, ephemeralKey, digest, commitments }) {
   const value = unwrapShare(secretKey, hexToBytes(s.wrapped), { secret, version, path: s.path, key: s.key });
+  if (commitments && !verifyShare(commitmentsFromJson(commitments), s.path, value)) throw new BadShareError([s.path]);
   return bytesToHex(wrapShare(hexToBytes(ephemeralKey), value, { secret, version, path: s.path, key: releaseKey(digest) }));
 }
 
 /**
- * The requester's step: open the re-wrapped shares, rebuild the data key and decrypt.
- * @param {{secret: string, version: number, procedure: any, digest: string, releases: {path: string, wrapped: string}[], ephemeralSecretKey: Uint8Array, ciphertext: {iv: string, ct: string}}} input
- * @returns {Uint8Array}
+ * The requester's step: open the re-wrapped shares, check them against the commitments, rebuild the
+ * data key, decrypt, and check the value against the fingerprint.
+ * @param {{secret: string, version: number, procedure: any, digest: string, releases: {path: string, wrapped: string}[], ephemeralSecretKey: Uint8Array, ciphertext: {iv: string, ct: string}, commitments: Record<string, string[]>, fingerprint: string}} input
+ * @returns {{value: Uint8Array, fingerprintKey: Uint8Array}} the value, and the key a re-key passes to deal
  */
-export function recover({ secret, version, procedure, digest, releases, ephemeralSecretKey, ciphertext }) {
+export function recover({ secret, version, procedure, digest, releases, ephemeralSecretKey, ciphertext, commitments, fingerprint }) {
+  const checks = commitmentsFromJson(commitments);
+  if (!checks) throw new Error('the version has no valid commitments');
   const values = new Map();
   for (const r of releases) values.set(r.path, unwrapShare(ephemeralSecretKey, hexToBytes(r.wrapped), { secret, version, path: r.path, key: releaseKey(digest) }));
+  const bad = [...values].filter(([path, v]) => !verifyShare(checks, path, v)).map(([path]) => path);
+  if (bad.length) throw new BadShareError(bad);
   const dataKey = reconstruct(effectiveTree(procedure), values);
   if (dataKey === null) throw new Error('the released shares do not satisfy the procedure');
-  return decryptValue(dataKey, ciphertext, { secret, version });
+  const sealed = decryptValue(dataKey, ciphertext, { secret, version });
+  const fingerprintKey = sealed.slice(0, 32);
+  const value = sealed.slice(32);
+  if (fingerprintOf(fingerprintKey, value) !== fingerprint) throw new Error('the value does not match its fingerprint: a re-key or change dealt a different value');
+  return { value, fingerprintKey };
 }

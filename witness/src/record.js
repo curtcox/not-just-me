@@ -63,6 +63,8 @@ export class WitnessRecord {
     check(signed.ok, 403, 'bad_evidence', `The version statement does not check out: ${signed.reason}`);
     check(evidence.payload.typ === 'notjustme-version/1' && doc.custodians[evidence.payload.person] === signed.account, 403, 'not_custodian', 'The version must be signed by one of its custodians');
     const previous = doc.version > 1 ? await this.storage.get(`v:${pad(doc.version - 1)}`) : null;
+    // Every version keeps the value, so it keeps the fingerprint fixed when the value was dealt (spec/keys.md §6).
+    check(!previous?.doc.fingerprint || previous.doc.fingerprint === doc.fingerprint, 409, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
     // A procedure change must be one this witness released a change request for (spec/witness.md §4).
     // A witness new to the secret (a time condition just added, a strengthening) has nothing to compare.
     if (previous && !sameDoc(previous.doc, doc)) {

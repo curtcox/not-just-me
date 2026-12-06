@@ -43,7 +43,7 @@ async function world() {
     const request = await people[who].request('POST', url, { body: full, nonce: statementDigest(full) });
     return { payload: full, credential: request.headers.get('Authorization').slice(4), proof_jws: request.headers.get('DPoP'), url };
   };
-  const doc = versionDocument({ secret: SECRET, version: 1, procedure, custodians });
+  const doc = versionDocument({ secret: SECRET, version: 1, procedure, custodians, fingerprint: 'f1'.repeat(32) });
   const accept = async (d = doc, who = 'me') => record.acceptVersion({ doc: d, evidence: await evidence(who, versionUrl(VAULT, SECRET), { typ: 'notjustme-version/1', person: who, request: digestOf(d) }) });
   const eph = generateKeyPair();
   const partial = { format: 'notjustme-request/1', secret: SECRET, procedure_version: 1, kind: 'reveal', purpose: 'Pay the tax', requester: 'me', requester_device: people.me.id, ephemeral_key: bytesToHex(eph.publicKey), nonce: 'n'.repeat(22) };
@@ -130,16 +130,18 @@ describe('time witness', () => {
     await expect(w.record.release(digest, { statements: [approval], wrapped: w.wrapped })).rejects.toMatchObject({ code: 'not_ready' });
   });
 
-  it('releases nothing for a drill, and keeps the procedure on a re-key', async () => {
+  it('releases nothing for a drill, and keeps the procedure and the fingerprint on a re-key', async () => {
     const w = await world();
     await w.accept();
     const { digest } = await w.record.receipt({ ...w.partial, kind: 'drill' });
     const approval = await w.answer('wife', digest);
     w.tick(2 * 3600e3);
     expect((await w.record.release(digest, { statements: [approval] })).wrapped).toBe(null);
-    const two = versionDocument({ secret: SECRET, version: 2, procedure, custodians: w.doc.custodians });
+    const other = versionDocument({ secret: SECRET, version: 2, procedure, custodians: w.doc.custodians, fingerprint: 'f2'.repeat(32) });
+    await expect(w.accept(other)).rejects.toMatchObject({ code: 'fingerprint_changed' });
+    const two = versionDocument({ secret: SECRET, version: 2, procedure, custodians: w.doc.custodians, fingerprint: w.doc.fingerprint });
     expect(await w.accept(two)).toMatchObject({ accepted: 2 });
-    const three = versionDocument({ secret: SECRET, version: 3, procedure: noWait, custodians: w.doc.custodians });
+    const three = versionDocument({ secret: SECRET, version: 3, procedure: noWait, custodians: w.doc.custodians, fingerprint: w.doc.fingerprint });
     await expect(w.accept(three)).rejects.toMatchObject({ code: 'changed' });
   });
 });

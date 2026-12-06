@@ -147,3 +147,29 @@ export function combineContributions(contributions) {
   }
   return { shares, commitments };
 }
+
+/**
+ * Commitments as JSON: inner-node path -> compressed points in hex.
+ * @param {Commitments} commitments
+ * @returns {Record<string, string[]>}
+ */
+export function commitmentsToJson(commitments) {
+  return Object.fromEntries([...commitments].map(([path, points]) => [path, points.map((pt) => (pt.equals(Point.ZERO) ? '00' : pt.toHex(true)))]));
+}
+
+/**
+ * Commitments from JSON; null if any point is not on the curve.
+ * @param {any} json
+ * @returns {Commitments | null}
+ */
+export function commitmentsFromJson(json) {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
+  try {
+    return new Map(Object.entries(json).map(([path, points]) => {
+      if (!/^r(\.\d{1,3}){0,16}$/.test(path) || !Array.isArray(points) || points.length > 64) throw new Error('bad');
+      return [path, points.map((hex) => (hex === '00' ? Point.ZERO : Point.fromHex(hex)))];
+    }));
+  } catch {
+    return null;
+  }
+}

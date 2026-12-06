@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { generateKeyPair } from './hpke.js';
-import { deal, recover, rewrapForRequest } from './vault-crypto.js';
+import { BadShareError, deal, recover, rewrapForRequest } from './vault-crypto.js';
+import { wrapShare } from './keys.js';
 
 const key = (key_id, label) => {
   const pair = generateKeyPair();
@@ -21,8 +22,8 @@ function setup() {
     const s = dealt.shares.find((x) => x.key_id === keyId);
     return { path: s.path, wrapped: rewrapForRequest({ ...where, share: s, secretKey: all.find((x) => x.key_id === keyId).secretKey, ephemeralKey: bytesToHex(eph.publicKey), digest }) };
   };
-  const open = (releases, d = digest) => new TextDecoder().decode(recover({ ...where, procedure, digest: d, releases, ephemeralSecretKey: eph.secretKey, ciphertext: dealt.ciphertext }));
-  return { dealt, release, open };
+  const open = (releases, d = digest, extra = {}) => new TextDecoder().decode(recover({ ...where, procedure, digest: d, releases, ephemeralSecretKey: eph.secretKey, ciphertext: dealt.ciphertext, commitments: dealt.commitments, fingerprint: dealt.fingerprint, ...extra }).value);
+  return { dealt, release, open, eph, where, digest, keys, all };
 }
 
 describe('deal and recover', () => {
@@ -43,3 +44,31 @@ describe('deal and recover', () => {
     expect(() => open([release('vault'), release('me1'), release('wife1')], 'digest-2')).toThrow();
   });
 });
+
+describe('verifiable dealing', () => {
+  it('lets a holder check its share against the commitments', () => {
+    const { dealt, where, eph, digest, all } = setup();
+    const s = dealt.shares.find((x) => x.key_id === 'wife1');
+    const args = { ...where, share: s, secretKey: all.find((x) => x.key_id === 'wife1').secretKey, ephemeralKey: bytesToHex(eph.publicKey), digest };
+    expect(() => rewrapForRequest({ ...args, commitments: dealt.commitments })).not.toThrow();
+    // A dealer who wrapped the wife a wrong share is found out when she checks it.
+    const bad = { ...s, wrapped: bytesToHex(wrapShare(hexToBytes(keysOf(all, 'wife1')), 12345n, { ...where, path: s.path, key: s.key })) };
+    expect(() => rewrapForRequest({ ...args, share: bad, commitments: dealt.commitments })).toThrow(BadShareError);
+  });
+  it('names a bad released share instead of recovering a wrong value', () => {
+    const { dealt, release, open, eph, where, digest } = setup();
+    const forged = { path: release('me1').path, wrapped: bytesToHex(wrapShare(eph.publicKey, 99n, { ...where, path: release('me1').path, key: `request:${digest}` })) };
+    expect(() => open([release('vault'), forged, release('bro1')])).toThrow(/do not match the version's commitments/);
+    expect(dealt.commitments.r).toHaveLength(2);
+  });
+  it('carries the fingerprint key, and refuses a value that does not match the fingerprint', () => {
+    const { dealt, release, open, where, digest, eph, keys } = setup();
+    const releases = [release('vault'), release('me2'), release('bro1')];
+    const first = recover({ ...where, procedure, digest, releases, ephemeralSecretKey: eph.secretKey, ciphertext: dealt.ciphertext, commitments: dealt.commitments, fingerprint: dealt.fingerprint });
+    expect(deal({ ...where, procedure, value: utf8ToBytes('hunter2'), keys, fingerprintKey: first.fingerprintKey }).fingerprint).toBe(dealt.fingerprint);
+    expect(deal({ ...where, procedure, value: utf8ToBytes('hunter3'), keys, fingerprintKey: first.fingerprintKey }).fingerprint).not.toBe(dealt.fingerprint);
+    expect(() => open(releases, digest, { fingerprint: 'ab'.repeat(32) })).toThrow(/fingerprint/);
+  });
+});
+
+const keysOf = (all, id) => all.find((x) => x.key_id === id).public_key;
