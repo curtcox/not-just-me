@@ -5,7 +5,7 @@
  * both strengthens and weakens, it is weakening. When the classifier cannot decide, it says weakening:
  * the safe direction.
  */
-import { effectiveTree, DAYS } from './procedure.js';
+import { effectiveTree, placeCentre, DAYS } from './procedure.js';
 import { satisfiedBy, leaves } from './sharing.js';
 
 /** Above this many distinct holders, `require` trees are compared structurally, not by enumeration. */
@@ -147,10 +147,11 @@ function comparePlace(before, after, change) {
   if (a.strength === 'witnessed' && a.anchor !== b.anchor) change.weaken(`the place anchor changes from ${a.anchor} to ${b.anchor}`);
   if (a.strength === 'weak') {
     // The new circle must lie inside the old one to be no weaker.
-    const outside = distanceMetres(a.weak, b.weak) + b.weak.radius_m > a.weak.radius_m;
-    const inside = distanceMetres(a.weak, b.weak) + a.weak.radius_m > b.weak.radius_m;
+    const apart = distanceMetres(placeCentre(a.weak), placeCentre(b.weak));
+    const outside = apart + b.weak.radius_m > a.weak.radius_m;
+    const inside = apart + a.weak.radius_m > b.weak.radius_m;
     if (outside) change.weaken('the place area allows new locations');
-    if (inside && !outside && (b.weak.radius_m < a.weak.radius_m || distanceMetres(a.weak, b.weak) > 0)) change.strengthen('the place area is smaller');
+    if (inside && !outside && (b.weak.radius_m < a.weak.radius_m || apart > 0)) change.strengthen('the place area is smaller');
   }
 }
 

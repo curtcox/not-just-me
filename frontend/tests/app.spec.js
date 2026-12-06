@@ -19,8 +19,8 @@ async function refresh(page) {
   await page.locator('#stale').waitFor({ state: 'detached' });
 }
 
-async function person(browser, account, name) {
-  const context = await browser.newContext();
+async function person(browser, account, name, options = {}) {
+  const context = await browser.newContext(options);
   const page = await context.newPage();
   page.on('pageerror', (error) => console.error(`[${name}] ${error.message}`));
   await page.exposeFunction('njmDevEnroll', async (acct, jwk) => {
@@ -142,5 +142,44 @@ test('a secret kept by the time witness, with a wait anyone can stop (W1)', asyn
   await expect(wife.page.locator('#state')).toHaveText('State: vetoed');
   await refresh(me.page);
   await expect(me.page.locator('#state')).toHaveText('State: vetoed');
+  for (const p of [me, wife]) await p.context.close();
+});
+
+test('a secret usable only near a place, by weak phone evidence (W2)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const home = { latitude: 41.8781, longitude: -87.6298, accuracy: 20 };
+  const me = await person(browser, 'acct_pme', 'Fay', { geolocation: home, permissions: ['geolocation'] });
+  const wife = await person(browser, 'acct_pwife', 'Gus');
+  await createAndInvite(me, 'Shed key', [['wife', wife, 'Gus']]);
+
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel('Only near a chosen place').check();
+  await me.page.getByRole('button', { name: 'Use where I am now' }).click();
+  await expect(me.page.locator('.preview')).toContainText('weak evidence');
+  await me.page.getByLabel(/The secret/).fill('0420');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.getByRole('heading', { name: 'What it takes to use it' })).toBeVisible();
+
+  // Fay asks from a kilometre away; Gus approves; the place is what is missing.
+  await me.context.setGeolocation({ latitude: 41.8871, longitude: -87.6298, accuracy: 20 });
+  await me.page.getByLabel(/What for/).fill('Get the mower');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('#matching')).toBeVisible();
+  const requestPath = new URL(me.page.url()).hash;
+  await wife.page.evaluate((hash) => { location.hash = hash; }, requestPath);
+  await wife.page.getByRole('button', { name: 'Approve' }).click();
+  await expect(wife.page.locator('#state')).toHaveText('State: open');
+  await refresh(me.page);
+  await me.page.getByRole('button', { name: 'Share where I am' }).click();
+  await expect(me.page.locator('#notice')).toBeEmpty();
+  await expect(me.page.locator('#state')).toHaveText('State: open');
+  await expect(me.page.locator('ul.small')).toContainText('Not at the chosen place');
+
+  // At the shed, it is ready.
+  await me.context.setGeolocation(home);
+  await me.page.getByRole('button', { name: 'Share where I am' }).click();
+  await expect(me.page.locator('#state')).toHaveText('State: ready');
+  await me.page.getByRole('button', { name: 'Reveal' }).click();
+  await expect(me.page.locator('#revealed')).toHaveText('0420');
   for (const p of [me, wife]) await p.context.close();
 });

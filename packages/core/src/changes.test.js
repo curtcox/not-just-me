@@ -93,7 +93,7 @@ describe('classifyChange: conditions', () => {
 
   it('classifies place changes', () => {
     const witnessed = { strength: 'witnessed', anchor: 'house', who: 'requester' };
-    const weak = (lat, radius_m, who = 'requester') => ({ strength: 'weak', who, weak: { lat, lon: -87.6, radius_m } });
+    const weak = (lat, radius_m, who = 'requester') => ({ strength: 'weak', who, weak: { lat_e6: Math.round(lat * 1e6), lon_e6: -87600000, radius_m } });
     expect(cls(p(base, { place: witnessed }), p(base, { place: weak(41.9, 100) }))).toBe('weakening');
     expect(cls(p(base, { place: weak(41.9, 100) }), p(base, { place: witnessed }))).toBe('strengthening');
     expect(cls(p(base, { place: witnessed }), p(base, { place: { ...witnessed, anchor: 'new-house' } }))).toBe('weakening');

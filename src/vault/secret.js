@@ -156,7 +156,7 @@ export class SecretRecord {
   async checkDealing(meta, version, { procedure, ciphertext, shares }, peopleKeys) {
     const problems = validateProcedure(procedure);
     check(!problems.length, 400, 'bad_procedure', 'The procedure is not valid', { problems });
-    check(!procedure.place, 400, 'not_yet', 'Place conditions arrive with anchors later in phase 3');
+    check(procedure.place?.strength !== 'witnessed', 400, 'not_yet', 'Places witnessed by an anchor arrive later in phase 3');
     const witnesses = procedure.time ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
     for (const p of people(procedure)) check(meta.custodians[p]?.account, 400, 'not_custodian', `${p} has not joined this secret`);
     check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 400, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
@@ -252,7 +252,7 @@ export class SecretRecord {
   async stateOf(meta, r) {
     const v = await this.version(r.request.procedure_version);
     const uses = meta.uses.map((u) => u.at);
-    const result = requestState({ procedure: v.procedure, request: r.request, statements: r.statements.map((s) => s.payload), now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at });
+    const result = requestState({ procedure: v.procedure, request: r.request, statements: r.statements.map((s) => s.payload), now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, names: Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name])) });
     return { ...result, version: v };
   }
 

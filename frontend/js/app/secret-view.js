@@ -17,16 +17,39 @@ const WAITS = [[0, 'No wait'], [3600, '1 hour'], [86400, '1 day'], [3 * 86400, '
 
 /**
  * The procedure a builder form describes.
- * @param {{people: string[], rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number}} form
+ * @param {{people: string[], rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, lat_e6: number, lon_e6: number, radius_m: number} | null}} form
  */
-export function buildProcedure({ people, rule, k, selfApproval, time, wait }) {
+export function buildProcedure({ people, rule, k, selfApproval, time, wait, place }) {
   const of = people.map((person) => ({ person }));
   const require = of.length === 1 ? of[0] : rule === 'all' ? { all: of } : rule === 'any' ? { any: of } : { threshold: k, of };
   return {
     format: 'notjustme-procedure/1', id: 'main', label: 'Main', require,
     ...(time ? { time: { witness: time.witness, tz: time.tz, windows: [{ days: time.days, from: time.from, to: time.to }] } } : {}),
     ...(wait ? { wait: { min_seconds: wait, veto: 'any_custodian' } } : {}),
+    ...(place ? { place: { strength: 'weak', who: place.who, weak: { lat_e6: place.lat_e6, lon_e6: place.lon_e6, radius_m: place.radius_m } } } : {}),
     ...(selfApproval ? { self_approval: true } : {}),
+  };
+}
+
+/** A weak place: here, by this phone's location, within a radius. */
+function placeControls(update) {
+  const on = h('input#place-on', { type: 'checkbox' });
+  const radius = h('select#place-radius', { 'aria-label': 'How near' }, [[100, '100 m'], [250, '250 m'], [1000, '1 km'], [5000, '5 km']].map(([m, label]) => h('option', { value: m, selected: m === 250 }, label)));
+  const who = h('select#place-who', { 'aria-label': 'Who must be there' }, h('option', { value: 'requester' }, 'The person asking'), h('option', { value: 'each_approver' }, 'Each person approving'), h('option', { value: 'everyone' }, 'Everyone involved'));
+  const status = h('span.small', null, '');
+  let centre = null;
+  const here = h('button', { type: 'button', onclick: () => navigator.geolocation.getCurrentPosition((p) => {
+    centre = { lat_e6: Math.round(p.coords.latitude * 1e6), lon_e6: Math.round(p.coords.longitude * 1e6) };
+    status.textContent = ` Using where you are now (within about ${Math.round(p.coords.accuracy)} m).`;
+    update();
+  }, (e) => { status.textContent = ` No location: ${e.message}`; }, { enableHighAccuracy: true, timeout: 20000 }) }, 'Use where I am now');
+  const box = h('div#place-box', { hidden: true }, here, status, h('div', null, who, ' within ', radius),
+    h('p.small', null, "Weak evidence: it relies on each phone's own report of where it is, which can be faked. An anchor device kept at the place is stronger (coming soon)."));
+  on.addEventListener('input', () => (box.hidden = !on.checked));
+  return {
+    inputs: [on, radius, who],
+    value: () => ({ place: on.checked && centre ? { who: who.value, ...centre, radius_m: Number(radius.value) } : null }),
+    nodes: [h('h3', null, 'Where may it be used?'), h('label.check', { for: 'place-on' }, on, ' Only near a chosen place'), box],
   };
 }
 
@@ -76,6 +99,7 @@ function inviteForm(secret) {
 
 function builder(secret, witness) {
   const timing = timeControls(witness);
+  const placing = placeControls(() => update());
   const joined = secret.custodians.filter((c) => c.joined);
   const boxes = joined.map((c) => h('input', { type: 'checkbox', value: c.id, checked: true, id: `p-${c.id}` }));
   const rule = h('select#rule', null, h('option', { value: 'all' }, 'All of them'), h('option', { value: 'threshold' }, 'At least…'), h('option', { value: 'any' }, 'Any one of them'));
@@ -84,7 +108,7 @@ function builder(secret, witness) {
   const value = h('textarea#value', { required: true, rows: 3, maxlength: 4000, autocomplete: 'off', spellcheck: 'false' });
   const preview = h('ul.preview', { 'aria-live': 'polite' });
   const names = Object.fromEntries(secret.custodians.map((c) => [c.id, c.name]));
-  const current = () => buildProcedure({ people: boxes.filter((b) => b.checked).map((b) => b.value), rule: rule.value, k: Number(k.value), selfApproval: self.checked, ...timing.value() });
+  const current = () => buildProcedure({ people: boxes.filter((b) => b.checked).map((b) => b.value), rule: rule.value, k: Number(k.value), selfApproval: self.checked, ...timing.value(), ...placing.value() });
   const update = () => {
     k.hidden = rule.value !== 'threshold';
     k.disabled = k.hidden;
@@ -94,7 +118,7 @@ function builder(secret, witness) {
     const problems = validateProcedure(p);
     preview.replaceChildren(...(problems.length ? problems.map((x) => h('li.warn', null, x.message)) : describeProcedure(p, names).map((line) => h('li', null, line))));
   };
-  [rule, k, self, ...boxes, ...timing.inputs].forEach((el) => el.addEventListener('input', update));
+  [rule, k, self, ...boxes, ...timing.inputs, ...placing.inputs].forEach((el) => el.addEventListener('input', update));
   update();
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
@@ -110,6 +134,7 @@ function builder(secret, witness) {
   h('label', { for: 'rule' }, 'How many of them'), rule, k,
   h('label.check', { for: 'self' }, self, ' The person asking may approve their own request'),
   timing.nodes,
+  placing.nodes,
   h('h3', null, 'In plain words'), preview,
   h('label', { for: 'value' }, 'The secret (a PIN, a password, a short note)'), value,
   h('p.small', null, 'It is encrypted in this browser. The vault, devicebasedauth.org and every custodian hold only pieces of the key.'),

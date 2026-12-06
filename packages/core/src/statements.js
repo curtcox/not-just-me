@@ -21,6 +21,9 @@ export const STATEMENT_TYPES = {
   'notjustme-release/1': ['holder', 'wrapped'],
   // Signs a version document (packages/core/src/witness-protocol.js); `request` is its digest.
   'notjustme-version/1': ['person'],
+  // Weak place evidence: where the person's phone says it is (R5.2), in microdegrees and whole metres
+  // (canonical JSON has no fractions). The phone can be made to lie.
+  'notjustme-place/1': ['person', 'lat_e6', 'lon_e6', 'accuracy_m'],
 };
 export const ANSWERS = ['approve', 'deny'];
 /** How old a statement may be when the vault receives it. */
@@ -81,6 +84,10 @@ export function checkStatement(payload, { digest, audience, now, seen }) {
   if (payload.request !== digest) return { ok: false, reason: 'statement is for another request' };
   if (!Number.isSafeInteger(payload.iat) || payload.iat > now + 30 || now - payload.iat > MAX_STATEMENT_AGE_S) return { ok: false, reason: 'statement is stale or from the future' };
   if (payload.typ === 'notjustme-answer/1' && !ANSWERS.includes(payload.answer)) return { ok: false, reason: 'unknown answer' };
+  if (payload.typ === 'notjustme-place/1') {
+    const { lat_e6: lat, lon_e6: lon, accuracy_m: acc } = payload;
+    if (![lat, lon, acc].every(Number.isSafeInteger) || Math.abs(lat) > 90e6 || Math.abs(lon) > 180e6 || acc < 0 || acc > 100000) return { ok: false, reason: 'not a location' };
+  }
   if (seen?.has(payload.jti)) return { ok: false, reason: 'statement replayed' };
   return { ok: true };
 }

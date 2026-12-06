@@ -63,7 +63,7 @@ is refused; write `any(all(me, brother), all(wife, me), all(wife, brother))` or
 | `time.not_before`, `time.not_after` | ISO 8601 instants (validity period) | |
 | `place.strength` | `witnessed` (adds a `place-anchor` holder named by `place.anchor`) or `weak` | Anchor or vault |
 | `place.who` | `requester`, `each_approver` or `everyone` (co-presence, flagged by T11 warnings) | |
-| `place.weak` | For `weak`: `{ lat, lon, radius_m }` (radius 50–5000), stored encrypted to custodians (R5.4) | Vault |
+| `place.weak` | For `weak`: `{ lat_e6, lon_e6, radius_m }`: the centre in microdegrees (canonical JSON has only integers) and a radius of 50–5000 m, stored encrypted to custodians (R5.4) | Vault |
 | `wait.min_seconds` | 0 – 31,536,000 (one year). Measured from the time witness's timestamp of the request when there is one. | Witness, else vault |
 | `wait.veto` | `any_custodian` (default) or `none` | Vault |
 | `rate` | `{ max: 1–100, per_days: 1–3650 }` | Vault |

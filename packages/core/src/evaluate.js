@@ -5,7 +5,7 @@
  * its own. Signatures on approvals and the anchor's proximity proof are checked before this, by the
  * caller: this function receives evidence already verified.
  */
-import { effectiveTree } from './procedure.js';
+import { effectiveTree, placeCentre } from './procedure.js';
 import { satisfiedBy } from './sharing.js';
 
 const DAY = 86400000;
@@ -128,7 +128,7 @@ export function evaluateRequest(procedure, evidence) {
     const who = place.who === 'requester' ? [evidence.requester] : place.who === 'each_approver' ? approved : [...new Set([evidence.requester, ...approved])];
     const away = who.filter((p) => {
       const at = evidence.place?.locations?.[p];
-      return !at || distanceMetres(at, place.weak) > place.weak.radius_m;
+      return !at || distanceMetres(at, placeCentre(place.weak)) > place.weak.radius_m;
     });
     if (away.length) fail('place', 'not_at_place', `Not at the chosen place: ${away.map(name).join(', ')}`);
   }

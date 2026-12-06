@@ -102,7 +102,7 @@ describe('evaluateRequest', () => {
   });
 
   it('checks weak place evidence for the right people', () => {
-    const weak = { ...OWNER, place: { strength: 'weak', who: 'everyone', weak: { lat: 41.88, lon: -87.63, radius_m: 200 } } };
+    const weak = { ...OWNER, place: { strength: 'weak', who: 'everyone', weak: { lat_e6: 41880000, lon_e6: -87630000, radius_m: 200 } } };
     const near = { lat: 41.8805, lon: -87.6305 };
     const locations = { me: near, wife: near, brother: { lat: 41.95, lon: -87.63 } };
     const result = evaluateRequest(weak, ok({ place: { locations } }));

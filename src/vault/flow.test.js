@@ -128,12 +128,32 @@ describe('phase 2 vault flow', () => {
     const good = deal({ secret: id, version: 1, procedure: solo, value: utf8ToBytes('x'), keys });
     expect((await commit({ procedure: solo, ...good, shares: good.shares.slice(1) })).body.code).toBe('bad_shares');
     expect((await commit({ procedure, ...good })).body.code).toBe('not_custodian');
-    expect((await commit({ procedure: { ...solo, place: { strength: 'weak', who: 'requester', weak: { lat: 41.9, lon: -87.6, radius_m: 200 } } }, ...good })).body.code).toBe('not_yet');
+    expect((await commit({ procedure: { ...solo, place: { strength: 'witnessed', who: 'requester', anchor: 'parents' } }, ...good })).body.code).toBe('not_yet');
     // A time condition needs the witness's share, and a signed version statement.
     const timed = { ...solo, time: { witness: 'clock', tz: 'America/Chicago', windows: [{ days: ['mon'], from: '09:00', to: '17:00' }] } };
     expect((await commit({ procedure: timed, ...good })).body.code).toBe('bad_shares');
     expect((await commit({ procedure: timed, ...deal({ secret: id, version: 1, procedure: timed, value: utf8ToBytes('x'), keys }) })).body.code).toBe('version_not_signed');
     expect((await commit({ procedure: solo, ...good })).status).toBe(200);
     expect((await me.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'sign', purpose: 'x', ephemeral_key: bytesToHex(generateKeyPair().publicKey) } })).body.code).toBe('bad_kind');
+  });
+
+  it('judges weak place evidence, and names the place when it fails (R5.2, R2.8)', async () => {
+    const w = await world();
+    const me = await w.person('acct_me', 'Me');
+    const wife = await w.person('acct_wife', 'Wife');
+    const near = { format: 'notjustme-procedure/1', id: 'home', require: { person: 'wife' }, place: { strength: 'weak', who: 'requester', weak: { lat_e6: 41878100, lon_e6: -87629800, radius_m: 200 } } };
+    const { id, committed } = await w.createSecret(me, { wife }, { procedure: near, value: 'shed key' });
+    expect(committed.body.description.join(' ')).toMatch(/weak evidence/);
+    const opened = await w.openRequest(me, id);
+    const { digest } = opened.body;
+    await w.approve(wife, id, digest);
+    const where = (lat, lon, accuracy_m) => w.statement(me, id, digest, { typ: 'notjustme-place/1', person: 'me', lat_e6: Math.round(lat * 1e6), lon_e6: Math.round(lon * 1e6), accuracy_m });
+    expect((await me.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body.failures).toContainEqual(expect.objectContaining({ requirement: 'place', code: 'not_at_place' }));
+    // Two kilometres away, then close but too blurry to count, then close.
+    expect((await where(41.896, -87.6298, 20)).body.state).toBe('open');
+    expect((await where(41.8785, -87.6298, 900)).body.state).toBe('open');
+    expect((await where(41.8785, -87.6298, 25)).body.state).toBe('ready');
+    expect((await w.statement(me, id, digest, { typ: 'notjustme-place/1', person: 'me', lat_e6: 91e6, lon_e6: 0, accuracy_m: 5 })).body.code).toBe('bad_statement');
+    expect((await w.reveal(me, id, opened)).value).toBe('shed key');
   });
 });

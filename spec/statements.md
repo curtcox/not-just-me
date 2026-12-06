@@ -51,6 +51,8 @@ of the payload. Every payload has:
 | `notjustme-answer/1` | `person`, `answer`: `approve` or `deny` | A custodian's answer (R3.1, R3.6) |
 | `notjustme-withdraw/1` | `person` | Cancels that person's earlier answers until they answer again (R3.7) |
 | `notjustme-veto/1` | `person` | Stops the request during its wait (D10, R2.11) |
+| `notjustme-version/1` | `person` | Signs a version document; `request` is its digest, not a request's (spec/witness.md §1) |
+| `notjustme-place/1` | `person`, `lat_e6`, `lon_e6`, `accuracy_m` | Weak place evidence: where the person's phone says it is, in microdegrees and whole metres. It counts only if `accuracy_m` is no more than the place's radius. Shown as weak: a phone can be made to lie (R5.2) |
 | `notjustme-release/1` | `holder`, `wrapped` | A holder's leaf share, re-wrapped to `E` with the digest as AAD (spec/keys.md §3) |
 
 Changes to procedures use the same envelope, with `request` set to the digest of the change

@@ -8,8 +8,11 @@
 
 # The app: its own modules, the import map (by hash; frontend/tests/app.spec.js checks it), and the
 # devicebasedauth.org browser SDK and API. Popups to devicebasedauth.org for sign-in keep working.
+# Location is for weak place evidence (STATUS W2), and only when the person presses the button.
 /app/*
   ! Content-Security-Policy
   ! Cross-Origin-Opener-Policy
+  ! Permissions-Policy
+  Permissions-Policy: camera=(), geolocation=(self), microphone=(), usb=()
   Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-ZrYRXPIvb73sriSo2zKTqg3HSgECgArZ6nhMxYRkinE=' https://devicebasedauth.org; connect-src 'self' https://devicebasedauth.org; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin-allow-popups

@@ -19,6 +19,13 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** @typedef {{path: string, code: string, message: string}} Problem */
 /** @typedef {{type: 'threshold', k: number, factors?: boolean, children: Node[]} | {type: 'leaf', holder: string, key: string}} Node */
 
+/**
+ * The centre of a weak place in degrees (the procedure keeps microdegrees: canonical JSON has only
+ * integers).
+ * @param {{lat_e6: number, lon_e6: number}} weak
+ */
+export const placeCentre = (weak) => ({ lat: weak.lat_e6 / 1e6, lon: weak.lon_e6 / 1e6 });
+
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function validZone(tz) {
@@ -104,8 +111,8 @@ function checkPlace(place, problems) {
   } else if (place.strength === 'weak') {
     const w = place.weak;
     if (place.anchor !== undefined) fail('.anchor', 'unknown_member', 'anchor applies only to strength witnessed');
-    const ok = isObject(w) && Object.keys(w).length === 3 && Math.abs(w.lat) <= 90 && Math.abs(w.lon) <= 180 && w.radius_m >= 50 && w.radius_m <= 5000;
-    if (!ok) fail('.weak', 'invalid_place', 'weak is { lat, lon, radius_m } with a radius of 50–5000 m');
+    const ok = isObject(w) && Object.keys(w).sort().join() === 'lat_e6,lon_e6,radius_m' && [w.lat_e6, w.lon_e6, w.radius_m].every(Number.isSafeInteger) && Math.abs(w.lat_e6) <= 90e6 && Math.abs(w.lon_e6) <= 180e6 && w.radius_m >= 50 && w.radius_m <= 5000;
+    if (!ok) fail('.weak', 'invalid_place', 'weak is { lat_e6, lon_e6, radius_m }: microdegrees and a radius of 50–5000 m');
   } else fail('.strength', 'invalid_value', 'strength must be witnessed or weak');
 }
 

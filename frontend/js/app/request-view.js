@@ -28,6 +28,20 @@ async function approve(secret, view, me) {
   route();
 }
 
+/** Whether this person still has to show they are at a weak place. */
+function needsPlace(place, view, mine) {
+  if (place?.strength !== 'weak' || !['open', 'ready'].includes(view.state)) return false;
+  return place.who === 'everyone' || (place.who === 'requester') === mine;
+}
+
+async function shareLocation(secret, view) {
+  await act('Finding where you are', async () => {
+    const p = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000 }));
+    await sendStatement(secret, view.digest, { typ: 'notjustme-place/1', person: view.me, lat_e6: Math.round(p.coords.latitude * 1e6), lon_e6: Math.round(p.coords.longitude * 1e6), accuracy_m: Math.ceil(p.coords.accuracy) });
+  });
+  route();
+}
+
 async function reveal(secret, view, out) {
   const ephemeral = await loadRequestKey(view.digest);
   if (!ephemeral) return out.replaceChildren(h('p.warn', null, 'This request was opened in another browser. Reveal it there.'));
@@ -78,6 +92,10 @@ export async function requestView(secret, digest, me) {
     !mine && view.state === 'open' && !answered.includes(view.me) ? h('div.answer', null,
       h('button.primary.big#approve', { onclick: () => approve(secret, view, me) }, 'Approve'),
       h('button.big.danger#deny', { onclick: async () => { await act('Denying', () => sendStatement(secret, digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'deny' })); route(); } }, 'Deny')) : null,
+    // Weak place evidence, when this person must be at the place (R5.2).
+    needsPlace(info.procedure?.place, view, mine) ? h('div.place', null,
+      h('button#share-location', { onclick: () => shareLocation(secret, view) }, 'Share where I am'),
+      h('p.small', null, "Weak evidence: your phone reports where it is. It is shown to everyone involved as the phone's own claim.")) : null,
     // During a wait, any custodian can stop the request (R2.4); the witness honours it too.
     info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none' && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
       if (!confirm('Stop this request? It cannot be used, and the person asking must start again.')) return;

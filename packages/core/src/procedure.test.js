@@ -72,7 +72,7 @@ describe('validateProcedure', () => {
   });
 
   it('checks place, wait, rate, purpose and self approval', () => {
-    expect(codes(base({ person: 'me' }, { place: { strength: 'weak', who: 'requester', weak: { lat: 41.9, lon: -87.6, radius_m: 10 } } }))).toEqual(['invalid_place']);
+    expect(codes(base({ person: 'me' }, { place: { strength: 'weak', who: 'requester', weak: { lat_e6: 41900000, lon_e6: -87600000, radius_m: 10 } } }))).toEqual(['invalid_place']);
     expect(codes(base({ person: 'me' }, { place: { strength: 'witnessed', who: 'nobody', anchor: 'h' } }))).toEqual(['invalid_value']);
     expect(codes(base({ person: 'me' }, { wait: { min_seconds: -1 } }))).toEqual(['invalid_wait']);
     expect(codes(base({ person: 'me' }, { rate: { max: 0, per_days: 30 } }))).toEqual(['invalid_rate']);
@@ -93,7 +93,7 @@ describe('describeProcedure', () => {
   it('describes thresholds, alternatives, factors, waits and limits', () => {
     const procedure = base(
       { any: [{ threshold: 2, of: people('a', 'b', 'c') }, { person: 'd', factors: { all: [{ authenticator: 'phone' }, { authenticator: 'key' }] } }] },
-      { wait: { min_seconds: 259200 }, rate: { max: 2, per_days: 30 }, purpose: 'optional', self_approval: true, place: { strength: 'weak', who: 'everyone', weak: { lat: 1, lon: 2, radius_m: 200 } } },
+      { wait: { min_seconds: 259200 }, rate: { max: 2, per_days: 30 }, purpose: 'optional', self_approval: true, place: { strength: 'weak', who: 'everyone', weak: { lat_e6: 1000000, lon_e6: 2000000, radius_m: 200 } } },
     );
     expect(describeProcedure(procedure)).toEqual([
       'Approval is needed from one of (any 2 of a, b and c) or d (using all of phone and key).',
