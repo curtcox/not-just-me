@@ -1,0 +1,62 @@
+/**
+ * A fake devicebasedauth.org issuer for tests: it signs real device credentials and status lists
+ * with the vendored DBA library, and its `fetch` serves the JWKS and status list that a verifier
+ * reads. Devices make real DPoP proofs, so tests exercise the same checks as production.
+ */
+import { createProof, exportPublicJwk, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, signCredential, signStatusList } from '../vendor/dba-verify/src/index.js';
+
+export const ISSUER = 'https://dba.test';
+const LIST = `${ISSUER}/status/v1/lists/0`;
+
+/**
+ * @param {{audience?: string, namespace?: string, now?: () => number}} [options] now in seconds
+ */
+export async function fakeDba({ audience = 'notjustme.us', namespace = 'notjustme', now = () => Math.floor(Date.now() / 1000) } = {}) {
+  const pair = await generateKeyPair(true);
+  const key = { kid: 'fake-1', jwk: await crypto.subtle.exportKey('jwk', pair.privateKey) };
+  const signer = await issuerSigner(key);
+  const revoked = new Uint8Array(64);
+  let next = 0;
+
+  return {
+    issuer: ISSUER,
+    /** Serves the issuer's JWKS and status list. */
+    async fetch(input) {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url === `${ISSUER}/.well-known/jwks.json`) return Response.json(jwksFor([key]));
+      if (url === LIST) return new Response(await signStatusList({ uri: LIST, bytes: revoked, issuer: ISSUER, now: now() }, signer));
+      return new Response('not found', { status: 404 });
+    },
+    /**
+     * Enrols a device for an account and returns what the browser SDK would hold.
+     * @param {string} account
+     * @param {{actions?: string[]}} [options] defaults to every notjustme action
+     */
+    async device(account, { actions = ['request', 'approve', 'manage'].map((a) => `${namespace}:${a}`) } = {}) {
+      const idx = next++;
+      const id = `dev_${account.replace(/[^A-Za-z0-9]/g, '')}${String(idx).padStart(8, '0')}`;
+      const devicePair = await generateKeyPair(false);
+      const publicJwk = await exportPublicJwk(devicePair.publicKey);
+      const t = now();
+      const credential = await signCredential({
+        iss: ISSUER, sub: id, acct: account, aud: [audience], cid: `crd_${String(idx).padStart(10, '0')}`, jti: `crd_${idx}.1`,
+        iat: t, nbf: t, exp: t + 86400, cnf: { jkt: await jwkThumbprint(publicJwk) }, grants: [{ actions }],
+        status: { status_list: { idx, uri: LIST } }, ver: 1,
+      }, signer);
+      return {
+        id, account, credential, idx,
+        /** A Request signed like the DBA browser SDK signs one; `nonce` goes into the DPoP proof. */
+        async request(method, url, { body, nonce } = {}) {
+          const proof = await createProof({ privateKey: devicePair.privateKey, publicJwk, method, url, credential, nonce, now: now() });
+          const headers = { Authorization: `DBA ${credential}`, DPoP: proof };
+          if (body !== undefined) headers['content-type'] = 'application/json';
+          return new Request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+        },
+      };
+    },
+    /** Revokes a device's credential. */
+    revoke(device) {
+      setBit(revoked, device.idx);
+    },
+  };
+}
