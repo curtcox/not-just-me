@@ -9,11 +9,12 @@ holds all of it. It is served at **notjustme.us** and is built on
 [devicebasedauth.org](https://github.com/curtcox/device-based-auth) (DBA), which authenticates people
 and their devices.
 
-**Stage:** phases 0–6 are built: revealing values, the time witness and places, changes and their
-lifecycle, keys used in place with documents ([`spec/inplace.md`](spec/inplace.md)), and the family
-launch's invite-only signup, key rotation and runbooks ([`docs/ops/runbooks.md`](docs/ops/runbooks.md)).
-Deploying, the drill and two weeks of green checks wait on owner steps
-([`docs/ops/setup.md`](docs/ops/setup.md)). Phase 7 (public web launch) is next.
+**Stage:** phases 0–7 are built in code: revealing values, the time witness and places, changes and
+their lifecycle, keys used in place with documents ([`spec/inplace.md`](spec/inplace.md)), the family
+launch's runbooks ([`docs/ops/runbooks.md`](docs/ops/runbooks.md)), and the public launch's prepaid
+balance, public pages, duress PINs, hand-off, second implementation (`impl/python/`) and web gate.
+Deploying, the drills, Stripe, legal and external security review, and the web gate's sign-off wait
+on owner steps ([`docs/ops/setup.md`](docs/ops/setup.md)). Phase 8 (native apps) waits on the web gate.
 
 ## Start here
 
@@ -48,7 +49,9 @@ src/                 Worker: index.js (entry; exports handlers and DO classes), 
                      dispatch table), auth.js (DBA credentials), vault/ (records, DOs, API handlers)
 vendor/dba-verify/   Pinned copy of DBA's verifier (not on npm yet); do not edit
 test-utils/          Fake DBA issuer, scripted vault clients (values and keys), for tests and the smoke run
-frontend/            Static site with no framework, served as Workers assets; frontend/tests/ holds Playwright tests
+frontend/            Static site with no framework, served as Workers assets: public pages (*.html) and the
+                     app (app/, js/); frontend/tests/ holds Playwright tests
+impl/python/         Independent second implementation of the evaluator and audit checker (npm run test:python)
 scripts/             File-size check, git hooks, status site (build-status-site.mjs, status-data.mjs,
                      collect-checks.mjs, live-check.mjs), DBA audience registration
 config/              dba-audience.json (production and staging audiences)

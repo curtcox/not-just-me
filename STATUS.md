@@ -6,12 +6,15 @@ discovers an item updates its row in the same commit.
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked
 
-**Now:** phase 6 (family launch) is built: invite-only signup, key rotation for the vault and the
-witness, deeper live checks, runbooks, the internal security review log and the family drill guide.
-What is left is the owner's: accounts, credentials, buckets and the first deploys
-([`docs/ops/setup.md`](docs/ops/setup.md)), then two weeks of green production checks and the drill
-([`docs/ops/family-drill.md`](docs/ops/family-drill.md)). Until then, the phase exits that say "on
-staging" are met locally (`wrangler dev` in the browser tests) and not yet on staging.
+**Now:** phase 7 (public web launch) is built as far as code and documents go: prepaid balances
+with Stripe, the public pages (pricing, limits, change classification, guide, and draft terms and
+privacy), duress PINs and role hand-off, an independent Python implementation passing the vectors,
+app link files, an open-signup switch that needs billing on, and the web gate on the status site.
+What is left is the owner's: the phase 6 deploys and drill
+([`docs/ops/setup.md`](docs/ops/setup.md)), Stripe and proposals P10 to P12, legal review of the
+terms and privacy pages, the external security review
+([`docs/security/external-review.md`](docs/security/external-review.md)), opening signup
+(runbooks §8), a public-user drill, and signing off the web gate.
 
 ## Phase 0: foundations
 
@@ -86,13 +89,13 @@ staging" are met locally (`wrangler dev` in the browser tests) and not yet on st
 | ID | Item | State |
 |----|------|-------|
 | PL1 | Stripe prepaid balance, pricing, price-floor tests | 🟨 src/vault/billing.js: balances in integer micro-dollars per account; a secret's first year is charged when it is created and renewed when next used, notices and documents are charged as used, and refused actions are refunded. A lack of balance refuses only what costs money: notices are recorded as undelivered (`unfunded`), and requests, approvals and secrets are untouched (P7). Stripe Checkout top-ups, credited once by a signed webhook from Stripe's own total. Price-floor tests check each price is at least twice its modelled cost. `BILLING=on` turns it on; founders and `SPONSORED` accounts are never charged. Prices are proposal P10. **Left (owner)**: accept P10, set up Stripe (setup §4) |
-| PL2 | Terms, privacy, user docs, published change classification | ⬜ |
+| PL2 | Terms, privacy, user docs, published change classification | 🟨 notjustme.us/pricing, /limits (who can defeat what, and the honest limits of the threat model), /changes (the published change classification, R7.6), /help (user guide), /privacy and /terms, linked from the home page. `scripts/public-pages.test.js` checks the pages against the prices, top-up limits, change waits and duress hold the vault applies; `frontend/tests/holding-page.spec.js` loads each one. **Left (owner)**: legal review of terms and privacy, which are marked as drafts |
 | PL3 | Duress answers and role hand-off | ✅ spec/requests.md §8: two approval PINs (PBKDF2, locked after five wrong ones); the duress PIN's approval looks ordinary to everyone, holds the request 24 hours as an ordinary-looking wait, privately alerts the custodians the person chose, and any of them can stop it; nothing enters the audit chain. spec/changes.md §5: hand-off is a change replacing the proposer with a custodian who has no role (T15), announced, vetoable and 7 days; handing it back ends it. In the app too (`frontend/tests/roles.spec.js`). Designs are proposals P11 and P12 |
 | PL4 | Second implementation passing the vectors | ✅ [impl/python](impl/python/README.md): an independent Python implementation (standard library only, no shared code) of the evaluator, the request lifecycle and the audit-chain checker. It passes spec/vectors in CI (`npm run test:python`). The vectors grew to cover every condition: 28 evaluation cases, 10 lifecycle cases and 8 audit-chain runs, including tampered and rewritten chains |
-| PL5 | External security review; findings closed | ⬜ |
-| PL6 | Universal links and App Links files; demo account for store review | ⬜ |
-| PL7 | Open signup | ⬜ |
-| PL8 | **Web gate** passes (master plan §9) | ⬜ |
+| PL5 | External security review; findings closed | 🟨 [docs/security/external-review.md](docs/security/external-review.md): scope, packet, questions (N1 first) and how to record findings. **Left (owner)**: engage the reviewer, and close every high and critical finding |
+| PL6 | Universal links and App Links files; demo account for store review | 🟨 `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` are served from the GitHub variables `APPLE_APP_IDS`, `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256`, and return 404 until they are set (`src/router.test.js`). [docs/ops/store-review.md](docs/ops/store-review.md) sets up the demo account. **Left**: app ids (M1), and how a reviewer signs in to DBA |
+| PL7 | Open signup | 🟨 `SIGNUP=open` lets anyone create secrets, but only while `BILLING=on`, so an open service never spends the owner's money (`src/vault/signup.test.js`). Runbooks §8 lists when and how to open it. **Left (owner)**: open it after PL1, PL2 and PL5 |
+| PL8 | **Web gate** passes (master plan §9) | 🟨 The status site's web gate checks every item of master plan §9: features live, phases 0–7 done (PL8 itself aside), 14 days of green production checks, PL5 closed, the family drill and a `### Public drill on` entry in docs/ops/family-drill.md, and the owner's sign-off line in status/decisions.md (`scripts/status-data.test.js`). **Left (owner)**: everything it checks |
 
 ## Phase 8: iOS and Android apps
 

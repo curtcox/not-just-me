@@ -17,6 +17,7 @@ it. A secret that cannot open is worse than an outage.
 | [5](#5-incident) | Suspected compromise, a leak, or a bug that weakens a secret |
 | [6](#6-live-checks) | Reading and acting on live checks |
 | [7](#7-invitations) | Letting someone create secrets |
+| [8](#8-opening-signup) | Opening signup to everyone (PL7) |
 
 ## 1. Deploy
 
@@ -208,5 +209,32 @@ secret someone invited it to. Anyone may still sign in and accept an invitation.
 - **To let a new family member create secrets**, invite them to a secret: once they accept, they can.
 - **To add a founder** (someone who will start their own secrets with no invitation), add their DBA
   account id to `FOUNDERS` (comma-separated) and redeploy staging and production.
-- Every account is paid for by the owner's DBA account during the family launch (P7). There is no
-  billing until PL1.
+- Every account is paid for by the owner during the family launch (P7). Billing stays off until
+  §8.
+
+## 8. Opening signup
+
+Open signup (PL7) lets anyone create secrets, paid from their own prepaid balance. `SIGNUP = "open"`
+takes effect only while `BILLING = "on"`: without billing it stays invite-only, so a mistake cannot
+let strangers spend the owner's money (`src/vault/signup.test.js`).
+
+Open it only when all of these hold:
+
+- [ ] The external review is done and has no open high or critical finding (PL5,
+      [`../security/external-review.md`](../security/external-review.md)).
+- [ ] Stripe is set up and a real top-up worked on production (setup §4), and P10 (prices) is
+      accepted.
+- [ ] The terms and privacy pages have had legal review, and their "Draft" notes are removed.
+- [ ] Founders and family who should never pay are in `FOUNDERS` or `SPONSORED`.
+
+Then:
+
+1. In `wrangler.toml`, set `BILLING = "on"` and `SIGNUP = "open"` under `[env.staging.vars]`, deploy
+   staging, and check with a new account that the app asks for a balance before creating a secret,
+   and creates one after a test top-up.
+2. Make the same change under `[vars]`, update the test in `src/vault/signup.test.js` that checks
+   these settings, and deploy production (§1).
+3. Change the status line on the home page (`frontend/index.html`) to say signup is open.
+
+To close it again, set `SIGNUP = "invite"` and deploy; secrets already created keep working. For an
+incident, use `closed` (§5).

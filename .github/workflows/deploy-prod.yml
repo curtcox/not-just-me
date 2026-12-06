@@ -33,7 +33,7 @@ jobs:
         run: node scripts/live-check.mjs --expect staging=${{ github.sha }}
       - run: npm run lint
       - run: npm test
-      - run: npx wrangler deploy --var GIT_SHA:${{ github.sha }} --var DBA_ACCOUNT:${{ vars.DBA_ACCOUNT }} --var 'WITNESSES:${{ vars.WITNESSES }}' --var 'FOUNDERS:${{ vars.FOUNDERS }}' --var 'SPONSORED:${{ vars.SPONSORED }}'
+      - run: npx wrangler deploy --var GIT_SHA:${{ github.sha }} --var DBA_ACCOUNT:${{ vars.DBA_ACCOUNT }} --var 'WITNESSES:${{ vars.WITNESSES }}' --var 'FOUNDERS:${{ vars.FOUNDERS }}' --var 'SPONSORED:${{ vars.SPONSORED }}' --var 'APPLE_APP_IDS:${{ vars.APPLE_APP_IDS }}' --var 'ANDROID_PACKAGE:${{ vars.ANDROID_PACKAGE }}' --var 'ANDROID_CERT_SHA256:${{ vars.ANDROID_CERT_SHA256 }}'
       - name: Verify production serves this commit
         run: |
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
