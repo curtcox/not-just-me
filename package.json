@@ -12,6 +12,7 @@
     "lint": "eslint --ext .js,.mjs src scripts test-utils packages spec witness frontend/js frontend/tests playwright.config.js vitest.config.js --no-error-on-unmatched-pattern",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:python": "python3 -m unittest discover -s impl/python -v",
     "check:file-sizes": "node scripts/check-file-sizes.mjs",
     "status": "grep -E '\u2b1c|\ud83d\udfe8|\u26d4' STATUS.md",
     "status-site": "node scripts/build-status-site.mjs",

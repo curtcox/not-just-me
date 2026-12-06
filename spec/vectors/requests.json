@@ -411,6 +411,190 @@
           "code": "approvals_missing"
         }
       ]
+    },
+    {
+      "name": "a withdrawal, then a new approval",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "wait": {
+          "min_seconds": 3600
+        }
+      },
+      "request": {
+        "format": "notjustme-request/1",
+        "secret": "sec_vector",
+        "procedure_version": 1,
+        "kind": "reveal",
+        "purpose": "Pay the property tax",
+        "requester": "kid",
+        "requester_device": "dev_kid",
+        "ephemeral_key": "04abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+        "opened_at": 1796570000,
+        "nonce": "vector"
+      },
+      "statements": [
+        {
+          "typ": "notjustme-answer/1",
+          "person": "me",
+          "iat": 1796570010,
+          "answer": "approve"
+        },
+        {
+          "typ": "notjustme-withdraw/1",
+          "person": "me",
+          "iat": 1796570020
+        },
+        {
+          "typ": "notjustme-answer/1",
+          "person": "me",
+          "iat": 1796570030,
+          "answer": "approve"
+        },
+        {
+          "typ": "notjustme-answer/1",
+          "person": "wife",
+          "iat": 1796570040,
+          "answer": "approve"
+        }
+      ],
+      "now": 1796574000,
+      "state": "ready",
+      "expires_at": 1796832800,
+      "failures": []
+    },
+    {
+      "name": "denied by one, approved by two",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "wait": {
+          "min_seconds": 3600
+        }
+      },
+      "request": {
+        "format": "notjustme-request/1",
+        "secret": "sec_vector",
+        "procedure_version": 1,
+        "kind": "reveal",
+        "purpose": "Pay the property tax",
+        "requester": "kid",
+        "requester_device": "dev_kid",
+        "ephemeral_key": "04abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+        "opened_at": 1796570000,
+        "nonce": "vector"
+      },
+      "statements": [
+        {
+          "typ": "notjustme-answer/1",
+          "person": "brother",
+          "iat": 1796570010,
+          "answer": "deny"
+        },
+        {
+          "typ": "notjustme-answer/1",
+          "person": "me",
+          "iat": 1796570020,
+          "answer": "approve"
+        },
+        {
+          "typ": "notjustme-answer/1",
+          "person": "wife",
+          "iat": 1796570030,
+          "answer": "approve"
+        }
+      ],
+      "now": 1796574000,
+      "state": "ready",
+      "expires_at": 1796832800,
+      "failures": []
+    },
+    {
+      "name": "the requester cannot approve their own request",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "wait": {
+          "min_seconds": 3600
+        }
+      },
+      "request": {
+        "format": "notjustme-request/1",
+        "secret": "sec_vector",
+        "procedure_version": 1,
+        "kind": "reveal",
+        "purpose": "Pay the property tax",
+        "requester": "kid",
+        "requester_device": "dev_kid",
+        "ephemeral_key": "04abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+        "opened_at": 1796570000,
+        "nonce": "vector"
+      },
+      "statements": [
+        {
+          "typ": "notjustme-answer/1",
+          "person": "kid",
+          "iat": 1796570010,
+          "answer": "approve"
+        },
+        {
+          "typ": "notjustme-answer/1",
+          "person": "me",
+          "iat": 1796570020,
+          "answer": "approve"
+        }
+      ],
+      "now": 1796574000,
+      "state": "open",
+      "expires_at": 1796832800,
+      "failures": [
+        {
+          "requirement": "people",
+          "code": "approvals_missing"
+        }
+      ]
     }
   ]
 }

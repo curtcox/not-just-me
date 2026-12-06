@@ -21,6 +21,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run vectors:check
+      # The second, independent implementation (Python, standard library only) against the same vectors.
+      - run: npm run test:python
       - run: npm audit --omit=dev
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --trace off

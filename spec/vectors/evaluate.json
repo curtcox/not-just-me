@@ -386,6 +386,1189 @@
           "code": "waiting"
         }
       ]
+    },
+    {
+      "name": "the requester's own approval does not count",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "me",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "people",
+          "code": "approvals_missing"
+        }
+      ]
+    },
+    {
+      "name": "the requester's own approval counts when allowed",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "self_approval": true
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "me",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": true,
+      "failures": []
+    },
+    {
+      "name": "an approval outside the window does not count",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T02:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T03:00:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "time",
+          "code": "approval_outside_time"
+        },
+        {
+          "requirement": "people",
+          "code": "approvals_missing"
+        }
+      ]
+    },
+    {
+      "name": "the window applies to the release only",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ],
+          "applies_to": "release"
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T02:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T03:00:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": true,
+      "failures": []
+    },
+    {
+      "name": "a closed date",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ],
+          "applies_to": "release",
+          "exceptions": [
+            {
+              "date": "2026-12-07",
+              "closed": true
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "time",
+          "code": "outside_time"
+        }
+      ]
+    },
+    {
+      "name": "before not_before",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "Etc/UTC",
+          "not_before": "2027-01-01T00:00:00Z"
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "time",
+          "code": "approval_outside_time"
+        },
+        {
+          "requirement": "time",
+          "code": "approval_outside_time"
+        },
+        {
+          "requirement": "time",
+          "code": "outside_time"
+        },
+        {
+          "requirement": "people",
+          "code": "approvals_missing"
+        }
+      ]
+    },
+    {
+      "name": "after not_after",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/New_York",
+          "not_after": "2026-12-07T16:15:00Z",
+          "applies_to": "release"
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "time",
+          "code": "outside_time"
+        }
+      ]
+    },
+    {
+      "name": "an answer after now is ignored",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T17:00:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "people",
+          "code": "approvals_missing"
+        }
+      ]
+    },
+    {
+      "name": "a later answer replaces an earlier one",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "deny",
+            "at": "2026-12-07T16:03:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "people",
+          "code": "denied"
+        },
+        {
+          "requirement": "people",
+          "code": "approvals_missing"
+        }
+      ]
+    },
+    {
+      "name": "rate limited",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "rate": {
+          "max": 1,
+          "per_days": 30
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ],
+        "uses": [
+          "2026-11-27T12:00:00Z"
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "rate",
+          "code": "rate_limited"
+        }
+      ]
+    },
+    {
+      "name": "rate allows after the period",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "rate": {
+          "max": 1,
+          "per_days": 30
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ],
+        "uses": [
+          "2026-10-27T12:00:00Z"
+        ]
+      },
+      "ok": true,
+      "failures": []
+    },
+    {
+      "name": "a dead man's switch that has not fired",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "person": "wife"
+        },
+        "liveness": {
+          "person": "me",
+          "after_days": 30
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          }
+        ],
+        "last_seen": {
+          "me": "2026-11-20T00:00:00Z"
+        }
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "liveness",
+          "code": "checked_in"
+        }
+      ]
+    },
+    {
+      "name": "a dead man's switch that has fired",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "person": "wife"
+        },
+        "liveness": {
+          "person": "me",
+          "after_days": 30
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          }
+        ],
+        "last_seen": {
+          "me": "2026-10-20T00:00:00Z"
+        }
+      },
+      "ok": true,
+      "failures": []
+    },
+    {
+      "name": "no check-in record",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "person": "wife"
+        },
+        "liveness": {
+          "person": "me",
+          "after_days": 30
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "liveness",
+          "code": "no_check_in"
+        }
+      ]
+    },
+    {
+      "name": "near the place, by weak evidence",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "place": {
+          "strength": "weak",
+          "who": "requester",
+          "weak": {
+            "lat_e6": 41878100,
+            "lon_e6": -87629800,
+            "radius_m": 200
+          }
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ],
+        "place": {
+          "locations": {
+            "me": {
+              "lat": 41.8789,
+              "lon": -87.6299
+            }
+          }
+        }
+      },
+      "ok": true,
+      "failures": []
+    },
+    {
+      "name": "an approver away from the place",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "place": {
+          "strength": "weak",
+          "who": "each_approver",
+          "weak": {
+            "lat_e6": 41878100,
+            "lon_e6": -87629800,
+            "radius_m": 200
+          }
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ],
+        "place": {
+          "locations": {
+            "wife": {
+              "lat": 41.8789,
+              "lon": -87.6299
+            },
+            "brother": {
+              "lat": 41.9,
+              "lon": -87.6299
+            }
+          }
+        }
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "place",
+          "code": "not_at_place"
+        }
+      ]
+    },
+    {
+      "name": "one person with two authenticators",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "any": [
+            {
+              "threshold": 2,
+              "of": [
+                {
+                  "person": "a"
+                },
+                {
+                  "person": "b"
+                },
+                {
+                  "person": "c"
+                }
+              ]
+            },
+            {
+              "person": "d",
+              "factors": {
+                "all": [
+                  {
+                    "authenticator": "phone"
+                  },
+                  {
+                    "authenticator": "key"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "x",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "d",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          }
+        ]
+      },
+      "ok": true,
+      "failures": []
+    },
+    {
+      "name": "nested groups not yet satisfied",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "any": [
+                {
+                  "person": "a"
+                },
+                {
+                  "person": "b"
+                }
+              ]
+            },
+            {
+              "any": [
+                {
+                  "person": "c"
+                },
+                {
+                  "person": "d"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "x",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "a",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "b",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "people",
+          "code": "approvals_missing"
+        }
+      ]
+    },
+    {
+      "name": "nested groups satisfied",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "any": [
+                {
+                  "person": "a"
+                },
+                {
+                  "person": "b"
+                }
+              ]
+            },
+            {
+              "any": [
+                {
+                  "person": "c"
+                },
+                {
+                  "person": "d"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "x",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "b",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "d",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": true,
+      "failures": []
+    },
+    {
+      "name": "no purpose",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "  ",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "purpose",
+          "code": "purpose_missing"
+        }
+      ]
+    },
+    {
+      "name": "no purpose, and none needed",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "purpose": "optional"
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ]
+      },
+      "ok": true,
+      "failures": []
+    },
+    {
+      "name": "vetoed during the wait",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "wait": {
+          "min_seconds": 600
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ],
+        "vetoes": [
+          {
+            "person": "me",
+            "at": "2026-12-07T16:05:00Z"
+          }
+        ]
+      },
+      "ok": false,
+      "failures": [
+        {
+          "requirement": "wait",
+          "code": "vetoed"
+        }
+      ]
+    },
+    {
+      "name": "a veto where vetoes are off",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "wait": {
+          "min_seconds": 600,
+          "veto": "none"
+        }
+      },
+      "evidence": {
+        "now": "2026-12-07T16:30:00Z",
+        "opened_at": "2026-12-07T16:00:00Z",
+        "requester": "me",
+        "purpose": "Pay the property tax",
+        "approvals": [
+          {
+            "person": "wife",
+            "answer": "approve",
+            "at": "2026-12-07T16:01:00Z"
+          },
+          {
+            "person": "brother",
+            "answer": "approve",
+            "at": "2026-12-07T16:02:00Z"
+          }
+        ],
+        "vetoes": [
+          {
+            "person": "me",
+            "at": "2026-12-07T16:05:00Z"
+          }
+        ]
+      },
+      "ok": true,
+      "failures": []
     }
   ]
 }

@@ -15,7 +15,7 @@ import { describeProcedure, effectiveTree, validateProcedure } from '../packages
 import { coefficients, leaves, share } from '../packages/core/src/sharing.js';
 import { seal } from '../packages/core/src/hpke.js';
 import { deriveLeafKey, wrapShare } from '../packages/core/src/keys.js';
-import { appendEntry } from '../packages/core/src/audit.js';
+import { appendEntry, verifyChain } from '../packages/core/src/audit.js';
 import { classifyChange } from '../packages/core/src/changes.js';
 import { evaluateRequest } from '../packages/core/src/evaluate.js';
 import { checkStatement, matchingNumber, requestDigest, validateRequest } from '../packages/core/src/statements.js';
@@ -95,7 +95,25 @@ function auditVectors() {
   ];
   const entries = [];
   for (const event of events) entries.push(appendEntry(entries.at(-1) || null, event));
-  return { entries };
+  // Runs a checker must accept or refuse, with the head a client remembered.
+  const [a, b, c] = entries;
+  const runs = [
+    ['the whole chain', entries],
+    ['a later run extending a remembered head', [b, c], { seq: a.seq, hash: a.hash }],
+    ['a run containing the remembered head', entries, { seq: b.seq, hash: b.hash }],
+    ['an edited body', [a, { ...b, body: { ...b.body, answer: 'deny' } }, c]],
+    ['an entry left out', [a, c]],
+    ['a rewritten history', [b, c], { seq: a.seq, hash: 'ff'.repeat(32) }],
+    ['time going backwards', (() => { const x = appendEntry(null, events[0]); return [x, appendEntry(x, { ...events[1], at: '2026-12-07T15:00:00Z' })]; })()],
+    ['a first entry not after genesis', [{ ...a, prev: '11'.repeat(32) }]],
+  ];
+  return {
+    entries,
+    checks: runs.map(([name, run, known]) => {
+      const result = verifyChain(run, known ? { known } : {});
+      return { name, entries: run, ...(known ? { known } : {}), ok: result.ok, ...(result.ok ? { head: result.head ? { seq: result.head.seq, hash: result.head.hash } : null } : { index: result.index }) };
+    }),
+  };
 }
 
 function changeVectors() {
@@ -130,11 +148,46 @@ function evaluateVectors() {
     ['brother denies', OWNER, { ...evidence, approvals: [...evidence.approvals, { person: 'brother', answer: 'deny', at: '2026-12-07T16:20:00Z' }] }],
     ['no anchor proof', OWNER, { ...evidence, place: {} }],
     ['within the minimum wait', { ...OWNER, wait: { min_seconds: 86400 } }, evidence],
+    ...moreEvaluateCases(evidence),
   ];
   return cases.map(([name, procedure, ev]) => {
+    if (validateProcedure(procedure).length) throw new Error(`vector ${name}: the procedure is not valid`);
     const result = evaluateRequest(procedure, ev);
     return { name, procedure, evidence: ev, ok: result.ok, failures: result.failures.map((f) => ({ requirement: f.requirement, code: f.code })) };
   });
+}
+
+/** More cases, so that a second implementation is checked on every condition (R8.7, STATUS PL4). */
+function moreEvaluateCases(evidence) {
+  const two = { threshold: 2, of: people('me', 'wife', 'brother') };
+  const plain = { ...evidence, place: undefined };
+  const at = (person, time, answer = 'approve') => ({ person, answer, at: time });
+  const near = { lat_e6: 41878100, lon_e6: -87629800, radius_m: 200 };
+  return [
+    ["the requester's own approval does not count", P(two), { ...plain, approvals: [at('me', '2026-12-07T16:01:00Z'), at('wife', '2026-12-07T16:02:00Z')] }],
+    ["the requester's own approval counts when allowed", P(two, { self_approval: true }), { ...plain, approvals: [at('me', '2026-12-07T16:01:00Z'), at('wife', '2026-12-07T16:02:00Z')] }],
+    ['an approval outside the window does not count', P(two, { time: WEEKDAYS }), { ...plain, approvals: [at('wife', '2026-12-07T03:00:00Z'), at('brother', '2026-12-07T16:02:00Z')], opened_at: '2026-12-07T02:00:00Z' }],
+    ['the window applies to the release only', P(two, { time: { ...WEEKDAYS, applies_to: 'release' } }), { ...plain, approvals: [at('wife', '2026-12-07T03:00:00Z'), at('brother', '2026-12-07T16:02:00Z')], opened_at: '2026-12-07T02:00:00Z' }],
+    ['a closed date', P(two, { time: { ...WEEKDAYS, applies_to: 'release', exceptions: [{ date: '2026-12-07', closed: true }] } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')] }],
+    ['before not_before', P(two, { time: { witness: 'clock', tz: 'Etc/UTC', not_before: '2027-01-01T00:00:00Z' } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')] }],
+    ['after not_after', P(two, { time: { witness: 'clock', tz: 'America/New_York', not_after: '2026-12-07T16:15:00Z', applies_to: 'release' } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')] }],
+    ['an answer after now is ignored', P(two), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T17:00:00Z')] }],
+    ['a later answer replaces an earlier one', P(two), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z'), at('brother', '2026-12-07T16:03:00Z', 'deny')] }],
+    ['rate limited', P(two, { rate: { max: 1, per_days: 30 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], uses: ['2026-11-27T12:00:00Z'] }],
+    ['rate allows after the period', P(two, { rate: { max: 1, per_days: 30 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], uses: ['2026-10-27T12:00:00Z'] }],
+    ["a dead man's switch that has not fired", P({ person: 'wife' }, { liveness: { person: 'me', after_days: 30 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z')], last_seen: { me: '2026-11-20T00:00:00Z' } }],
+    ["a dead man's switch that has fired", P({ person: 'wife' }, { liveness: { person: 'me', after_days: 30 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z')], last_seen: { me: '2026-10-20T00:00:00Z' } }],
+    ['no check-in record', P({ person: 'wife' }, { liveness: { person: 'me', after_days: 30 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z')] }],
+    ['near the place, by weak evidence', P(two, { place: { strength: 'weak', who: 'requester', weak: near } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], place: { locations: { me: { lat: 41.8789, lon: -87.6299 } } } }],
+    ['an approver away from the place', P(two, { place: { strength: 'weak', who: 'each_approver', weak: near } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], place: { locations: { wife: { lat: 41.8789, lon: -87.6299 }, brother: { lat: 41.9, lon: -87.6299 } } } }],
+    ['one person with two authenticators', P({ any: [{ threshold: 2, of: people('a', 'b', 'c') }, { person: 'd', factors: { all: [{ authenticator: 'phone' }, { authenticator: 'key' }] } }] }), { ...plain, requester: 'x', approvals: [at('d', '2026-12-07T16:01:00Z')] }],
+    ['nested groups not yet satisfied', P({ all: [{ any: people('a', 'b') }, { any: people('c', 'd') }] }), { ...plain, requester: 'x', approvals: [at('a', '2026-12-07T16:01:00Z'), at('b', '2026-12-07T16:02:00Z')] }],
+    ['nested groups satisfied', P({ all: [{ any: people('a', 'b') }, { any: people('c', 'd') }] }), { ...plain, requester: 'x', approvals: [at('b', '2026-12-07T16:01:00Z'), at('d', '2026-12-07T16:02:00Z')] }],
+    ['no purpose', P(two), { ...plain, purpose: '  ', approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')] }],
+    ['no purpose, and none needed', P(two, { purpose: 'optional' }), { ...plain, purpose: '', approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')] }],
+    ['vetoed during the wait', P(two, { wait: { min_seconds: 600 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], vetoes: [{ person: 'me', at: '2026-12-07T16:05:00Z' }] }],
+    ['a veto where vetoes are off', P(two, { wait: { min_seconds: 600, veto: 'none' } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], vetoes: [{ person: 'me', at: '2026-12-07T16:05:00Z' }] }],
+  ];
 }
 
 const REQUEST = {
@@ -177,6 +230,9 @@ function requestVectors() {
     ['denied', [no('me', 10), no('brother', 20)], 4000],
     ['vetoed', [yes('me', 10), yes('wife', 20), s('notjustme-veto/1', 'brother', 30)], 4000],
     ['expired', [yes('me', 10)], 3600 + 72 * 3600],
+    ['a withdrawal, then a new approval', [yes('me', 10), s('notjustme-withdraw/1', 'me', 20), yes('me', 30), yes('wife', 40)], 4000],
+    ['denied by one, approved by two', [no('brother', 10), yes('me', 20), yes('wife', 30)], 4000],
+    ['the requester cannot approve their own request', [yes('kid', 10), yes('me', 20)], 4000],
   ];
   return cases.map(([name, statements, after]) => {
     const now = REQUEST.opened_at + after;

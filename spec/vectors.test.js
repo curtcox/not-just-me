@@ -77,6 +77,14 @@ describe('audit vectors', () => {
     for (const entry of entries) expect(entryHash(entry)).toBe(entry.hash);
     expect(verifyChain(entries).ok).toBe(true);
   });
+  for (const c of load('audit.json').checks) {
+    it(`checks a run: ${c.name}`, () => {
+      const result = verifyChain(c.entries, c.known ? { known: c.known } : {});
+      expect(result.ok).toBe(c.ok);
+      if (c.ok) expect(result.head ? { seq: result.head.seq, hash: result.head.hash } : null).toEqual(c.head);
+      else expect(result.index).toBe(c.index);
+    });
+  }
 });
 
 describe('change vectors', () => {

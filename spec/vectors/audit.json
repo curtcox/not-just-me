@@ -36,5 +36,288 @@
       },
       "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
     }
+  ],
+  "checks": [
+    {
+      "name": "the whole chain",
+      "entries": [
+        {
+          "seq": 0,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "at": "2026-12-07T16:00:00Z",
+          "kind": "request.opened",
+          "body": {
+            "request": "req_1",
+            "purpose": "Pay the property tax"
+          },
+          "hash": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873"
+        },
+        {
+          "seq": 1,
+          "prev": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873",
+          "at": "2026-12-07T16:05:00Z",
+          "kind": "approval.received",
+          "body": {
+            "request": "req_1",
+            "person": "wife",
+            "answer": "approve"
+          },
+          "hash": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe"
+        },
+        {
+          "seq": 2,
+          "prev": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe",
+          "at": "2026-12-07T16:30:00Z",
+          "kind": "share.released",
+          "body": {
+            "request": "req_1",
+            "holder": "vault"
+          },
+          "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+        }
+      ],
+      "ok": true,
+      "head": {
+        "seq": 2,
+        "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+      }
+    },
+    {
+      "name": "a later run extending a remembered head",
+      "entries": [
+        {
+          "seq": 1,
+          "prev": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873",
+          "at": "2026-12-07T16:05:00Z",
+          "kind": "approval.received",
+          "body": {
+            "request": "req_1",
+            "person": "wife",
+            "answer": "approve"
+          },
+          "hash": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe"
+        },
+        {
+          "seq": 2,
+          "prev": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe",
+          "at": "2026-12-07T16:30:00Z",
+          "kind": "share.released",
+          "body": {
+            "request": "req_1",
+            "holder": "vault"
+          },
+          "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+        }
+      ],
+      "known": {
+        "seq": 0,
+        "hash": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873"
+      },
+      "ok": true,
+      "head": {
+        "seq": 2,
+        "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+      }
+    },
+    {
+      "name": "a run containing the remembered head",
+      "entries": [
+        {
+          "seq": 0,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "at": "2026-12-07T16:00:00Z",
+          "kind": "request.opened",
+          "body": {
+            "request": "req_1",
+            "purpose": "Pay the property tax"
+          },
+          "hash": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873"
+        },
+        {
+          "seq": 1,
+          "prev": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873",
+          "at": "2026-12-07T16:05:00Z",
+          "kind": "approval.received",
+          "body": {
+            "request": "req_1",
+            "person": "wife",
+            "answer": "approve"
+          },
+          "hash": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe"
+        },
+        {
+          "seq": 2,
+          "prev": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe",
+          "at": "2026-12-07T16:30:00Z",
+          "kind": "share.released",
+          "body": {
+            "request": "req_1",
+            "holder": "vault"
+          },
+          "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+        }
+      ],
+      "known": {
+        "seq": 1,
+        "hash": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe"
+      },
+      "ok": true,
+      "head": {
+        "seq": 2,
+        "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+      }
+    },
+    {
+      "name": "an edited body",
+      "entries": [
+        {
+          "seq": 0,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "at": "2026-12-07T16:00:00Z",
+          "kind": "request.opened",
+          "body": {
+            "request": "req_1",
+            "purpose": "Pay the property tax"
+          },
+          "hash": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873"
+        },
+        {
+          "seq": 1,
+          "prev": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873",
+          "at": "2026-12-07T16:05:00Z",
+          "kind": "approval.received",
+          "body": {
+            "request": "req_1",
+            "person": "wife",
+            "answer": "deny"
+          },
+          "hash": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe"
+        },
+        {
+          "seq": 2,
+          "prev": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe",
+          "at": "2026-12-07T16:30:00Z",
+          "kind": "share.released",
+          "body": {
+            "request": "req_1",
+            "holder": "vault"
+          },
+          "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+        }
+      ],
+      "ok": false,
+      "index": 1
+    },
+    {
+      "name": "an entry left out",
+      "entries": [
+        {
+          "seq": 0,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "at": "2026-12-07T16:00:00Z",
+          "kind": "request.opened",
+          "body": {
+            "request": "req_1",
+            "purpose": "Pay the property tax"
+          },
+          "hash": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873"
+        },
+        {
+          "seq": 2,
+          "prev": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe",
+          "at": "2026-12-07T16:30:00Z",
+          "kind": "share.released",
+          "body": {
+            "request": "req_1",
+            "holder": "vault"
+          },
+          "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+        }
+      ],
+      "ok": false,
+      "index": 1
+    },
+    {
+      "name": "a rewritten history",
+      "entries": [
+        {
+          "seq": 1,
+          "prev": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873",
+          "at": "2026-12-07T16:05:00Z",
+          "kind": "approval.received",
+          "body": {
+            "request": "req_1",
+            "person": "wife",
+            "answer": "approve"
+          },
+          "hash": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe"
+        },
+        {
+          "seq": 2,
+          "prev": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe",
+          "at": "2026-12-07T16:30:00Z",
+          "kind": "share.released",
+          "body": {
+            "request": "req_1",
+            "holder": "vault"
+          },
+          "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+        }
+      ],
+      "known": {
+        "seq": 0,
+        "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "ok": false,
+      "index": 0
+    },
+    {
+      "name": "time going backwards",
+      "entries": [
+        {
+          "seq": 0,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "at": "2026-12-07T16:00:00Z",
+          "kind": "request.opened",
+          "body": {
+            "request": "req_1",
+            "purpose": "Pay the property tax"
+          },
+          "hash": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873"
+        },
+        {
+          "seq": 1,
+          "prev": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873",
+          "at": "2026-12-07T15:00:00Z",
+          "kind": "approval.received",
+          "body": {
+            "request": "req_1",
+            "person": "wife",
+            "answer": "approve"
+          },
+          "hash": "d6fbf8874b89638d50b681fe9a7c1a1df256dcea2f82d6dc795566efb9277034"
+        }
+      ],
+      "ok": false,
+      "index": 1
+    },
+    {
+      "name": "a first entry not after genesis",
+      "entries": [
+        {
+          "seq": 0,
+          "prev": "1111111111111111111111111111111111111111111111111111111111111111",
+          "at": "2026-12-07T16:00:00Z",
+          "kind": "request.opened",
+          "body": {
+            "request": "req_1",
+            "purpose": "Pay the property tax"
+          },
+          "hash": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873"
+        }
+      ],
+      "ok": false,
+      "index": 0
+    }
   ]
 }
