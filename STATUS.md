@@ -99,3 +99,15 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 | M2 | Store accounts, privacy forms, account deletion, export compliance, screenshots | ⬜ |
 | M3 | TestFlight external testing and Play closed testing (after PL8) | ⬜ |
 | M4 | App Store and Play Store release | ⬜ |
+
+## Requests from other apps: Fragment Kit
+
+Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). Nothing built.
+
+| ID | Item | State |
+|----|------|-------|
+| K1 | CORS preflight for requests from DBA's frame (explicit allowed headers) | ⬜ |
+| K2 | Approvers see the requesting app's origin (`requested_by`) | ⬜ |
+| K3 | DBA grant resources `secret:<id>` for `notjustme:request` | ⬜ |
+| K4 | Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest (needs DBA B20) | ⬜ |
+| K5 | Embeddable requester frame that reveals a short value to the embedding app once; **owner decision first** | ⬜ |
