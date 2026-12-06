@@ -108,9 +108,9 @@ Worker, the witness, the browser and the native shells.
 5. **Use in place** (D4): the secret is a private key `x` that is shared directly and never assembled.
    - *Decryption*: each holder returns `R·xᵢ` instead of its share, and the requester combines the
      parts with the scheme's coefficients. This works for any linear scheme.
-   - *Signing* (threshold Schnorr in the style of FROST, for Ed25519 or secp256k1) over a general access
-     structure is the riskiest item in the plan. Spike S3 decides what ships: general structures, flat
-     thresholds only, or (no-go) signing deferred.
+   - *Signing*: FROST with per-session share scaling gives standard Ed25519 signatures over any
+     access structure (spike S3, GO: [`done/spike-s3-threshold-signing.md`](../done/spike-s3-threshold-signing.md)).
+     secp256k1 Schnorr is likely to work the same way. Threshold ECDSA is out of scope for now.
    - Keys can be *generated distributedly*, so the key never existed anywhere, or *imported*. An
      imported key is labelled "existed on the creator's device once".
 6. **Documents**: encrypted in chunks with AES-256-GCM, stored in R2, and released whole after a

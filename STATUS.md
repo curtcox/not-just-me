@@ -26,7 +26,7 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 |----|------|-------|
 | S1 | Spike: WebAuthn PRF and backup flags across browsers and security keys | 🟨 GO in Chromium (CI regression test); **Left**: real-device matrix ([write-up](done/spike-s1-webauthn-prf.md)) |
 | S2 | Spike: re-sharing without reconstruction | ✅ GO: verifiable re-sharing with nested Feldman commitments ([write-up](done/spike-s2-resharing.md)) |
-| S3 | Spike: threshold signing over general access structures | ⬜ |
+| S3 | Spike: threshold signing over general access structures | ✅ GO for Ed25519 (standard signatures, any structure); ECDSA no-go for now ([write-up](done/spike-s3-threshold-signing.md)) |
 | S4 | Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) | ⬜ |
 | S5 | Spike: anchor-mode proximity by QR code and Web Bluetooth | ⬜ |
 | S6 | `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol | 🟨 procedure.md, sharing.md, keys.md, changes.md drafted |
