@@ -63,6 +63,12 @@ Node 22+. `npm install` (an `.npmrc` sets `legacy-peer-deps`, and `prepare` enab
 | `node scripts/register-audience.mjs --env production --dry-run` | Show the DBA audience registration (docs/ops/setup.md §3). |
 | `npm run status` | List STATUS rows that are not done. |
 
+## Git
+
+This repository uses **SHA-256 object IDs** (`git rev-parse --show-object-format` prints `sha256`).
+`actions/checkout` cannot fetch it, so every workflow checks out with plain `git` (`git init
+--object-format=sha256`, then fetch `$GITHUB_SHA`). Copy that step into any new workflow.
+
 ## Conventions
 
 Follow DBA's conventions unless a decision here says otherwise: ES modules, JSDoc on exports, tests
