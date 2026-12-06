@@ -11,7 +11,7 @@ export function message(event, { label, requester, kind }, url, { watched = fals
   const what = noticeText(label, 48);
   const who = noticeText(requester, 40);
   const texts = {
-    opened: kind === 'drill' ? `${who} started a drill for ${what}` : watched ? `${who} asks to use ${what}. If you are well, open this to check in and stop it.` : `${who} asks to use ${what}`,
+    opened: kind === 'change' ? `${who} proposes a change to ${what}` : kind === 'drill' ? `${who} started a drill for ${what}` : watched ? `${who} asks to use ${what}. If you are well, open this to check in and stop it.` : `${who} asks to use ${what}`,
     ready: `Approved: you can ${kind === 'drill' ? 'finish the drill for' : 'reveal'} ${what}`,
     closed: `Your request for ${what} has ended`,
     released: `${who} used ${what}`,

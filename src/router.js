@@ -43,6 +43,7 @@ export const ROUTES = [
   { method: 'POST', path: `${R}/cancel`, access: ACCESS.REQUEST, handler: 'request-cancel' },
   { method: 'POST', path: `${R}/release`, access: ACCESS.REQUEST, handler: 'request-release' },
   { method: 'POST', path: `${R}/rekey`, access: ACCESS.REQUEST, handler: 'request-rekey' },
+  { method: 'POST', path: `${R}/change`, access: ACCESS.MANAGE, handler: 'request-change' },
 ];
 const MAX_BODY = 64 * 1024;
 

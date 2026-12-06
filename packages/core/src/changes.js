@@ -227,6 +227,40 @@ export function classifyChange(before, after) {
  * @param {ReturnType<typeof classifyChange>} result
  * @param {{weakening_days?: number, removal_days?: number}} [fixed]
  */
+/**
+ * How a change request is judged (D10, P4): under the current version, with the wait the change
+ * needs and any custodian able to veto during it. When the change removes people, the remaining
+ * custodians approve it (the proposed `require`), and a removed person's veto alone does not stop it.
+ * Proposing a change is its proposer's approval of it; without that, a procedure such as "all of us"
+ * could never change (P1 is about uses, not changes).
+ * The vault and the time witness both judge change requests with this.
+ * @param {any} current the procedure as it stands
+ * @param {any} proposed
+ * @param {{weakening_days?: number, removal_days?: number}} [fixed]
+ */
+export function changeRules(current, proposed, fixed) {
+  const result = classifyChange(current, proposed);
+  const wait_seconds = Math.max(requiredWaitDays(result, fixed) * 86400, current.wait?.min_seconds || 0);
+  const removed = result.removed_people;
+  const procedure = {
+    ...current,
+    ...(removed.length ? { require: proposed.require } : {}),
+    self_approval: true,
+    ...(wait_seconds ? { wait: { min_seconds: wait_seconds, veto: result.class === 'weakening' ? 'any_custodian' : (current.wait?.veto ?? 'any_custodian') } } : {}),
+  };
+  /**
+   * The statements that count: the proposer's approval as of the request, and every statement but a
+   * removed person's veto.
+   * @param {any[]} all accepted payloads
+   * @param {{requester: string, opened_at: number}} request
+   */
+  const statements = (all, { requester, opened_at }) => [
+    { typ: 'notjustme-answer/1', person: requester, answer: 'approve', iat: opened_at, jti: 'proposal' },
+    ...all.filter((s) => !(s.typ === 'notjustme-veto/1' && removed.includes(s.person))),
+  ];
+  return { ...result, wait_seconds, procedure, statements };
+}
+
 export function requiredWaitDays(result, { weakening_days = 7, removal_days = 30 } = {}) {
   if (result.class !== 'weakening') return 0;
   return result.removed_people.length ? Math.max(removal_days, weakening_days) : weakening_days;

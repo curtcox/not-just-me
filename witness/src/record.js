@@ -11,6 +11,7 @@ import { unwrapShare, wrapShare } from '../../packages/core/src/keys.js';
 import { releaseKey } from '../../packages/core/src/vault-crypto.js';
 import { requestDigest, validateRequest } from '../../packages/core/src/statements.js';
 import { requestState } from '../../packages/core/src/requests.js';
+import { changeRules } from '../../packages/core/src/changes.js';
 import { digestOf, receiptPayload, witnessReleasePayload, witnessSign } from '../../packages/core/src/witness-protocol.js';
 import { check } from '../../src/vault/errors.js';
 import { isVersionUrl, statementUrl, verifyEvidence } from '../../src/evidence.js';
@@ -61,9 +62,13 @@ export class WitnessRecord {
     const signed = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest, url: isVersionUrl(this.context.vaultOrigin, doc.secret) });
     check(signed.ok, 403, 'bad_evidence', `The version statement does not check out: ${signed.reason}`);
     check(evidence.payload.typ === 'notjustme-version/1' && doc.custodians[evidence.payload.person] === signed.account, 403, 'not_custodian', 'The version must be signed by one of its custodians');
-    if (doc.version > 1) {
-      const previous = await this.version(doc.version - 1);
-      check(sameDoc(previous.doc, doc), 409, 'changed', 'Procedure changes arrive in phase 4');
+    const previous = doc.version > 1 ? await this.storage.get(`v:${pad(doc.version - 1)}`) : null;
+    // A procedure change must be one this witness released a change request for (spec/witness.md §4).
+    // A witness new to the secret (a time condition just added, a strengthening) has nothing to compare.
+    if (previous && !sameDoc(previous.doc, doc)) {
+      const approved = await this.storage.get(`change:${pad(doc.version - 1)}`);
+      check(approved === digestOf(doc.procedure), 409, 'changed', 'This witness did not release a change to that procedure');
+      check(Object.entries(doc.custodians).every(([p, a]) => previous.doc.custodians[p] === a), 409, 'changed', 'A change may not add or swap custodians');
     }
     await this.storage.put(`v:${pad(doc.version)}`, { doc, digest, evidence, accepted_at: new Date(this.context.now()).toISOString() });
     return { accepted: doc.version, digest };
@@ -72,14 +77,16 @@ export class WitnessRecord {
   /**
    * Timestamps a request as it opens (spec/witness.md §2).
    * @param {any} partial the request without opened_at
+   * @param {any} [proposal] for a change request, the procedure it proposes
    */
-  async receipt(partial) {
+  async receipt(partial, proposal) {
     const request = { ...partial, opened_at: this.nowSeconds() };
     check(request.secret === this.secret, 400, 'wrong_secret', 'The request is for another secret');
     check(!validateRequest(request).length, 400, 'bad_request', 'The request is not valid');
     await this.version(request.procedure_version);
+    if (request.kind === 'change') check(proposal && digestOf(proposal) === request.proposal, 400, 'bad_proposal', 'Send the procedure the change proposes');
     const digest = requestDigest(request);
-    await this.storage.put(`r:${digest}`, { request, statements: [], released_at: null });
+    await this.storage.put(`r:${digest}`, { request, proposal: request.kind === 'change' ? proposal : null, statements: [], released_at: null });
     const payload = receiptPayload({ witness: this.context.keys.id, digest, opened_at: request.opened_at });
     return { opened_at: request.opened_at, digest, signature: witnessSign(payload, this.context.keys.signSecret) };
   }
@@ -132,8 +139,15 @@ export class WitnessRecord {
     const uses = (await this.storage.get('uses')) || [];
     // Place is the anchor's or the vault's to judge, and check-ins the vault's; everything else is
     // judged here too.
-    const { place: _place, liveness: _liveness, ...procedure } = doc.procedure;
-    const result = requestState({ procedure, request: r.request, statements: [...seen.values()], now: this.nowSeconds(), uses });
+    let procedure = doc.procedure;
+    let payloads = [...seen.values()];
+    if (r.request.kind === 'change') {
+      const rules = changeRules(doc.procedure, r.proposal);
+      procedure = rules.procedure;
+      payloads = rules.statements(payloads, r.request);
+    }
+    const { place: _place, liveness: _liveness, ...judged } = procedure;
+    const result = requestState({ procedure: judged, request: r.request, statements: payloads, now: this.nowSeconds(), uses });
     check(result.state === 'ready', 409, 'not_ready', `The witness says the request is ${result.state}`, { failures: result.failures.map(({ requirement, code, message }) => ({ requirement, code, message })) });
     const leaf = leaves(effectiveTree(doc.procedure)).find((l) => l.holder === `time:${this.context.keys.id}`);
     const where = { secret: doc.secret, version: doc.version, path: leaf.path };
@@ -152,7 +166,8 @@ export class WitnessRecord {
     const payload = witnessReleasePayload({ witness: this.context.keys.id, digest, path: leaf.path, wrapped: out });
     r.released = { ...payload, signature: witnessSign(payload, this.context.keys.signSecret) };
     await this.storage.put(`r:${digest}`, r);
-    if (r.request.kind !== 'drill') await this.storage.put('uses', [...uses, r.released_at]);
+    if (r.request.kind === 'change') await this.storage.put(`change:${pad(doc.version)}`, r.request.proposal);
+    else if (r.request.kind !== 'drill') await this.storage.put('uses', [...uses, r.released_at]);
     return r.released;
   }
 }

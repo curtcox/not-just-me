@@ -47,7 +47,7 @@ export async function handleWitness(request, env, overrides = {}) {
     }
     const record = overrides.record ? overrides.record(secret) : recordStub(env, secret);
     if (found.name === 'version') return json(await record.acceptVersion(body));
-    if (found.name === 'receipt') return json(await record.receipt(body.request));
+    if (found.name === 'receipt') return json(await record.receipt(body.request, body.proposal));
     if (found.name === 'statement') return json(await record.statement(found.m[2], body.evidence));
     return json(await record.release(found.m[2], body));
   } catch (error) {

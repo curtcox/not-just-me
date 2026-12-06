@@ -59,6 +59,28 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return { ...opened, eph };
   }
 
+  /** Proposes a procedure change (spec/changes.md §2). */
+  async function proposeChange(who, id, procedure, { purpose = 'A change' } = {}) {
+    const eph = generateKeyPair();
+    const opened = await who.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'change', purpose, ephemeral_key: bytesToHex(eph.publicKey), proposal: procedure } });
+    return { ...opened, eph, procedure };
+  }
+
+  /** The proposer's last step: take the release, open the value, and deal the new version. */
+  async function applyChange(who, id, opened) {
+    // The proposer adds their own shares, which the remaining holders may need.
+    const view = (await who.call('GET', `/api/v1/secrets/${id}/requests/${opened.body.digest}`)).body;
+    const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
+    if (mine.length && !view.released_by.includes(`person:${view.me}`)) {
+      const wrapped = Object.fromEntries(mine.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest: opened.body.digest })]));
+      await statement(who, id, opened.body.digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
+    }
+    const { released, bytes } = await reveal(who, id, opened);
+    if (released.status !== 200) return released;
+    const me = (await who.call('GET', `/api/v1/secrets/${id}`)).body.me;
+    return commitVersion(who, me, `/api/v1/secrets/${id}/requests/${opened.body.digest}/change`, { id, version: released.body.version + 1, procedure: opened.procedure, value: bytes });
+  }
+
   /** Signs and sends one statement for a request. */
   async function statement(who, id, digest, payload) {
     const full = { aud: audience, request: digest, iat: now(), jti: crypto.randomUUID(), device: who.device.id, ...payload };
@@ -89,5 +111,5 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return commitVersion(who, me, `/api/v1/secrets/${id}/requests/${digest}/rekey`, { id, version, procedure, value });
   }
 
-  return { call, person, createSecret, commitVersion, openRequest, statement, approve, reveal, rekey };
+  return { call, person, createSecret, commitVersion, openRequest, proposeChange, applyChange, statement, approve, reveal, rekey };
 }

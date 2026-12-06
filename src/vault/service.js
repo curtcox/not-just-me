@@ -114,6 +114,10 @@ export const VAULT_HANDLERS = {
     defer(notify(env, deps, params.id, params.digest, 'released'));
     return released;
   },
+  'request-change': async ({ auth, params, body, deps }) => {
+    const record = deps.secret(secretId(params));
+    return record.applyChange(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
+  },
   'request-rekey': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
     return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));

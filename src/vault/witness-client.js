@@ -54,7 +54,7 @@ export function witnessClient(env, { fetch = (...args) => globalThis.fetch(...ar
       return keys;
     },
     acceptVersion: (id, secret, body) => call(id, `/v1/secrets/${secret}/versions`, body),
-    receipt: (id, secret, request) => call(id, `/v1/secrets/${secret}/receipts`, { request }),
+    receipt: (id, secret, request, proposal) => call(id, `/v1/secrets/${secret}/receipts`, { request, ...(proposal ? { proposal } : {}) }),
     release: (id, secret, digest, body) => call(id, `/v1/secrets/${secret}/requests/${digest}/release`, body),
   };
 }

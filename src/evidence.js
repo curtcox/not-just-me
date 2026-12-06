@@ -16,8 +16,8 @@ import { statementDigest } from './auth.js';
 export const statementUrl = (origin, secret, digest) => `${origin}/api/v1/secrets/${secret}/requests/${digest}/statements`;
 /** The URL a version statement is sent to with its version. */
 export const versionUrl = (origin, secret) => `${origin}/api/v1/secrets/${secret}/versions`;
-/** Where a version statement may be sent: with the first version, or with a re-key after a reveal. */
-export const isVersionUrl = (origin, secret) => (url) => url === versionUrl(origin, secret) || (typeof url === 'string' && url.startsWith(`${origin}/api/v1/secrets/${secret}/requests/`) && /^[A-Za-z0-9_-]{1,128}\/rekey$/.test(url.slice(`${origin}/api/v1/secrets/${secret}/requests/`.length)));
+/** Where a version statement may be sent: with the first version, a re-key after a reveal, or an applied change. */
+export const isVersionUrl = (origin, secret) => (url) => url === versionUrl(origin, secret) || (typeof url === 'string' && url.startsWith(`${origin}/api/v1/secrets/${secret}/requests/`) && /^[A-Za-z0-9_-]{1,128}\/(rekey|change)$/.test(url.slice(`${origin}/api/v1/secrets/${secret}/requests/`.length)));
 
 /**
  * Checks one piece of evidence as of the time it was signed, and that its credential is not revoked

@@ -14,6 +14,8 @@ import { receiversOf, releaseKey } from '../../packages/core/src/vault-crypto.js
 import { checkStatement, matchingNumber, requestDigest, validateRequest, KINDS } from '../../packages/core/src/statements.js';
 import { FINAL, requestState } from '../../packages/core/src/requests.js';
 import { check, VaultError } from './errors.js';
+import { checkProposal, judging, proposalView } from './changes.js';
+import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, checkWitnessRelease, evidenceForWitness, versionEvidence } from './witnessing.js';
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -257,13 +259,22 @@ export class SecretRecord {
    * Opens a request (spec/statements.md §1).
    * @param {string} account
    * @param {string} device the requesting DBA device
-   * @param {{kind: string, purpose: string, ephemeral_key: string}} input
+   * @param {{kind: string, purpose: string, ephemeral_key: string, proposal?: any}} input proposal: the procedure a change proposes
    */
-  async open(account, device, { kind, purpose, ephemeral_key }) {
+  async open(account, device, { kind, purpose, ephemeral_key, proposal }) {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     check(meta.status === 'active', 409, 'not_active', 'The secret has no version yet');
-    check(KINDS.includes(kind) && ['reveal', 'drill'].includes(kind), 400, 'bad_kind', 'Phase 2 supports reveal and drill requests');
+    check(KINDS.includes(kind) && ['reveal', 'drill', 'change'].includes(kind), 400, 'bad_kind', 'Requests may reveal, drill or change the procedure');
+    const current = await this.version(meta.version);
+    let proposed = null;
+    if (kind === 'change') {
+      // One change at a time, so concurrent changes cannot combine into something nobody approved (R7.8).
+      for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
+        if (r.request.kind === 'change' && !FINAL.includes((await this.stateOf(meta, r)).state)) check(false, 409, 'change_pending', 'Another change is pending; it must end first');
+      }
+      proposed = checkProposal({ meta, current: current.procedure, proposed: proposal, witnesses: this.context.witness.list().map((w) => w.id) });
+    }
     let open = 0;
     for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
       if (r.request.requester === me && !FINAL.includes((await this.stateOf(meta, r)).state)) open++;
@@ -272,20 +283,21 @@ export class SecretRecord {
     let request = {
       format: 'notjustme-request/1', secret: meta.id, procedure_version: meta.version, kind, purpose: typeof purpose === 'string' ? purpose.trim() : purpose,
       requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / 1000), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
+      ...(proposed ? { proposal: digestOf(proposed.procedure) } : {}),
     };
     const problems = validateRequest(request);
     check(!problems.length, 400, 'bad_request', 'The request is not valid', { problems });
     // With a time witness, the witness's clock fixes when the request opened (spec/witness.md §2).
-    const { time } = (await this.version(meta.version)).procedure;
+    const { time } = current.procedure;
     let receipt = null;
     if (time) {
       const { opened_at: _ignored, ...partial } = request;
-      receipt = await this.context.witness.receipt(time.witness, meta.id, partial);
+      receipt = await this.context.witness.receipt(time.witness, meta.id, partial, proposed?.procedure);
       request = applyReceipt(request, receipt, time.witness, (await this.context.witness.keys(time.witness)).sign_key);
     }
     const digest = requestDigest(request);
-    await this.storage.put(`r:${digest}`, { request, digest, receipt, statements: [], releases: {}, released_at: null, cancelled_at: null });
-    await this.log(meta, 'request.opened', { digest, requester: me, kind, purpose: request.purpose, version: meta.version });
+    await this.storage.put(`r:${digest}`, { request, digest, receipt, proposal: proposed, statements: [], releases: {}, released_at: null, cancelled_at: null });
+    await this.log(meta, 'request.opened', { digest, requester: me, kind, purpose: request.purpose, version: meta.version, ...(proposed ? { proposal: request.proposal, class: proposed.class, wait_seconds: proposed.wait_seconds, removed: proposed.removed_people } : {}) });
     await this.storage.put('meta', meta);
     return this.requestView(account, digest);
   }
@@ -302,7 +314,8 @@ export class SecretRecord {
     // A check-in, or the secret's creation, is a sign of life (STATUS W3).
     const last_seen = Object.fromEntries(Object.keys(meta.custodians).map((p) => [p, meta.checkins?.[p] || meta.created_at]));
     const anchored = Object.values(r.releases).some((x) => x.holder === `place:${v.procedure.place?.anchor}`);
-    const result = requestState({ procedure: v.procedure, request: r.request, statements: r.statements.map((s) => s.payload), place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names: Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name])) });
+    const judged = judging(v.procedure, r, r.statements.map((s) => s.payload));
+    const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names: Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name])) });
     return { ...result, version: v };
   }
 
@@ -332,6 +345,7 @@ export class SecretRecord {
       answers: r.statements.filter((s) => s.payload.typ !== 'notjustme-release/1').map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, jti: s.payload.jti } : {}) })),
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
       description: describeProcedure(version.procedure, names),
+      proposal: proposalView(r.proposal, names),
       me, my_shares: version.shares.filter((s) => s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account),
     };
   }
@@ -429,7 +443,9 @@ export class SecretRecord {
     check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
     const tree = effectiveTree(version.procedure);
     const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
-    const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === `place:${version.procedure.place?.anchor}`);
+    // A change's proposer may add their own shares: the remaining holders may need them (spec/changes.md §2).
+    const own = r.request.kind === 'change' ? `person:${r.request.requester}` : null;
+    const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === own || x.holder === `place:${version.procedure.place?.anchor}`);
     const time = version.procedure.time;
     const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
     const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p)]);
@@ -450,7 +466,8 @@ export class SecretRecord {
       const value = unwrapShare(this.context.vault.secretKey, hexToBytes(own.wrapped), { ...where, key: own.key });
       const mine = bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { ...where, key: releaseKey(digest) }));
       releases = [{ path: own.path, holder: 'vault', wrapped: mine }, ...(witnessed ? [{ path: witnessed.path, holder: timeLeaf.holder, wrapped: witnessed.wrapped }] : []), ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
-      meta.uses.push({ at: r.released_at, digest });
+      // A change is not a use of the secret for rate limits, though its proposer sees the value.
+      if (r.request.kind !== 'change') meta.uses.push({ at: r.released_at, digest });
     }
     await this.storage.put(`r:${digest}`, r);
     await this.log(meta, r.request.kind === 'drill' ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder) });
@@ -472,5 +489,20 @@ export class SecretRecord {
     const current = await this.version(meta.version);
     check(JSON.stringify(dealing.procedure) === JSON.stringify(current.procedure), 400, 'procedure_changed', 'Re-keying keeps the procedure');
     return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `rekey after ${digest}`, auth);
+  }
+
+  /**
+   * Applies a released change (spec/changes.md §2): its proposer deals the next version under the
+   * proposed procedure, within an hour, and before anything else changes the secret.
+   */
+  async applyChange(account, digest, dealing, peopleKeys, auth) {
+    const meta = await this.meta();
+    const me = this.personOf(meta, account);
+    const r = await this.loadRequest(digest);
+    check(r.request.kind === 'change' && r.request.requester === me && r.released_at, 403, 'not_allowed', 'Only the proposer applies a change, once it is released');
+    check(this.context.now() - Date.parse(r.released_at) <= REKEY_WINDOW_MS, 409, 'too_late', 'A change must be applied within an hour of its release');
+    check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
+    check(digestOf(dealing.procedure || {}) === r.request.proposal, 400, 'not_the_proposal', 'The new version must use exactly the procedure that was approved');
+    return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `change ${digest}`, auth);
   }
 }

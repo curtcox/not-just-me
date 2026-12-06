@@ -12,7 +12,7 @@ import { canonicalJson } from './audit.js';
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 
 export const REQUEST_FORMAT = 'notjustme-request/1';
-export const KINDS = ['reveal', 'decrypt', 'sign', 'document', 'drill'];
+export const KINDS = ['reveal', 'decrypt', 'sign', 'document', 'drill', 'change'];
 /** Statement types and the members each must have, besides typ, aud, request, iat, jti, device. */
 export const STATEMENT_TYPES = {
   'notjustme-answer/1': ['person', 'answer'],
@@ -43,7 +43,9 @@ const REQUEST_MEMBERS = ['format', 'secret', 'procedure_version', 'kind', 'purpo
 export function validateRequest(request) {
   const problems = [];
   if (!request || typeof request !== 'object') return ['not an object'];
-  for (const key of Object.keys(request)) if (!REQUEST_MEMBERS.includes(key)) problems.push(`unknown member ${key}`);
+  // A change request names the procedure it proposes by digest (spec/changes.md §2).
+  for (const key of Object.keys(request)) if (!REQUEST_MEMBERS.includes(key) && !(key === 'proposal' && request.kind === 'change')) problems.push(`unknown member ${key}`);
+  if (request.kind === 'change' && !(typeof request.proposal === 'string' && /^[A-Za-z0-9_-]{43}$/.test(request.proposal))) problems.push('proposal');
   for (const key of REQUEST_MEMBERS) if (!(key in request)) problems.push(`missing ${key}`);
   if (request.format !== REQUEST_FORMAT) problems.push('format');
   if (!KINDS.includes(request.kind)) problems.push('kind');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyChange, requiredWaitDays } from './changes.js';
+import { changeRules, classifyChange, requiredWaitDays } from './changes.js';
 import { validateProcedure } from './procedure.js';
 
 const people = (...ids) => ids.map((person) => ({ person }));
@@ -129,5 +129,27 @@ describe('classifyChange: conditions', () => {
     expect(result.class).toBe('weakening');
     expect(result.strengthens).toContain('some sets of people that satisfied the procedure no longer do');
     expect(result.weakens).toContain('the time condition was removed');
+  });
+});
+
+describe('changeRules', () => {
+  const current = p({ threshold: 2, of: people('me', 'wife', 'brother') });
+  it('judges a strengthening under the current version with no wait', () => {
+    const r = changeRules(current, p({ all: people('me', 'wife', 'brother') }));
+    expect(r).toMatchObject({ class: 'strengthening', wait_seconds: 0 });
+    expect(r.procedure).toEqual({ ...current, self_approval: true });
+  });
+  it('makes a weakening wait 7 days with vetoes', () => {
+    const r = changeRules(current, p({ any: people('me', 'wife', 'brother') }));
+    expect(r).toMatchObject({ class: 'weakening', wait_seconds: 7 * 86400 });
+    expect(r.procedure.wait).toEqual({ min_seconds: 7 * 86400, veto: 'any_custodian' });
+  });
+  it("lets the remaining people approve a removal, and ignores the removed person's veto", () => {
+    const proposed = p({ any: people('me', 'wife') });
+    const r = changeRules(current, proposed);
+    expect(r).toMatchObject({ class: 'weakening', wait_seconds: 30 * 86400, removed_people: ['brother'] });
+    expect(r.procedure.require).toEqual(proposed.require);
+    const vetoes = [{ typ: 'notjustme-veto/1', person: 'brother' }, { typ: 'notjustme-veto/1', person: 'wife' }];
+    expect(r.statements(vetoes, { requester: 'me', opened_at: 5 })).toEqual([{ typ: 'notjustme-answer/1', person: 'me', answer: 'approve', iat: 5, jti: 'proposal' }, vetoes[1]]);
   });
 });
