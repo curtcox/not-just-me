@@ -2,7 +2,7 @@
 
 Requested 2026-12-06 by the Fragment Kit (`Tools-for-pages-with-state-in-URL-fragments`:
 `todo/p2pmfa_notjustme_plan.md`, asks V-1…V-5; contract draft in its `docs/contracts.md`,
-"Services, Slice C"). **Nothing built here.** The kit's owner accepted its decisions N1–N5 on
+"Services, Slice C"). **K1 and K3 are built (2026-12-06), not deployed; see STATUS.** K2 waits on DBA (FK5), K4 on DBA B20 FK3, K5 on an owner decision. The kit's owner accepted its decisions N1–N5 on
 2026-12-06. These requests fit D1–D4 and change none of them; anything that would is called
 out. Written to be picked up cold.
 
@@ -62,6 +62,22 @@ shared hosts (`github.io` and the like). Marked for rotation as every reveal is 
 This is the only place a value leaves notjustme.us for another origin; the kit side forbids
 storing, logging or putting it in URLs. Owner decision here before building: does revealing
 into another origin fit D2/T-items, and with what extra warnings?
+
+## As built (K1, K3) and what remains
+
+- K1: `preflight()` in `src/router.js`. Responses already send `access-control-allow-origin: *` and the vault
+  uses no cookies, so authority still comes only from the DBA credential and DPoP proof.
+- K3: `scopedResources()` and `authorize(…, {secret, app})` in `src/auth.js`; `APP_HANDLERS` in
+  `src/router.js`; drills only for scoped credentials in `request-open`. A scoped (app) credential cannot
+  reach `me`, billing, keys, check-in, consent, duress, documents, audit, statements or release.
+- **Remaining gap:** a frame credential for `notjustme:request` *without* resources looks exactly like the
+  person's own device, so it keeps every `person` route (account settings, check-in, consent, duress PINs,
+  billing) and may open reveals. The kit currently asks for no resources and relies on the owner narrowing
+  at DBA consent. **Closed on the kit side (2026-12-06):** the kit now requires each app to list its secrets
+  and always asks for `secret:<id>` resources. Any other DBA client that asks for `notjustme:request` without
+  resources is still treated as the person's own device.
+- K2: DBA puts no app origin in a plain-grants credential (`requested_by` stays on the enrollment record),
+  and the device name is self-asserted. Asked of DBA as B20 FK5: carry `requested_by` as a signed claim.
 
 ## Order
 

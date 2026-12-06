@@ -11,6 +11,20 @@ import { statementBytes } from '../packages/core/src/statements.js';
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 
 /** Route access levels besides `public`: any signed-in device, or one of the audience's actions. */
+/**
+ * The resources this credential's grants in our namespace are limited to, or null when some grant
+ * covers every resource (no `resources`, or `*`). A limited credential is an app's (STATUS K3): DBA
+ * lets the owner narrow `notjustme:request` to chosen secrets, `secret:<id>`.
+ * @param {any} payload
+ * @param {string} namespace
+ * @returns {string[] | null}
+ */
+export function scopedResources(payload, namespace) {
+  const ours = (Array.isArray(payload?.grants) ? payload.grants : []).filter((g) => Array.isArray(g?.actions) && g.actions.some((a) => String(a).startsWith(`${namespace}:`)));
+  if (ours.some((g) => !Array.isArray(g.resources) || g.resources.includes('*'))) return null;
+  return ours.flatMap((g) => g.resources);
+}
+
 export const ACCESS = { PERSON: 'person', REQUEST: 'request', APPROVE: 'approve', MANAGE: 'manage' };
 
 const DEFAULTS = {
@@ -54,18 +68,29 @@ export function verifierFor(env, options = {}) {
  * @param {Record<string, any>} env
  * @param {string} access one of ACCESS
  * @param {ReturnType<typeof createVerifier>} verifier
+ * @param {{secret?: string, app?: boolean}} [scope] the route's secret id, when it names one; `app` when a
+ *   secret-scoped (app) credential may use the route at all
  * @returns {Promise<{ok: true, account: string, device: string, proof: any, credential: string, proof_jws: string, url: string} | {ok: false, status: number, code: string, message?: string}>}
  */
-export async function authorize(request, env, access, verifier) {
+export async function authorize(request, env, access, verifier, { secret, app = false } = {}) {
   const auth = await verifier.authenticateRequest(request);
   if (!auth.ok) return { ok: false, status: auth.status, code: auth.code, message: auth.message };
   if (auth.kind !== 'device') return { ok: false, status: 401, code: 'device_credential_required' };
+  const { namespace } = dbaSettings(env), resource = secret === undefined ? undefined : `secret:${secret}`;
+  // K3: a credential limited to some secrets reaches only those secrets' routes, never account-wide ones.
+  const scoped = scopedResources(auth.payload, namespace);
+  if (scoped) {
+    if (!resource || !app) return { ok: false, status: 403, code: 'resource_not_granted', message: 'This device may only ask to use the secrets it was granted' };
+    if (!scoped.some((pattern) => pattern === resource || (pattern.endsWith('*') && resource.startsWith(pattern.slice(0, -1))))) {
+      return { ok: false, status: 403, code: 'resource_not_granted', message: 'This device may not use this secret' };
+    }
+  }
   if (access !== ACCESS.PERSON) {
-    const action = `${dbaSettings(env).namespace}:${access}`;
-    const decision = verifier.decide(auth.payload, { action }, { request, proof: auth.proof, confirmation: auth.confirmation });
+    const action = `${namespace}:${access}`;
+    const decision = verifier.decide(auth.payload, { action, ...(resource ? { resource } : {}) }, { request, proof: auth.proof, confirmation: auth.confirmation });
     if (!decision.allow) return { ok: false, status: decision.status || 403, code: decision.code || 'forbidden', message: `This device may not ${access}`, reasons: decision.reasons };
   }
-  return { ok: true, account: auth.payload.acct, device: auth.payload.sub, proof: auth.proof, credential: auth.credential, proof_jws: request.headers.get('DPoP'), url: `${new URL(request.url).origin}${new URL(request.url).pathname}` };
+  return { ok: true, scoped: Boolean(scoped), account: auth.payload.acct, device: auth.payload.sub, proof: auth.proof, credential: auth.credential, proof_jws: request.headers.get('DPoP'), url: `${new URL(request.url).origin}${new URL(request.url).pathname}` };
 }
 
 /**

@@ -108,12 +108,12 @@ terms and privacy pages, the external security review
 
 ## Requests from other apps: Fragment Kit
 
-Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). Nothing built.
+Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). K1 and K3 built 2026-12-06 (not deployed); K2 waits on DBA; K4 on DBA B20; K5 on an owner decision.
 
 | ID | Item | State |
 |----|------|-------|
-| K1 | CORS preflight for requests from DBA's frame (explicit allowed headers) | ⬜ |
-| K2 | Approvers see the requesting app's origin (`requested_by`) | ⬜ |
-| K3 | DBA grant resources `secret:<id>` for `notjustme:request` | ⬜ |
+| K1 | CORS preflight for requests from DBA's frame (explicit allowed headers) | ✅ `OPTIONS` on `/api/v1/*` routes: 204, any origin, the route's methods, `CORS_HEADERS` (`authorization`, `dpop`, `dba-confirmation`, `content-type`, `idempotency-key`, `x-njm-pin`), no credentials; unknown paths 404 (`src/router.js`, `src/vault/app-scope.test.js`). Not deployed |
+| K2 | Approvers see the requesting app's origin (`requested_by`) | ⬜ **Blocked on DBA:** a plain-grants frame credential does not carry `requested_by` (DBA records it on the enrollment only), and the device name is self-asserted, so the vault has nothing trustworthy to show. Asked as DBA B20 FK5. Until then apps may open drills only (K3) |
+| K3 | DBA grant resources `secret:<id>` for `notjustme:request` | ✅ Routes naming a secret pass `secret:<id>` to the grant decision. A credential whose notjustme grants all list resources is an app's: it may use only request list/open/get/cancel on matching secrets (`APP_HANDLERS`), open only drills (`app_drill_only`), and no account or custodian route (`resource_not_granted`). A grant without resources keeps its meaning. An app credential with no resources is indistinguishable from the person's own device; the Fragment Kit now always asks for `secret:<id>` resources (see todo). Not deployed |
 | K4 | Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest (needs DBA B20) | ⬜ |
 | K5 | Embeddable requester frame that reveals a short value to the embedding app once; **owner decision first** | ⬜ |
