@@ -16,6 +16,8 @@ Every edit to a procedure is compared with the version it replaces, and classifi
 A change that both strengthens and weakens is **weakening**. When the classifier cannot decide
 exactly, it says **weakening**. A secret may fix longer waits for its whole life (R7.5), never shorter.
 
+The tables below are §1. §2 says how a change is proposed, judged and applied.
+
 ## People (`require`)
 
 Compared by **meaning**, not by shape: for every set of people, does it satisfy the old version, and
@@ -60,3 +62,37 @@ Compared by authenticator, in the same way.
 |--------|-------|
 | Longer minimum wait; veto enabled; add a rate limit or allow fewer uses; require a purpose; stop counting the requester's own approval | Strengthening |
 | Shorter wait; veto disabled; remove a rate limit or allow more uses; purpose optional; count the requester's own approval | Weakening |
+
+## 2. Making a change
+
+Implemented by `changeRules` in `packages/core/src/changes.js`, and used by both the vault
+(`src/vault/changes.js`) and the time witness.
+
+1. **Proposal.** A custodian opens a request of kind `change` (spec/requests.md) carrying the proposed
+   procedure. The request records `proposal`, the digest of that procedure, so every statement about
+   the request is about exactly that procedure. The vault refuses, before anyone is asked:
+   - `change_pending` when another change is still open: one change at a time (R7.8), so two changes
+     cannot combine into one nobody approved;
+   - `no_change` when the proposal is the procedure in force;
+   - `not_custodian`, `unknown_anchor`, `unknown_witness` when it names people, anchors or witnesses
+     the secret does not have (people are added by invitation first);
+   - `would_lose_secret` when the holders that remain cannot recover the value under the current
+     version, so applying the change could never succeed.
+2. **Judging.** The request is judged like a use (spec/requests.md), under the **current** version,
+   with these changes:
+   - the proposer's proposal counts as their approval, as of the request's opening. Otherwise "all of
+     us" could never change: P1 is about uses, not changes;
+   - the wait is the longest of the current version's wait and the class's: 7 days for weakening, 30
+     when a person is removed, none otherwise. During a weakening's wait any custodian can veto;
+   - when people are removed, the approvals needed are the **proposed** rule's, so the remaining
+     custodians decide, and a removed person's veto does not count (D10). They are still told and
+     can contest the change with the others;
+   - opening the request announces it to every custodian (R7.3).
+3. **Applying.** Once the request is `ready`, the proposer adds their own shares, releases, recovers
+   the value in their browser and deals it under the proposal as version `n + 1`. The vault accepts
+   that version only if its procedure's digest is the request's `proposal` (`not_the_proposal`
+   otherwise), within an hour of the release, and only while version `n` is still current. The
+   time witness accepts it on the same terms (spec/witness.md §4).
+
+Applying a change shows the value to the proposer's browser, as a reveal would. Re-sharing without
+reconstruction (spec/sharing.md, STATUS L2) will remove this for changes that keep the value.

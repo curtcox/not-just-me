@@ -256,3 +256,35 @@ test("a dead man's switch holds while the owner checks in (W3)", async ({ browse
   await expect(me.page.locator('#notice')).toBeEmpty();
   for (const p of [me, wife]) await p.context.close();
 });
+
+test('a custodian proposes a change, which applies once approved (L1)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_cme', 'Gail');
+  const wife = await person(browser, 'acct_cwife', 'Hana');
+  await createAndInvite(me, 'Wifi password', [['wife', wife, 'Hana']]);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel(/The secret/).fill('correct horse');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.getByRole('heading', { name: 'What it takes to use it' })).toBeVisible();
+
+  // Gail proposes "all of us": the builder starts from the procedure in force and says what changes.
+  await me.page.getByText('Change what it takes').click();
+  await me.page.getByLabel('How many of them').selectOption('all');
+  await expect(me.page.locator('.change .preview')).toContainText('harder to use');
+  await me.page.getByLabel(/Why\?/).fill('Both of us, from now on');
+  await me.page.getByRole('button', { name: 'Propose the change' }).click();
+  await expect(me.page.locator('#change-class')).toHaveText(/harder to use/);
+  const requestPath = new URL(me.page.url()).hash;
+
+  // Hana sees what is proposed; under "any one of us", Gail's proposal is enough to apply it.
+  await wife.page.evaluate((hash) => { location.hash = hash; }, requestPath);
+  await expect(wife.page.getByRole('heading', { name: 'Gail proposes a change to Wifi password' })).toBeVisible();
+  await expect(wife.page.locator('.proposal')).toContainText('Gail and Hana must all approve');
+  me.page.on('dialog', (dialog) => dialog.accept());
+  await expect(me.page.locator('#state')).toHaveText('State: ready');
+  await me.page.getByRole('button', { name: 'Apply the change' }).click();
+  await expect(me.page.locator('#state')).toHaveText('State: released');
+  await me.page.getByRole('link', { name: 'Back to Wifi password' }).click();
+  await expect(me.page.locator('ul.preview').first()).toContainText('Gail and Hana must all approve');
+  for (const p of [me, wife]) await p.context.close();
+});

@@ -82,15 +82,23 @@ POST /v1/secrets/:secret/requests/:digest/statements   { "evidence": <evidence> 
 
 ## 4. Configuration changes
 
-The witness accepts a new procedure version for a secret only with:
+A change to a secret's procedure is a request of kind `change` (spec/changes.md §2), and the witness
+judges it as it judges a use, with the same `changeRules` the vault uses:
 
-- the change document;
-- the approval statements the change needs under the **current** version;
-- for a weakening change (D10), proof that the announcement went out at least 7 days earlier (30
-  days when a person is removed), in the form of its own earlier receipt of the announcement.
+1. **Receipt.** The vault sends the proposed procedure with the request. The witness checks that its
+   digest is the request's `proposal` and keeps it.
+2. **Release.** The witness checks the statements itself (§3) and judges the request under the
+   current version as `changeRules` says: the proposer's approval counts, the wait is the class's (7
+   days for weakening, 30 when a person is removed) measured by its own clock from its own receipt,
+   any custodian may veto, and a removed person's veto does not count. Once it is `ready`, the witness
+   releases its share and records `change:<version>` = the proposal's digest.
+3. **New version.** The witness accepts version `n + 1` with a different procedure only if it recorded
+   `change:<n>` and the new procedure's digest equals it, and the new custodians are among the old
+   ones (people join by invitation, before a change names them). Re-keys keep the procedure, as
+   before.
 
-It runs the change classifier itself (spec/changes.md). It refuses any change that it classifies
-differently from the vault.
+A vault that skips the wait, hides a veto or swaps the proposal therefore cannot get the witness's
+share, nor have the witness hold its share under a procedure custodians did not approve.
 
 ## 5. Countersigned heads
 

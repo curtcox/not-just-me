@@ -15,17 +15,22 @@ let timer = null;
 async function approve(secret, view, me) {
   await act('Unlocking your share', async () => {
     await sendStatement(secret, view.digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'approve' });
-    const wrapped = {};
-    for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
-      const key = me.keys.find((k) => k.key_id === share.key_id);
-      if (!key || wrapped[share.path]) continue;
-      const secretKey = await unlockLeafKey(key);
-      wrapped[share.path] = rewrapForRequest({ secret, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: view.digest });
-      secretKey.fill(0);
-    }
-    if (Object.keys(wrapped).length) await sendStatement(secret, view.digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
+    await releaseMine(secret, view, me);
   });
   route();
+}
+
+/** Releases this person's shares to the request, wrapped to its ephemeral key. */
+async function releaseMine(secret, view, me) {
+  const wrapped = {};
+  for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
+    const key = me.keys.find((k) => k.key_id === share.key_id);
+    if (!key || wrapped[share.path]) continue;
+    const secretKey = await unlockLeafKey(key);
+    wrapped[share.path] = rewrapForRequest({ secret, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: view.digest });
+    secretKey.fill(0);
+  }
+  if (Object.keys(wrapped).length) await sendStatement(secret, view.digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
 }
 
 /** Whether this person still has to show they are at a weak place. */
@@ -56,6 +61,36 @@ function presenceForm(secret, view, info) {
   h('p.small', null, 'This shows you were where the anchor could be seen, within the last minute.'));
 }
 
+/**
+ * Applies an approved change: the proposer adds their own shares, which the remaining holders may
+ * need, recovers the value in this browser and deals it under the proposal (spec/changes.md §2).
+ */
+async function applyChange(secret, view, me) {
+  const ephemeral = await loadRequestKey(view.digest);
+  if (!ephemeral) return alert('This change was proposed in another browser. Apply it there.');
+  if (!confirm('Applying the change reveals the secret to this browser for a moment, to lock it again under the new procedure. Go on?')) return;
+  await act('Applying the change', async () => {
+    if (!view.released_by.includes(`person:${view.me}`)) await releaseMine(secret, view, me);
+    const r = await api('POST', `/secrets/${secret}/requests/${view.digest}/release`);
+    const bytes = recover({ secret, version: r.version, procedure: r.procedure, digest: r.digest, releases: r.releases, ephemeralSecretKey: ephemeral, ciphertext: r.ciphertext });
+    await commitVersion(`/secrets/${secret}/requests/${view.digest}/change`, { secret, version: r.version + 1, procedure: view.proposal.procedure, value: bytes, person: view.me });
+    bytes.fill(0);
+  });
+  await deleteRequestKey(view.digest);
+  route();
+}
+
+/** What a proposed change does and what it needs, for everyone deciding on it. */
+function proposalBlock(proposal, names) {
+  const removed = proposal.removed_people.map((p) => names[p] || p);
+  return h('section.proposal', null,
+    h('h2', null, 'The proposed procedure'), h('ul.preview', null, proposal.description.map((line) => h('li', null, line))),
+    h('p#change-class', { dataset: { class: proposal.class } }, proposal.class === 'weakening'
+      ? `This makes the secret easier to use. It cannot apply for ${Math.round(proposal.wait_seconds / 86400)} days, and anyone involved can stop it until then.`
+      : proposal.class === 'strengthening' ? 'This makes the secret harder to use.' : 'This does not change who can use it.'),
+    removed.length ? h('p', null, `${removed.join(' and ')} would no longer be asked; the others decide.`) : null);
+}
+
 async function reveal(secret, view, out) {
   const ephemeral = await loadRequestKey(view.digest);
   if (!ephemeral) return out.replaceChildren(h('p.warn', null, 'This request was opened in another browser. Reveal it there.'));
@@ -83,19 +118,21 @@ export async function requestView(secret, digest, me) {
   const [view, info] = await Promise.all([api('GET', `/secrets/${secret}/requests/${digest}`), api('GET', `/secrets/${secret}`)]);
   const names = Object.fromEntries(info.custodians.map((c) => [c.id, c.name]));
   const mine = view.request.requester === view.me;
+  const change = view.request.kind === 'change';
   const answered = view.answers.filter((a) => a.typ === 'notjustme-answer/1').map((a) => a.person);
   const out = h('div#result');
   const when = new Date(view.request.opened_at * 1000).toLocaleString();
   show(
-    h('h1', { tabindex: -1 }, mine ? 'Your request' : `${names[view.request.requester]} asks to use ${info.label}`),
+    h('h1', { tabindex: -1 }, mine ? (change ? 'Your proposed change' : 'Your request') : change ? `${names[view.request.requester]} proposes a change to ${info.label}` : `${names[view.request.requester]} asks to use ${info.label}`),
     h('dl.context', null,
       h('dt', null, 'Secret'), h('dd', null, info.label),
       h('dt', null, 'Asked by'), h('dd', null, names[view.request.requester]),
       h('dt', null, 'For'), h('dd', null, view.request.purpose),
       h('dt', null, 'When'), h('dd', null, when),
-      h('dt', null, 'Kind'), h('dd', null, view.request.kind === 'drill' ? 'Drill: nothing is revealed' : 'Reveal'),
+      h('dt', null, 'Kind'), h('dd', null, { drill: 'Drill: nothing is revealed', change: 'Change what it takes' }[view.request.kind] || 'Reveal'),
       view.witness ? [h('dt', null, 'Time kept by'), h('dd', null, `${view.witness.id}, an independent witness`)] : null),
     h('p.matching', null, mine ? 'Read this number to the people approving: ' : `Check that ${names[view.request.requester]} sees the same number: `, h('strong#matching', null, view.matching_number)),
+    change && view.proposal ? proposalBlock(view.proposal, names) : null,
     h('h2', null, 'Answers'),
     h('ul', null, info.custodians.map((c) => {
       const a = view.answers.filter((x) => x.person === c.id && x.typ === 'notjustme-answer/1').at(-1);
@@ -118,12 +155,13 @@ export async function requestView(secret, digest, me) {
       route();
     } }, "I'm well: check in") : null,
     // During a wait, any custodian can stop the request (R2.4); the witness honours it too.
-    info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none' && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
+    ((change && view.proposal?.wait_seconds) || (info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none')) && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
       if (!confirm('Stop this request? It cannot be used, and the person asking must start again.')) return;
       await act('Stopping', () => sendStatement(secret, digest, { typ: 'notjustme-veto/1', person: view.me }));
       route();
     } }, 'Stop this request') : null,
-    mine && view.state === 'ready' ? h('button.primary.big#reveal', { onclick: () => reveal(secret, view, out) }, view.request.kind === 'drill' ? 'Finish the drill' : 'Reveal') : null,
+    mine && change && view.state === 'ready' ? h('button.primary.big#apply', { onclick: () => applyChange(secret, view, me) }, 'Apply the change') : null,
+    mine && !change && view.state === 'ready' ? h('button.primary.big#reveal', { onclick: () => reveal(secret, view, out) }, view.request.kind === 'drill' ? 'Finish the drill' : 'Reveal') : null,
     mine && ['open', 'ready'].includes(view.state) ? h('button#cancel', { onclick: async () => { await act('Cancelling', () => api('POST', `/secrets/${secret}/requests/${digest}/cancel`)); route(); } }, 'Cancel request') : null,
     out,
     h('p', null, h('a', { href: `#/s/${secret}` }, `Back to ${info.label}`)),
