@@ -1,0 +1,137 @@
+/**
+ * The signed-in session: this deployment's config, a DBA device (the real browser SDK, or a test
+ * device in local development only), and API calls signed with it. Statements are signed by putting
+ * their digest in the DPoP proof's nonce (spec/statements.md §2).
+ */
+import { sha256 } from '@noble/hashes/sha2.js';
+import { canonicalJson } from '/lib/packages/core/audit.js';
+
+const SDK_VERSION = '1.6.0';
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+const payloadOf = (jwt) => JSON.parse(atob(jwt.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
+
+/** The digest a statement is signed by. */
+export const statementDigest = (payload) => b64u(sha256(new TextEncoder().encode(canonicalJson(payload))));
+
+let config = null;
+/** @returns {Promise<{environment: string, dba_issuer: string, audience: string, namespace: string, vault: {key_id: string, public_key: string}}>} */
+export async function getConfig() {
+  config ||= await (await fetch('/api/v1/config')).json();
+  return config;
+}
+
+/** The DBA browser SDK as a device. */
+async function sdkDevice(cfg) {
+  const { DBA } = await import(`${cfg.dba_issuer}/sdk/v${SDK_VERSION}/dba.js`);
+  const dba = new DBA({ origin: cfg.dba_issuer });
+  const actions = ['request', 'approve', 'manage'].map((a) => `${cfg.namespace}:${a}`);
+  const device = {
+    kind: 'dba',
+    get id() { return dba.credential ? payloadOf(dba.credential).sub : null; },
+    get account() { return dba.credential ? payloadOf(dba.credential).acct : null; },
+    ready: () => dba.ready(),
+    signIn: () => dba.enroll({ aud: [cfg.audience], grants: [{ actions }] }),
+    signOut: () => dba.forget(),
+    /** Gated actions (approve, manage) may need an online DBA decision first; the SDK waits for it. */
+    async fetch(url, init, nonce) {
+      const origin = new URL(url, location.href).origin;
+      const before = dba.nonces.get(origin);
+      if (nonce) dba.nonces.set(origin, nonce);
+      try {
+        return await dba.fetchWithGates(url, init);
+      } finally {
+        if (before) dba.nonces.set(origin, before);
+        else dba.nonces.delete(origin);
+      }
+    },
+  };
+  return device;
+}
+
+/**
+ * A test device for local development (ENVIRONMENT=local only): a non-extractable P-256 key in this
+ * tab, and a credential from the test harness's fake DBA issuer (window.njmDevEnroll).
+ */
+async function devDevice() {
+  // The key cannot outlive the tab, so neither does the test session.
+  let state = null;
+  let key = null;
+  const device = {
+    kind: 'dev',
+    get id() { return state && payloadOf(state.credential).sub; },
+    get account() { return state && payloadOf(state.credential).acct; },
+    ready: async () => !!(state && key),
+    async signIn(account) {
+      if (typeof window.njmDevEnroll !== 'function') throw new Error('Test sign-in needs the local test harness');
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+      const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      const credential = await window.njmDevEnroll(account, { kty, crv, x, y });
+      key = { privateKey: pair.privateKey, jwk: { kty, crv, x, y } };
+      state = { credential };
+    },
+    signOut: async () => {
+      state = null;
+      key = null;
+    },
+    async fetch(url, init = {}, nonce) {
+      const target = new URL(url, location.href);
+      const enc = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+      const payload = { jti: b64u(crypto.getRandomValues(new Uint8Array(16))), htm: (init.method || 'GET').toUpperCase(), htu: `${target.origin}${target.pathname}`, iat: Math.floor(Date.now() / 1000), ath: b64u(sha256(new TextEncoder().encode(state.credential))) };
+      if (nonce) payload.nonce = nonce;
+      const input = `${enc({ typ: 'dpop+jwt', alg: 'ES256', jwk: key.jwk })}.${enc(payload)}`;
+      const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key.privateKey, new TextEncoder().encode(input));
+      const headers = new Headers(init.headers);
+      headers.set('Authorization', `DBA ${state.credential}`);
+      headers.set('DPoP', `${input}.${b64u(signature)}`);
+      return fetch(target, { ...init, headers });
+    },
+  };
+  return device;
+}
+
+let device = null;
+/** The device for this deployment. */
+export async function getDevice() {
+  if (device) return device;
+  const cfg = await getConfig();
+  device = cfg.environment === 'local' ? await devDevice() : await sdkDevice(cfg);
+  return device;
+}
+
+/** An error from the vault API, with its code. */
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.error || `HTTP ${status}`);
+    this.status = status;
+    this.code = body?.code;
+    this.details = body?.details;
+  }
+}
+
+/**
+ * A signed call to the vault API.
+ * @param {string} method
+ * @param {string} path
+ * @param {{body?: any, nonce?: string}} [options]
+ */
+export async function api(method, path, { body, nonce } = {}) {
+  const d = await getDevice();
+  const init = { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) };
+  const response = await d.fetch(`${location.origin}/api/v1${path}`, init, nonce);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(response.status, data);
+  return data;
+}
+
+/**
+ * Signs and sends a statement about a request.
+ * @param {string} secret
+ * @param {string} digest
+ * @param {Record<string, any>} fields typ and its members
+ */
+export async function sendStatement(secret, digest, fields) {
+  const cfg = await getConfig();
+  const d = await getDevice();
+  const payload = { aud: cfg.audience, request: digest, iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, ...fields };
+  return api('POST', `/secrets/${secret}/requests/${digest}/statements`, { body: payload, nonce: statementDigest(payload) });
+}

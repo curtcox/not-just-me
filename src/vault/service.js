@@ -34,7 +34,7 @@ export const VAULT_HANDLERS = {
   // statements' `aud`), and the vault's public key (for dealing).
   config: async ({ deps, env }) => {
     const { issuer, audience, namespace } = dbaSettings(env);
-    return { dba_issuer: issuer, audience, namespace, vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key } };
+    return { environment: env.ENVIRONMENT || 'production', dba_issuer: issuer, audience, namespace, vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key } };
   },
 
   'me-get': async ({ auth, deps }) => ({ ...(await deps.person(auth.account).profile(auth.account)), device: auth.device }),
@@ -67,6 +67,7 @@ export const VAULT_HANDLERS = {
   },
   'secret-audit': async ({ auth, params, query, deps }) => ({ entries: await deps.secret(secretId(params)).audit(auth.account, { after: Number(query.get('after') ?? -1) }) }),
 
+  'request-list': async ({ auth, params, deps }) => ({ requests: await deps.secret(secretId(params)).listRequests(auth.account) }),
   'request-open': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).open(auth.account, auth.device, body || {}),
   'request-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).requestView(auth.account, params.digest),
   'request-statement': async ({ auth, params, body, deps }) => {

@@ -31,6 +31,7 @@ export const ROUTES = [
   { method: 'GET', path: `${S}/keys`, access: ACCESS.PERSON, handler: 'secret-keys' },
   { method: 'POST', path: `${S}/versions`, access: ACCESS.MANAGE, handler: 'secret-version' },
   { method: 'GET', path: `${S}/audit`, access: ACCESS.PERSON, handler: 'secret-audit' },
+  { method: 'GET', path: `${S}/requests`, access: ACCESS.PERSON, handler: 'request-list' },
   { method: 'POST', path: `${S}/requests`, access: ACCESS.REQUEST, handler: 'request-open' },
   { method: 'GET', path: R, access: ACCESS.PERSON, handler: 'request-get' },
   { method: 'POST', path: `${R}/statements`, access: ACCESS.APPROVE, handler: 'request-statement' },

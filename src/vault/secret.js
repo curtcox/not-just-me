@@ -235,6 +235,19 @@ export class SecretRecord {
     return { ...result, version: v };
   }
 
+  /** The secret's requests, newest first, with their states: how approvers find what waits for them. */
+  async listRequests(account) {
+    const meta = await this.meta();
+    const me = this.personOf(meta, account);
+    const out = [];
+    for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
+      const { state, expires_at } = await this.stateOf(meta, r);
+      const mine = r.statements.filter((s) => s.payload.person === me && s.payload.typ === 'notjustme-answer/1').at(-1);
+      out.push({ digest: r.digest, requester: r.request.requester, kind: r.request.kind, purpose: r.request.purpose, opened_at: r.request.opened_at, state, expires_at, my_answer: mine?.payload.answer || null });
+    }
+    return out.sort((a, b) => b.opened_at - a.opened_at);
+  }
+
   /** What a custodian sees of a request (R3.5): who asks, what for, the answers so far, the state. */
   async requestView(account, digest) {
     const meta = await this.meta();

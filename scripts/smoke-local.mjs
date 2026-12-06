@@ -8,9 +8,8 @@
  *   node scripts/smoke-local.mjs            start both servers, run, stop them
  *   node scripts/smoke-local.mjs --running  wrangler dev is already running with DBA_ISSUER set
  */
-import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { fakeDba } from '../test-utils/fake-dba.js';
+import { startFakeDba } from './fake-dba-server.mjs';
 import { vaultClient } from '../test-utils/vault-client.js';
 
 const ISSUER = 'http://127.0.0.1:8790';
@@ -30,13 +29,8 @@ async function waitFor(url, ms = 60000) {
 }
 
 async function main(argv) {
-  const config0 = { audience: 'localhost', namespace: 'notjustme-local' };
-  const dba = await fakeDba({ issuer: ISSUER, ...config0 });
-  const issuer = createServer(async (req, res) => {
-    const response = await dba.fetch(`${ISSUER}${req.url}`);
-    res.writeHead(response.status, { 'content-type': response.headers.get('content-type') || 'text/plain' });
-    res.end(Buffer.from(await response.arrayBuffer()));
-  }).listen(8790, '127.0.0.1');
+  const issuer = await startFakeDba({ port: 8790 });
+  const { dba } = issuer;
 
   let wrangler = null;
   if (!argv.includes('--running')) {
@@ -49,9 +43,11 @@ async function main(argv) {
     if (config.dba_issuer !== ISSUER) throw new Error(`wrangler dev is not using the fake issuer: ${JSON.stringify(config)}`);
     // The Worker sees a Host of localhost:8787; DPoP proofs must name the URL it sees.
     const c = vaultClient({ dba, origin: ORIGIN, transport: (request) => fetch(request), audience: config.audience });
-    const me = await c.person('acct_me', 'Me');
-    const wife = await c.person('acct_wife', 'Wife');
-    const brother = await c.person('acct_brother', 'Brother');
+    // wrangler dev keeps Durable Object state between runs, so each run uses new accounts.
+    const run = Date.now().toString(36);
+    const me = await c.person(`acct_me_${run}`, 'Me');
+    const wife = await c.person(`acct_wife_${run}`, 'Wife');
+    const brother = await c.person(`acct_brother_${run}`, 'Brother');
     const procedure = { format: 'notjustme-procedure/1', id: 'everyday', require: { threshold: 2, of: [{ person: 'me' }, { person: 'wife' }, { person: 'brother' }] } };
     const { id, committed } = await c.createSecret(me, { wife, brother }, { procedure, value: 'correct horse' });
     if (committed.status !== 200) throw new Error(`commit: ${JSON.stringify(committed.body)}`);
@@ -66,7 +62,7 @@ async function main(argv) {
     console.log(`✓ revealed through wrangler dev (${id}, ${audit.length} audit entries)`);
     return 0;
   } finally {
-    issuer.close();
+    await issuer.close();
     if (wrangler) process.kill(-wrangler.pid, 'SIGTERM');
   }
 }

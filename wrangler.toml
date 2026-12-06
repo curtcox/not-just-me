@@ -7,6 +7,10 @@ compatibility_date = "2026-10-30"
 workers_dev = false
 routes = [{ pattern = "notjustme.us", custom_domain = true }]
 
+# Copies packages/core and its @noble imports into frontend/lib/ for the browser (no bundler).
+[build]
+command = "node scripts/build-frontend.mjs"
+
 [assets]
 directory = "frontend"
 

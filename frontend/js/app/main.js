@@ -1,0 +1,139 @@
+/**
+ * The Not Just Me web app (phase 2): sign in with DBA, set up an authenticator, create a secret,
+ * invite custodians, choose who must approve, and request, approve and reveal. Hash routes:
+ *   #/                       home: your secrets
+ *   #/new                    a new secret
+ *   #/join/<secret>/<code>   accept an invitation
+ *   #/s/<secret>             a secret
+ *   #/s/<secret>/r/<digest>  a request
+ */
+import { h, notice, show } from './dom.js';
+import { api, getConfig, getDevice } from './session.js';
+import { createLeafKey, prfSupported } from './leaf.js';
+import { secretView } from './secret-view.js';
+import { requestView } from './request-view.js';
+
+let me = null;
+
+/** Runs an action, showing progress and errors in the notice line. */
+export async function act(label, fn) {
+  notice(`${label}…`);
+  try {
+    const result = await fn();
+    notice('');
+    return result;
+  } catch (error) {
+    notice(error.message || String(error), 'error');
+    throw error;
+  }
+}
+
+async function signInView() {
+  const cfg = await getConfig();
+  const device = await getDevice();
+  if (device.kind === 'dev') {
+    const account = h('input#account', { name: 'account', required: true, autocomplete: 'off', placeholder: 'acct_me', pattern: '[A-Za-z0-9_\\-]{1,64}' });
+    return show(
+      h('h1', { tabindex: -1 }, 'Sign in'),
+      h('p.warn', null, 'Local development: test sign-in with a fake devicebasedauth.org.'),
+      h('form', { onsubmit: async (e) => { e.preventDefault(); await act('Signing in', () => device.signIn(account.value)); route(); } },
+        h('label', { for: 'account' }, 'Test account'), account, h('button.primary', { type: 'submit' }, 'Sign in')),
+    );
+  }
+  return show(
+    h('h1', { tabindex: -1 }, 'Sign in'),
+    h('p', null, 'Not Just Me identifies people and their devices with devicebasedauth.org. You approve this device there once.'),
+    h('button.primary', { onclick: async () => { await act('Waiting for devicebasedauth.org', () => device.signIn()); route(); } }, `Sign in with ${new URL(cfg.dba_issuer).host}`),
+  );
+}
+
+async function setupView() {
+  if (!me.name) {
+    const name = h('input#name', { name: 'name', required: true, maxlength: 80, autocomplete: 'name' });
+    return show(
+      h('h1', { tabindex: -1 }, 'Your name'),
+      h('p', null, 'The people you guard secrets with see this name on every request and approval.'),
+      h('form', { onsubmit: async (e) => { e.preventDefault(); me = await act('Saving', () => api('PUT', '/me', { body: { name: name.value } })); route(); } },
+        h('label', { for: 'name' }, 'Name'), name, h('button.primary', { type: 'submit' }, 'Continue')),
+    );
+  }
+  const supported = await prfSupported();
+  const label = h('input#label', { name: 'label', required: true, value: 'phone', pattern: '[a-z0-9][a-z0-9_\\-]{0,63}' });
+  return show(
+    h('h1', { tabindex: -1 }, 'Set up your authenticator'),
+    h('p', null, 'Your share of each secret is locked to a passkey or security key. Only that authenticator can unlock it, and only when you approve.'),
+    supported ? null : h('p.warn', null, 'This browser may not support the passkey feature Not Just Me needs (WebAuthn PRF). Try a current Chrome, Edge, Safari or Firefox.'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      await act('Creating your key', async () => {
+        const key = await createLeafKey({ account: me.account, name: me.name });
+        await api('POST', '/me/keys', { body: { label: label.value, public_key: key.public_key, credential_id: key.credential_id, backup_eligible: key.backup_eligible, backup_state: key.backup_state } });
+      });
+      route();
+    } }, h('label', { for: 'label' }, 'Name for this authenticator'), label, h('button.primary', { type: 'submit' }, 'Create key')),
+  );
+}
+
+async function homeView() {
+  const secrets = await Promise.all(me.secrets.map((id) => api('GET', `/secrets/${id}`).catch(() => null)));
+  return show(
+    h('h1', { tabindex: -1 }, `Hello, ${me.name}`),
+    h('h2', null, 'Your secrets'),
+    secrets.filter(Boolean).length
+      ? h('ul.cards', null, secrets.filter(Boolean).map((s) => h('li', null, h('a', { href: `#/s/${s.id}` }, s.label), ' ', h('span.badge', null, s.status === 'draft' ? 'setting up' : 'active'))))
+      : h('p', null, 'None yet. Create one, or open the invitation link someone gave you.'),
+    h('p', null, h('a.button', { href: '#/new' }, 'New secret')),
+    h('h2', null, 'Your authenticators'),
+    h('ul', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.backup_eligible ? 'transferable via your platform account' : 'this device only'))),
+  );
+}
+
+function newView() {
+  const label = h('input#label', { required: true, maxlength: 120, placeholder: 'Bank PIN' });
+  const person = h('input#person', { required: true, value: 'me', pattern: '[a-z0-9][a-z0-9_\\-]{0,63}' });
+  return show(
+    h('h1', { tabindex: -1 }, 'New secret'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      const s = await act('Creating', () => api('POST', '/secrets', { body: { label: label.value, person: person.value } }));
+      location.hash = `#/s/${s.id}`;
+    } },
+    h('label', { for: 'label' }, 'What is it?'), label,
+    h('label', { for: 'person' }, 'Your short id in this secret (others will be "wife", "brother"…)'), person,
+    h('button.primary', { type: 'submit' }, 'Create')),
+  );
+}
+
+function joinView(secret, code) {
+  return show(
+    h('h1', { tabindex: -1 }, 'You are invited'),
+    h('p', null, 'Someone you know asked you to help guard a secret. If you accept, nobody can use it without the approvals its procedure names, which may include yours.'),
+    h('button.primary', { onclick: async () => {
+      await act('Accepting', () => api('POST', '/invites/accept', { body: { secret, code } }));
+      location.hash = `#/s/${secret}`;
+    } }, 'Accept'),
+    h('a.button', { href: '#/' }, 'Not now'),
+  );
+}
+
+/** Shows the screen for the current hash. */
+export async function route() {
+  try {
+    const device = await getDevice();
+    if (!(await device.ready())) return signInView();
+    me = await api('GET', '/me');
+    document.querySelector('#who').textContent = me.name ? `${me.name}` : '';
+    const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+    if (!me.name || !me.keys.length) return setupView();
+    if (parts[0] === 'new') return newView();
+    if (parts[0] === 'join' && parts.length === 3) return joinView(parts[1], parts[2]);
+    if (parts[0] === 's' && parts[2] === 'r' && parts[3]) return requestView(parts[1], parts[3], me);
+    if (parts[0] === 's' && parts[1]) return secretView(parts[1], me);
+    return homeView();
+  } catch (error) {
+    notice(error.message || String(error), 'error');
+  }
+}
+
+window.addEventListener('hashchange', route);
+route();

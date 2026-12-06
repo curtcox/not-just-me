@@ -4,6 +4,7 @@
 import { defineConfig } from '@playwright/test';
 
 const PORT = 8790;
+const DBA_PORT = 8791;
 
 export default defineConfig({
   testDir: 'frontend/tests',
@@ -17,12 +18,23 @@ export default defineConfig({
     trace: 'off',
     launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
   },
-  webServer: {
-    command: `npx wrangler dev --env local --local --port ${PORT}`,
-    url: `http://localhost:${PORT}/health`,
-    reuseExistingServer: false,
-    timeout: 120000,
-    stdout: 'ignore',
-    stderr: 'pipe',
-  },
+  // A fake devicebasedauth.org issuer (scripts/fake-dba-server.mjs), and the Worker pointed at it.
+  webServer: [
+    {
+      command: `node scripts/fake-dba-server.mjs --port ${DBA_PORT}`,
+      url: `http://127.0.0.1:${DBA_PORT}/.well-known/jwks.json`,
+      reuseExistingServer: false,
+      timeout: 30000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    {
+      command: `npx wrangler dev --env local --local --port ${PORT} --var DBA_ISSUER:http://127.0.0.1:${DBA_PORT}`,
+      url: `http://localhost:${PORT}/health`,
+      reuseExistingServer: false,
+      timeout: 120000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+  ],
 });

@@ -38,9 +38,9 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 | ID | Item | State |
 |----|------|-------|
 | V1 | Vault Worker, Durable Objects, `API_ROUTES`, policy share | 🟨 Reveal and drill flow works end to end with DBA credentials, in Vitest (`src/vault/flow.test.js`) and in workerd (`npm run smoke:local`). Routes are in `src/router.js`, the records in `src/vault/`. Approvals are signed through the DPoP nonce until G6. **Left (owner)**: `VAULT_HPKE_SECRET` per environment ([setup §2.5](docs/ops/setup.md)) |
-| V2 | Web app: sign-in, authenticators, secrets, invitations, procedure builder, request, approve, reveal, re-key | ⬜ |
+| V2 | Web app: sign-in, authenticators, secrets, invitations, procedure builder, request, approve, reveal, re-key | 🟨 At `/app/`, with no framework: DBA sign-in (browser SDK, or a test device locally), WebAuthn PRF leaf keys, invitations by link, an all / at-least-N / any-one builder with a live plain-language preview, requests with matching numbers, one-screen approval, reveal with immediate re-key, drills. **Left**: try it with the real DBA SDK once F5 is done; usability pass on phones |
 | V3 | Notices by email and Web Push, with delivery failures shown | ⬜ |
-| V4 | Three-party e2e test against a local DBA; staging deploy | ⬜ |
+| V4 | Three-party e2e test against a local DBA; staging deploy | 🟨 `frontend/tests/app.spec.js` passes with three browser contexts against a fake DBA issuer (`scripts/fake-dba-server.mjs`). **Left**: the same against a real local DBA, and on staging (F4, F5) |
 
 ## Phase 3: witnesses, time and place
 

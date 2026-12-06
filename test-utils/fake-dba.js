@@ -32,17 +32,32 @@ export async function fakeDba({ issuer = ISSUER, audience = 'notjustme.us', name
      * @param {string} account
      * @param {{actions?: string[]}} [options] defaults to every notjustme action
      */
-    async device(account, { actions = ['request', 'approve', 'manage'].map((a) => `${namespace}:${a}`) } = {}) {
+    /**
+     * Signs a credential for a device key that already exists (a browser's, in end-to-end tests).
+     * @param {string} account
+     * @param {JsonWebKey} publicJwk
+     * @param {{actions?: string[]}} [options] defaults to every notjustme action
+     */
+    async enrollKey(account, publicJwk, { actions = ['request', 'approve', 'manage'].map((a) => `${namespace}:${a}`) } = {}) {
       const idx = next++;
       const id = `dev_${account.replace(/[^A-Za-z0-9]/g, '')}${String(idx).padStart(8, '0')}`;
-      const devicePair = await generateKeyPair(false);
-      const publicJwk = await exportPublicJwk(devicePair.publicKey);
       const t = now();
       const credential = await signCredential({
         iss: issuer, sub: id, acct: account, aud: [audience], cid: `crd_${String(idx).padStart(10, '0')}`, jti: `crd_${idx}.1`,
         iat: t, nbf: t, exp: t + 86400, cnf: { jkt: await jwkThumbprint(publicJwk) }, grants: [{ actions }],
         status: { status_list: { idx, uri: LIST } }, ver: 1,
       }, signer);
+      return { id, idx, credential };
+    },
+    /**
+     * Enrols a new device for an account and returns what the browser SDK would hold.
+     * @param {string} account
+     * @param {{actions?: string[]}} [options]
+     */
+    async device(account, options) {
+      const devicePair = await generateKeyPair(false);
+      const publicJwk = await exportPublicJwk(devicePair.publicKey);
+      const { id, idx, credential } = await this.enrollKey(account, publicJwk, options);
       return {
         id, account, credential, idx,
         /** A Request signed like the DBA browser SDK signs one; `nonce` goes into the DPoP proof. */
@@ -56,7 +71,7 @@ export async function fakeDba({ issuer = ISSUER, audience = 'notjustme.us', name
     },
     /** Revokes a device's credential. */
     revoke(device) {
-      setBit(revoked, device.idx);
+      setBit(revoked, typeof device === 'number' ? device : device.idx);
     },
   };
 }

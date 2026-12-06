@@ -5,3 +5,11 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), geolocation=(), microphone=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
+
+# The app: its own modules, the import map (by hash; frontend/tests/app.spec.js checks it), and the
+# devicebasedauth.org browser SDK and API. Popups to devicebasedauth.org for sign-in keep working.
+/app/*
+  ! Content-Security-Policy
+  ! Cross-Origin-Opener-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-ZrYRXPIvb73sriSo2zKTqg3HSgECgArZ6nhMxYRkinE=' https://devicebasedauth.org; connect-src 'self' https://devicebasedauth.org; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Cross-Origin-Opener-Policy: same-origin-allow-popups

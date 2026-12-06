@@ -7,3 +7,4 @@ build-reports/
 _site/
 *.log
 .DS_Store
+frontend/lib/
