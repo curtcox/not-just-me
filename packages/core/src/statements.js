@@ -1,0 +1,106 @@
+/**
+ * Requests and the signed statements about them (spec/statements.md). A request's digest binds every
+ * statement to one request (R2.9). The vault checks every statement itself (D3): this module holds the
+ * checks that do not depend on how the signature is made. Signatures are checked by a verifier that
+ * the caller passes in: DBA statement JWS in production (docs/dba-requests/g6-device-statements.md),
+ * P-256 keys in tests.
+ */
+import { sha256 } from '@noble/hashes/sha2.js';
+import { utf8ToBytes } from '@noble/hashes/utils.js';
+import { canonicalJson } from './audit.js';
+
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+
+export const REQUEST_FORMAT = 'notjustme-request/1';
+export const KINDS = ['reveal', 'decrypt', 'sign', 'document', 'drill'];
+/** Statement types and the members each must have, besides typ, aud, request, iat, jti, device. */
+export const STATEMENT_TYPES = {
+  'notjustme-answer/1': ['person', 'answer'],
+  'notjustme-withdraw/1': ['person'],
+  'notjustme-veto/1': ['person'],
+  'notjustme-release/1': ['holder', 'wrapped'],
+};
+export const ANSWERS = ['approve', 'deny'];
+/** How old a statement may be when the vault receives it. */
+export const MAX_STATEMENT_AGE_S = 300;
+/** Default lifetime of a request after any minimum wait (R3.7); a secret may set a shorter one. */
+export const DEFAULT_REQUEST_TTL_S = 72 * 3600;
+
+const REQUEST_MEMBERS = ['format', 'secret', 'procedure_version', 'kind', 'purpose', 'requester', 'requester_device', 'ephemeral_key', 'opened_at', 'nonce'];
+
+/**
+ * Checks a request document. Returns the problems found; an empty list means valid.
+ * @param {any} request
+ * @returns {string[]}
+ */
+export function validateRequest(request) {
+  const problems = [];
+  if (!request || typeof request !== 'object') return ['not an object'];
+  for (const key of Object.keys(request)) if (!REQUEST_MEMBERS.includes(key)) problems.push(`unknown member ${key}`);
+  for (const key of REQUEST_MEMBERS) if (!(key in request)) problems.push(`missing ${key}`);
+  if (request.format !== REQUEST_FORMAT) problems.push('format');
+  if (!KINDS.includes(request.kind)) problems.push('kind');
+  if (!Number.isSafeInteger(request.procedure_version) || request.procedure_version < 1) problems.push('procedure_version');
+  if (!Number.isSafeInteger(request.opened_at)) problems.push('opened_at');
+  if (typeof request.ephemeral_key !== 'string' || !/^04[0-9a-f]{128}$/.test(request.ephemeral_key)) problems.push('ephemeral_key');
+  if (typeof request.purpose !== 'string' || request.purpose.length > 500) problems.push('purpose');
+  return problems;
+}
+
+/**
+ * The request digest: base64url(SHA-256(canonical JSON of the request)).
+ * @param {any} request a valid request
+ */
+export function requestDigest(request) {
+  return b64url(sha256(utf8ToBytes(canonicalJson(request))));
+}
+
+/**
+ * The matching number shown to the requester and to every approver (R3.10): two digits from the
+ * digest, so an approver can tell this request from one an attacker opened at the same moment.
+ * @param {string} digest
+ */
+export function matchingNumber(digest) {
+  const bytes = Uint8Array.from(atob(digest.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - (digest.length % 4)) % 4)), (c) => c.charCodeAt(0));
+  return String(((bytes[0] << 8) | bytes[1]) % 100).padStart(2, '0');
+}
+
+/**
+ * Checks a statement's payload against a request: everything except the signature.
+ * @param {any} payload
+ * @param {{digest: string, audience: string, now: number, seen?: Set<string>}} context now in seconds
+ * @returns {{ok: boolean, reason?: string}}
+ */
+export function checkStatement(payload, { digest, audience, now, seen }) {
+  const required = STATEMENT_TYPES[payload?.typ];
+  if (!required) return { ok: false, reason: 'unknown statement type' };
+  for (const key of ['aud', 'request', 'iat', 'jti', 'device', ...required]) if (payload[key] === undefined) return { ok: false, reason: `missing ${key}` };
+  if (payload.aud !== audience) return { ok: false, reason: 'wrong audience' };
+  if (payload.request !== digest) return { ok: false, reason: 'statement is for another request' };
+  if (!Number.isSafeInteger(payload.iat) || payload.iat > now + 30 || now - payload.iat > MAX_STATEMENT_AGE_S) return { ok: false, reason: 'statement is stale or from the future' };
+  if (payload.typ === 'notjustme-answer/1' && !ANSWERS.includes(payload.answer)) return { ok: false, reason: 'unknown answer' };
+  if (seen?.has(payload.jti)) return { ok: false, reason: 'statement replayed' };
+  return { ok: true };
+}
+
+/**
+ * Accepts a signed statement: verifies the signature with the caller's verifier, then the payload,
+ * and records its jti.
+ * @param {{payload: any, signature: any}} statement
+ * @param {{digest: string, audience: string, now: number, seen: Set<string>, requesterDevice?: string, verify: (statement: any) => boolean, deviceOf?: (person: string) => string[]}} context
+ */
+export function acceptStatement(statement, context) {
+  if (!context.verify(statement)) return { ok: false, reason: 'bad signature' };
+  const check = checkStatement(statement.payload, context);
+  if (!check.ok) return check;
+  const { person, device } = statement.payload;
+  // R3.2, R3.4: an answer never comes from the device that opened the request, even when the
+  // requester's own approval counts.
+  if (statement.payload.typ === 'notjustme-answer/1' && device === context.requesterDevice) return { ok: false, reason: "an answer cannot come from the requester's device" };
+  if (person && context.deviceOf && !context.deviceOf(person).includes(device)) return { ok: false, reason: `device ${device} is not one of ${person}'s devices` };
+  context.seen.add(statement.payload.jti);
+  return { ok: true };
+}
+
+/** The bytes a device signs for a statement: canonical JSON of the payload. */
+export const statementBytes = (payload) => utf8ToBytes(canonicalJson(payload));

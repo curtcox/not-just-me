@@ -1,0 +1,125 @@
+{
+  "format": "notjustme-vectors/1",
+  "spec": "spec/statements.md",
+  "request": {
+    "format": "notjustme-request/1",
+    "secret": "sec_vector",
+    "procedure_version": 1,
+    "kind": "reveal",
+    "purpose": "Pay the property tax",
+    "requester": "kid",
+    "requester_device": "dev_kid",
+    "ephemeral_key": "04abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+    "opened_at": 1796570000,
+    "nonce": "vector"
+  },
+  "request_problems": [],
+  "digest": "APOBRrQ4lb-AJ-W-LB2Bhozzzbmi6bZTJI4ENkAybCY",
+  "matching_number": "43",
+  "context": {
+    "digest": "APOBRrQ4lb-AJ-W-LB2Bhozzzbmi6bZTJI4ENkAybCY",
+    "audience": "notjustme.us",
+    "now": 1796570110
+  },
+  "cases": [
+    {
+      "name": "valid answer",
+      "payload": {
+        "typ": "notjustme-answer/1",
+        "aud": "notjustme.us",
+        "request": "APOBRrQ4lb-AJ-W-LB2Bhozzzbmi6bZTJI4ENkAybCY",
+        "iat": 1796570100,
+        "jti": "j1",
+        "device": "dev_wife",
+        "person": "wife",
+        "answer": "approve"
+      },
+      "result": {
+        "ok": true
+      }
+    },
+    {
+      "name": "other request",
+      "payload": {
+        "typ": "notjustme-answer/1",
+        "aud": "notjustme.us",
+        "request": "uvIEvfVvQfm59PsF7koLx4QKb17OwdnomZH75Q_TibQ",
+        "iat": 1796570100,
+        "jti": "j1",
+        "device": "dev_wife",
+        "person": "wife",
+        "answer": "approve"
+      },
+      "result": {
+        "ok": false,
+        "reason": "statement is for another request"
+      }
+    },
+    {
+      "name": "stale",
+      "payload": {
+        "typ": "notjustme-answer/1",
+        "aud": "notjustme.us",
+        "request": "APOBRrQ4lb-AJ-W-LB2Bhozzzbmi6bZTJI4ENkAybCY",
+        "iat": 1796569809,
+        "jti": "j1",
+        "device": "dev_wife",
+        "person": "wife",
+        "answer": "approve"
+      },
+      "result": {
+        "ok": false,
+        "reason": "statement is stale or from the future"
+      }
+    },
+    {
+      "name": "wrong audience",
+      "payload": {
+        "typ": "notjustme-answer/1",
+        "aud": "staging.notjustme.us",
+        "request": "APOBRrQ4lb-AJ-W-LB2Bhozzzbmi6bZTJI4ENkAybCY",
+        "iat": 1796570100,
+        "jti": "j1",
+        "device": "dev_wife",
+        "person": "wife",
+        "answer": "approve"
+      },
+      "result": {
+        "ok": false,
+        "reason": "wrong audience"
+      }
+    },
+    {
+      "name": "unknown answer",
+      "payload": {
+        "typ": "notjustme-answer/1",
+        "aud": "notjustme.us",
+        "request": "APOBRrQ4lb-AJ-W-LB2Bhozzzbmi6bZTJI4ENkAybCY",
+        "iat": 1796570100,
+        "jti": "j1",
+        "device": "dev_wife",
+        "person": "wife",
+        "answer": "maybe"
+      },
+      "result": {
+        "ok": false,
+        "reason": "unknown answer"
+      }
+    },
+    {
+      "name": "veto",
+      "payload": {
+        "typ": "notjustme-veto/1",
+        "aud": "notjustme.us",
+        "request": "APOBRrQ4lb-AJ-W-LB2Bhozzzbmi6bZTJI4ENkAybCY",
+        "iat": 1796570100,
+        "jti": "j2",
+        "device": "dev_bro",
+        "person": "brother"
+      },
+      "result": {
+        "ok": true
+      }
+    }
+  ]
+}

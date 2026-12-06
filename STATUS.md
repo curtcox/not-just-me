@@ -29,7 +29,7 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 | S3 | Spike: threshold signing over general access structures | ✅ GO for Ed25519 (standard signatures, any structure); ECDSA no-go for now ([write-up](done/spike-s3-threshold-signing.md)) |
 | S4 | Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) | ⬜ |
 | S5 | Spike: anchor-mode proximity by QR code and Web Bluetooth | ✅ GO for rotating, request-bound QR codes ("seen at the place"); Bluetooth deferred to phase 3 ([write-up](done/spike-s5-anchor-proximity.md)) |
-| S6 | `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol | 🟨 procedure.md, sharing.md, keys.md, changes.md drafted |
+| S6 | `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol | 🟨 All seven drafted: procedure.md, sharing.md (compiler), statements.md, requests.md (lifecycle), audit chain (audit.js), changes.md, witness.md. Statements and lifecycle are implemented with vectors. **Left**: owner review; the anchor protocol goes into a spec in phase 3 |
 | S7 | `docs/threat-model.md` | 🟨 Written. **Left (owner)**: review |
 | S8 | `packages/core` with property tests and vectors | ✅ procedure validation, effective tree, plain language; nested Shamir with correctness and exhaustive secrecy tests; HPKE (interop-tested), PRF leaf keys, bound share wrapping; audit chain; change classifier; evaluator (DST-aware windows, named failures); conformance vectors for all six |
 

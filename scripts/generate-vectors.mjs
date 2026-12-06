@@ -18,6 +18,8 @@ import { deriveLeafKey, wrapShare } from '../packages/core/src/keys.js';
 import { appendEntry } from '../packages/core/src/audit.js';
 import { classifyChange } from '../packages/core/src/changes.js';
 import { evaluateRequest } from '../packages/core/src/evaluate.js';
+import { checkStatement, matchingNumber, requestDigest, validateRequest } from '../packages/core/src/statements.js';
+import { requestState } from '../packages/core/src/requests.js';
 
 const people = (...ids) => ids.map((person) => ({ person }));
 const P = (require, extra = {}) => ({ format: 'notjustme-procedure/1', id: 'p', require, ...extra });
@@ -135,6 +137,54 @@ function evaluateVectors() {
   });
 }
 
+const REQUEST = {
+  format: 'notjustme-request/1', secret: 'sec_vector', procedure_version: 1, kind: 'reveal', purpose: 'Pay the property tax',
+  requester: 'kid', requester_device: 'dev_kid', ephemeral_key: `04${'ab'.repeat(64)}`, opened_at: 1796570000, nonce: 'vector',
+};
+
+function statementVectors() {
+  const digest = requestDigest(REQUEST);
+  const answer = { typ: 'notjustme-answer/1', aud: 'notjustme.us', request: digest, iat: 1796570100, jti: 'j1', device: 'dev_wife', person: 'wife', answer: 'approve' };
+  const context = { digest, audience: 'notjustme.us', now: 1796570110 };
+  const cases = [
+    ['valid answer', answer],
+    ['other request', { ...answer, request: requestDigest({ ...REQUEST, nonce: 'other' }) }],
+    ['stale', { ...answer, iat: 1796570110 - 301 }],
+    ['wrong audience', { ...answer, aud: 'staging.notjustme.us' }],
+    ['unknown answer', { ...answer, answer: 'maybe' }],
+    ['veto', { typ: 'notjustme-veto/1', aud: 'notjustme.us', request: digest, iat: 1796570100, jti: 'j2', device: 'dev_bro', person: 'brother' }],
+  ];
+  return {
+    request: REQUEST,
+    request_problems: validateRequest(REQUEST),
+    digest,
+    matching_number: matchingNumber(digest),
+    context,
+    cases: cases.map(([name, payload]) => ({ name, payload, result: checkStatement(payload, context) })),
+  };
+}
+
+function requestVectors() {
+  const procedure = P({ threshold: 2, of: people('me', 'wife', 'brother') }, { wait: { min_seconds: 3600 } });
+  const s = (typ, person, t, extra = {}) => ({ typ, person, iat: REQUEST.opened_at + t, ...extra });
+  const yes = (person, t) => s('notjustme-answer/1', person, t, { answer: 'approve' });
+  const no = (person, t) => s('notjustme-answer/1', person, t, { answer: 'deny' });
+  const cases = [
+    ['waiting for approvals', [yes('me', 10)], 4000],
+    ['approved but within the wait', [yes('me', 10), yes('wife', 20)], 600],
+    ['ready after the wait', [yes('me', 10), yes('wife', 20)], 4000],
+    ['withdrawn', [yes('me', 10), yes('wife', 20), s('notjustme-withdraw/1', 'wife', 30)], 4000],
+    ['denied', [no('me', 10), no('brother', 20)], 4000],
+    ['vetoed', [yes('me', 10), yes('wife', 20), s('notjustme-veto/1', 'brother', 30)], 4000],
+    ['expired', [yes('me', 10)], 3600 + 72 * 3600],
+  ];
+  return cases.map(([name, statements, after]) => {
+    const now = REQUEST.opened_at + after;
+    const result = requestState({ procedure, request: REQUEST, statements, now });
+    return { name, procedure, request: REQUEST, statements, now, state: result.state, expires_at: result.expires_at, failures: result.failures.map((f) => ({ requirement: f.requirement, code: f.code })) };
+  });
+}
+
 /** Every vector file: name -> content. */
 export function buildVectors() {
   return {
@@ -144,6 +194,8 @@ export function buildVectors() {
     'audit.json': { format: 'notjustme-vectors/1', spec: 'packages/core/src/audit.js', ...auditVectors() },
     'changes.json': { format: 'notjustme-vectors/1', spec: 'spec/changes.md', cases: changeVectors() },
     'evaluate.json': { format: 'notjustme-vectors/1', spec: 'packages/core/src/evaluate.js', cases: evaluateVectors() },
+    'statements.json': { format: 'notjustme-vectors/1', spec: 'spec/statements.md', ...statementVectors() },
+    'requests.json': { format: 'notjustme-vectors/1', spec: 'spec/requests.md', cases: requestVectors() },
   };
 }
 
