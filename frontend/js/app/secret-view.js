@@ -18,9 +18,9 @@ const WAITS = [[0, 'No wait'], [3600, '1 hour'], [86400, '1 day'], [3 * 86400, '
 
 /**
  * The procedure a builder form describes.
- * @param {{people: string[], rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, anchor?: string, lat_e6?: number, lon_e6?: number, radius_m?: number} | null}} form
+ * @param {{people: string[], rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, anchor?: string, lat_e6?: number, lon_e6?: number, radius_m?: number} | null, liveness?: {person: string, after_days: number} | null}} form
  */
-export function buildProcedure({ people, rule, k, selfApproval, time, wait, place }) {
+export function buildProcedure({ people, rule, k, selfApproval, time, wait, place, liveness }) {
   const of = people.map((person) => ({ person }));
   const require = of.length === 1 ? of[0] : rule === 'all' ? { all: of } : rule === 'any' ? { any: of } : { threshold: k, of };
   return {
@@ -29,6 +29,7 @@ export function buildProcedure({ people, rule, k, selfApproval, time, wait, plac
     ...(wait ? { wait: { min_seconds: wait, veto: 'any_custodian' } } : {}),
     ...(place?.anchor ? { place: { strength: 'witnessed', anchor: place.anchor, who: place.who } } : {}),
     ...(place && !place.anchor ? { place: { strength: 'weak', who: place.who, weak: { lat_e6: place.lat_e6, lon_e6: place.lon_e6, radius_m: place.radius_m } } } : {}),
+    ...(liveness ? { liveness } : {}),
     ...(selfApproval ? { self_approval: true } : {}),
   };
 }
@@ -61,6 +62,21 @@ function placeControls(update, anchors) {
       return { place: centre ? { who: who.value, ...centre, radius_m: Number(radius.value) } : null };
     },
     nodes: [h('h3', null, 'Where may it be used?'), h('label.check', { for: 'place-on' }, on, ' Only near a chosen place'), box],
+  };
+}
+
+/** A dead man's switch: only after someone has not checked in for a while (STATUS W3). */
+function livenessControls(custodians) {
+  const on = h('input#live-on', { type: 'checkbox' });
+  const person = h('select#live-person', { 'aria-label': 'Who must have gone quiet' }, custodians.map((c) => h('option', { value: c.id }, c.name)));
+  const days = h('select#live-days', { 'aria-label': 'For how long' }, [7, 30, 90, 365].map((d) => h('option', { value: d, selected: d === 30 }, `${d} days`)));
+  const box = h('div#live-box', { hidden: true }, person, ' has not checked in for ', days);
+  on.addEventListener('input', () => (box.hidden = !on.checked));
+  return {
+    inputs: [on, person, days],
+    value: () => ({ liveness: on.checked ? { person: person.value, after_days: Number(days.value) } : null }),
+    nodes: [h('label.check', { for: 'live-on' }, on, " Only if someone has gone quiet (a dead man's switch)"), box,
+      h('p.small', null, 'They can check in any time in the app, and are asked to when someone requests the secret.')],
   };
 }
 
@@ -112,6 +128,7 @@ function builder(secret, witness) {
   const timing = timeControls(witness);
   const placing = placeControls(() => update(), secret.anchors || []);
   const joined = secret.custodians.filter((c) => c.joined);
+  const living = livenessControls(joined);
   const boxes = joined.map((c) => h('input', { type: 'checkbox', value: c.id, checked: true, id: `p-${c.id}` }));
   const rule = h('select#rule', null, h('option', { value: 'all' }, 'All of them'), h('option', { value: 'threshold' }, 'At least…'), h('option', { value: 'any' }, 'Any one of them'));
   const k = h('input#k', { type: 'number', min: 1, value: Math.min(2, joined.length), max: Math.max(1, joined.length), 'aria-label': 'How many must approve' });
@@ -119,7 +136,7 @@ function builder(secret, witness) {
   const value = h('textarea#value', { required: true, rows: 3, maxlength: 4000, autocomplete: 'off', spellcheck: 'false' });
   const preview = h('ul.preview', { 'aria-live': 'polite' });
   const names = Object.fromEntries(secret.custodians.map((c) => [c.id, c.name]));
-  const current = () => buildProcedure({ people: boxes.filter((b) => b.checked).map((b) => b.value), rule: rule.value, k: Number(k.value), selfApproval: self.checked, ...timing.value(), ...placing.value() });
+  const current = () => buildProcedure({ people: boxes.filter((b) => b.checked).map((b) => b.value), rule: rule.value, k: Number(k.value), selfApproval: self.checked, ...timing.value(), ...placing.value(), ...living.value() });
   const update = () => {
     k.hidden = rule.value !== 'threshold';
     k.disabled = k.hidden;
@@ -129,7 +146,7 @@ function builder(secret, witness) {
     const problems = validateProcedure(p);
     preview.replaceChildren(...(problems.length ? problems.map((x) => h('li.warn', null, x.message)) : describeProcedure(p, names).map((line) => h('li', null, line))));
   };
-  [rule, k, self, ...boxes, ...timing.inputs, ...placing.inputs].forEach((el) => el.addEventListener('input', update));
+  [rule, k, self, ...boxes, ...timing.inputs, ...placing.inputs, ...living.inputs].forEach((el) => el.addEventListener('input', update));
   update();
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
@@ -146,10 +163,19 @@ function builder(secret, witness) {
   h('label.check', { for: 'self' }, self, ' The person asking may approve their own request'),
   timing.nodes,
   placing.nodes,
+  living.nodes,
   h('h3', null, 'In plain words'), preview,
   h('label', { for: 'value' }, 'The secret (a PIN, a password, a short note)'), value,
   h('p.small', null, 'It is encrypted in this browser. The vault, devicebasedauth.org and every custodian hold only pieces of the key.'),
   h('button.primary', { type: 'submit' }, 'Lock it'));
+}
+
+/** For the person a dead man's switch watches: say they are well. */
+function checkInBlock(secret) {
+  if (secret.procedure?.liveness?.person !== secret.me) return null;
+  return h('div.checkin', null,
+    h('p', null, `This secret can be used if you do not check in for ${secret.procedure.liveness.after_days} days.`, secret.checked_in_at ? ` You last checked in on ${new Date(secret.checked_in_at).toLocaleDateString()}.` : ''),
+    h('button#check-in', { onclick: async () => { await act('Checking in', () => api('POST', `/secrets/${secret.id}/checkin`)); route(); } }, "I'm well: check in"));
 }
 
 function askForm(secret) {
@@ -188,6 +214,7 @@ export async function secretView(id, me) {
     h('h1', { tabindex: -1 }, secret.label),
     h('h2', null, 'What it takes to use it'), h('ul.preview', null, secret.description.map((line) => h('li', null, line))),
     h('h2', null, 'Custodians'), people,
+    checkInBlock(secret),
     askForm(secret),
     h('h2', null, 'Requests'),
     requests.length

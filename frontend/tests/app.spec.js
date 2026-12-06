@@ -231,3 +231,28 @@ test('an anchor at the place shows codes and releases its share (W2)', async ({ 
   await expect(me.page.locator('#revealed')).toHaveText('Box 7');
   for (const p of [me, wife, tablet]) await p.context.close();
 });
+
+test("a dead man's switch holds while the owner checks in (W3)", async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_lme', 'Jo');
+  const wife = await person(browser, 'acct_lwife', 'Kim');
+  await createAndInvite(me, 'Letter', [['wife', wife, 'Kim']]);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel(/a dead man's switch/).check();
+  await me.page.getByLabel('Who must have gone quiet').selectOption({ label: 'Jo' });
+  await expect(me.page.locator('.preview')).toContainText('Only if Jo has not checked in for 30 days');
+  await me.page.getByLabel(/The secret/).fill('Read me');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.getByRole('button', { name: "I'm well: check in" })).toBeVisible();
+
+  // Kim asks; Jo can approve, but the switch has not fired, and Jo is asked to check in.
+  await refresh(wife.page);
+  await wife.page.getByLabel(/What for/).fill('Jo is away');
+  await wife.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(wife.page.locator('#matching')).toBeVisible();
+  await expect(wife.page.locator('ul.small')).toContainText('needs 30 days without a check-in');
+  await me.page.evaluate((hash) => { location.hash = hash; }, new URL(wife.page.url()).hash);
+  await me.page.getByRole('button', { name: "I'm well: check in" }).click();
+  await expect(me.page.locator('#notice')).toBeEmpty();
+  for (const p of [me, wife]) await p.context.close();
+});

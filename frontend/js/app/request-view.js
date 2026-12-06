@@ -112,6 +112,11 @@ export async function requestView(secret, digest, me) {
       h('p.small', null, "Weak evidence: your phone reports where it is. It is shown to everyone involved as the phone's own claim.")) : null,
     // Seen at a place by its anchor: type the code the anchor shows.
     needsPlace(info.procedure?.place, view, mine, 'witnessed') && !view.released_by.includes(`place:${info.procedure.place.anchor}`) ? presenceForm(secret, view, info) : null,
+    // The person a dead man's switch watches stops it by checking in.
+    info.procedure?.liveness?.person === view.me && ['open', 'ready'].includes(view.state) ? h('button.primary.big#check-in', { onclick: async () => {
+      await act('Checking in', () => api('POST', `/secrets/${secret}/checkin`));
+      route();
+    } }, "I'm well: check in") : null,
     // During a wait, any custodian can stop the request (R2.4); the witness honours it too.
     info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none' && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
       if (!confirm('Stop this request? It cannot be used, and the person asking must start again.')) return;
