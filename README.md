@@ -8,7 +8,8 @@ parents' house". The secret is split between approvers' devices and independent 
 operator, the hosting provider and the identity service cannot use it alone. It is built on
 [devicebasedauth.org](https://github.com/curtcox/device-based-auth), which authenticates the people.
 
-**Status:** planning. The web app comes first, at https://notjustme.us, then iOS and Android apps.
+**Status:** phase 0 (foundations). The web app comes first, at https://notjustme.us, then iOS and
+Android apps.
 
 | | |
 |-|-|
@@ -16,6 +17,7 @@ operator, the hosting provider and the identity service cannot use it alone. It 
 | Status | [STATUS.md](STATUS.md) |
 | Decisions | [status/decisions.md](status/decisions.md) |
 | Requirements | [docs/requirements.md](docs/requirements.md) |
-| Build and status site | https://curtcox.github.io/not-just-me/ (planned, phase 0) |
+| Build and status site | https://curtcox.github.io/not-just-me/ |
+| Owner setup | [docs/ops/setup.md](docs/ops/setup.md) |
 
 Contributors and agents: start with [AGENTS.md](AGENTS.md).

@@ -1,0 +1,36 @@
+# notjustme.us production. Unlike devicebasedauth.org, production never deploys on push: a bad deploy
+# here can strand secrets (master plan §7). Run this workflow by hand on main. The "production"
+# GitHub environment must require the owner's approval, and staging must already serve the commit.
+name: Deploy production
+on:
+  workflow_dispatch:
+concurrency:
+  group: njm-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Staging must already serve this commit
+        run: node scripts/live-check.mjs --expect staging=${{ github.sha }}
+      - run: npm run lint
+      - run: npm test
+      - run: npx wrangler deploy --var GIT_SHA:${{ github.sha }} --var DBA_ACCOUNT:${{ vars.DBA_ACCOUNT }}
+      - name: Verify production serves this commit
+        run: |
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            node scripts/live-check.mjs --expect production=${{ github.sha }} && exit 0
+            sleep 6
+          done
+          exit 1

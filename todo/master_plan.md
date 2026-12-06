@@ -2,7 +2,7 @@
 
 **Plan. Nothing is built yet.** This file is written to be picked up cold. Requirements (`R…`), tensions
 (`T…`), DBA gaps (`G…`) and questions (`Q…`) are defined in [`docs/requirements.md`](../docs/requirements.md).
-Decisions (`D…`) and proposed defaults (`P…`) are in [`status/decisions.md`](../status/decisions.md).
+Decisions (`D…`) and accepted proposals (`P…`) are in [`status/decisions.md`](../status/decisions.md).
 Progress is tracked only in [`STATUS.md`](../STATUS.md).
 
 ## 1. What we are building
@@ -191,7 +191,7 @@ requirements assumed:
 
 | Need | DBA today | Action |
 |------|-----------|--------|
-| Audience `notjustme.us` with actions `vault:request`, `vault:approve`, `vault:manage`, and a catalog floor (`fail_open: false`, hardware factors where chosen) | Supported | Register in phase 0 |
+| Audience `notjustme.us` (namespace `notjustme`; staging `staging.notjustme.us`, namespace `notjustme-staging`) with actions `notjustme:request`, `notjustme:approve`, `notjustme:manage`, and a catalog floor (`fail_open: false`; gates required to approve or manage) | Supported | Register in phase 0 (`config/dba-audience.json`, `scripts/register-audience.mjs`) |
 | Device credentials, DPoP, attestation and revocation for browsers and phones | Built | Use `@devicebasedauth/verify` and the browser SDK |
 | A device-signed statement over an arbitrary request digest (G6) | `dba-device` answers sign; there is no general statement API in the SDK | **DBA backlog item** (file in phase 0). Needed for phase 2. Fallback: a DPoP proof whose nonce is the request digest. |
 | Online decision for approver gates without keys (TOTP, webhook) | Built | Use the metered check |
@@ -229,7 +229,7 @@ not stored in IndexedDB alone. The app warns whenever a path relies on storage t
 |-------------|-------|-------------|-----|
 | Local | `wrangler dev`; witness on another port | Developer | Local checkout |
 | CI | GitHub Actions | Every push and PR | Local checkout |
-| Staging | `staging.notjustme.us`; staging witness on `workers.dev` in account B | Automatically on push to `main` | DBA production, test accounts, audience `staging.notjustme.us` |
+| Staging | `staging.notjustme.us`; staging witness on `workers.dev` in account B | Automatically on push to `main`, once `NJM_STAGING_DEPLOY_ENABLED` is set | DBA production, test accounts, audience `staging.notjustme.us` |
 | Production | `notjustme.us`; production witness in account B | `deploy-prod` workflow, needing a GitHub environment approval by the owner, from a `main` commit that is already green on staging | DBA production |
 
 - Unlike DBA, production does **not** deploy on every push to `main`, because a bad deploy here can
@@ -452,10 +452,9 @@ todo/ done/       Plans in progress and finished plans
 
 ## 14. Open questions
 
-1. Confirm or change proposals **P1–P9** in `status/decisions.md`.
-2. **Witness hosting:** is a second Cloudflare account under the owner's control independent enough, or
+1. **Witness hosting:** is a second Cloudflare account under the owner's control independent enough, or
    should a different person or organization operate the production time witness from the start?
-3. **Store publisher identity:** individual, or an organization (which needs a D-U-N-S number for
+2. **Store publisher identity:** individual, or an organization (which needs a D-U-N-S number for
    Apple)? This affects phase 8 lead time.
-4. **Status site address:** keep `curtcox.github.io/not-just-me`, or CNAME `status.notjustme.us`?
-5. **Pricing posture** for the public launch: at cost, like P2PMFA's proposal, or DBA-style margins?
+3. **Status site address:** keep `curtcox.github.io/not-just-me`, or CNAME `status.notjustme.us`?
+4. **Pricing posture** for the public launch: at cost, like P2PMFA's proposal, or DBA-style margins?

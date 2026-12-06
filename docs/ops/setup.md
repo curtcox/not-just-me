@@ -1,0 +1,62 @@
+# Owner setup for phase 0
+
+Steps only the owner can do: they need accounts, payment or credentials. Each names the STATUS row it
+finishes. Nothing here puts a secret in the repository. Cloudflare tokens and the DBA API key go into
+GitHub environment secrets or your own shell.
+
+## 1. GitHub Pages status site (F3)
+
+1. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. Merge the phase 0 branch into `main`. The **Status site** workflow (`.github/workflows/pages.yml`)
+   publishes to https://curtcox.github.io/not-just-me/ on that push, after each deploy, and hourly.
+3. Optional (open question 3 in the master plan): to serve the site as `status.notjustme.us`, add the
+   custom domain under Settings → Pages and a `CNAME` record in Cloudflare DNS pointing to
+   `curtcox.github.io`.
+
+## 2. Cloudflare (F4)
+
+1. **Account A (vault)** is the account that holds the `notjustme.us` zone. Create an API token with
+   *Workers Scripts: Edit*, *Workers Routes: Edit* and *Zone: Read* on `notjustme.us`.
+2. **Account B (witness)** is a separate Cloudflare account for the time witness (P5). Create it now,
+   so that phase 3 is not blocked. It needs no zone, and its token is stored only under the GitHub
+   environment `witness-prod`, which phase 3 adds.
+3. In GitHub, **Settings → Environments**, create:
+   - `staging`, with secret `CLOUDFLARE_API_TOKEN` (account A token);
+   - `production`, with the same secret, **required reviewers: you**, and deployment branches limited
+     to `main`.
+4. In GitHub, **Settings → Secrets and variables → Actions → Variables**, set:
+   - `CLOUDFLARE_ACCOUNT_ID`: the account A id;
+   - `DBA_ACCOUNT`: your devicebasedauth.org account id. It is public, and is served at
+     `/.well-known/devicebasedauth.json` so that DBA can verify the domain;
+   - `NJM_STAGING_DEPLOY_ENABLED`: `true`, once the steps above are done.
+5. Run **Deploy staging** (Actions → Deploy staging → Run workflow). It deploys
+   `staging.notjustme.us` as a Workers custom domain, so Cloudflare creates the DNS record, and checks
+   that the site serves the commit.
+6. Run **Deploy production** on `main` and approve it. It refuses unless staging already serves the
+   same commit. The holding page is then live at https://notjustme.us.
+
+## 3. devicebasedauth.org audience (F5)
+
+1. In the DBA dashboard, create an API key with the `audiences:write` scope, and make sure your
+   balance covers two audience registrations.
+2. Once production and staging serve `/.well-known/devicebasedauth.json` with your account id:
+
+   ```bash
+   node scripts/register-audience.mjs --env production --dry-run
+   ```
+
+   ```bash
+   DBA_API_KEY=dbak_… node scripts/register-audience.mjs --env production
+   ```
+
+   ```bash
+   DBA_API_KEY=dbak_… node scripts/register-audience.mjs --env staging
+   ```
+
+3. File the G6 request in device-based-auth's backlog. The text is ready in
+   [`docs/dba-requests/g6-device-statements.md`](../dba-requests/g6-device-statements.md).
+
+## When everything is done
+
+The status site's Environments table shows production and staging up, with the deployed commit.
+Mark F3, F4 and F5 ✅ in STATUS.md.

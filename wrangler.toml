@@ -1,0 +1,31 @@
+# notjustme.us: Cloudflare account A (the vault). The time witness lives in account B with its own
+# config (master plan §7, P5). Production deploys only through .github/workflows/deploy-prod.yml.
+# DBA_ACCOUNT is the owner's DBA account id (public), set as a GitHub variable and passed with --var.
+name = "not-just-me"
+main = "src/index.js"
+compatibility_date = "2026-10-30"
+workers_dev = false
+routes = [{ pattern = "notjustme.us", custom_domain = true }]
+
+[assets]
+directory = "frontend"
+exclude = ["tests/**"]
+
+[vars]
+ENVIRONMENT = "production"
+
+[env.staging]
+name = "not-just-me-staging"
+workers_dev = false
+routes = [{ pattern = "staging.notjustme.us", custom_domain = true }]
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+
+[env.local]
+name = "not-just-me-local"
+workers_dev = true
+
+[env.local.vars]
+ENVIRONMENT = "local"
+DBA_ACCOUNT = "local-dev"

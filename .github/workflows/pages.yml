@@ -1,0 +1,48 @@
+# The GitHub Pages status site (master plan §10): builds, tests, the web gate, live checks of
+# notjustme.us and staging, and the UI gallery. Build and status information only, never user data.
+# Repository settings → Pages → Source must be "GitHub Actions".
+name: Status site
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_run:
+    workflows: [Deploy staging, Deploy production]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Records each check's result; never fails the job, so a failure is shown on the site.
+      - run: node scripts/collect-checks.mjs
+      - run: node scripts/live-check.mjs
+      - run: node scripts/build-status-site.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

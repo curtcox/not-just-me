@@ -1,0 +1,35 @@
+# staging.notjustme.us: deployed on every push to main once the owner has finished the Cloudflare
+# setup (docs/ops/setup.md) and set the variable NJM_STAGING_DEPLOY_ENABLED to true.
+name: Deploy staging
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: njm-staging
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.NJM_STAGING_DEPLOY_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npx wrangler deploy --env staging --var GIT_SHA:${{ github.sha }} --var DBA_ACCOUNT:${{ vars.DBA_ACCOUNT }}
+      - name: Verify staging serves this commit
+        run: |
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            node scripts/live-check.mjs --expect staging=${{ github.sha }} && exit 0
+            sleep 6
+          done
+          exit 1

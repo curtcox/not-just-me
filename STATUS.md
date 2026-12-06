@@ -6,18 +6,19 @@ discovers an item updates its row in the same commit.
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked
 
-**Now:** planning. The owner answered Q1, Q2, Q4, Q6–Q11 on 2026-12-06 (D1–D12). Proposals P1–P9 await
-confirmation.
+**Now:** phase 0. The owner decided D1–D12 and accepted P1–P9 on 2026-12-06. The repository side of
+phase 0 is built. What remains are owner steps (accounts, credentials, Pages source), listed in
+[`docs/ops/setup.md`](docs/ops/setup.md).
 
 ## Phase 0: foundations
 
 | ID | Item | State |
 |----|------|-------|
-| F1 | Repository conventions: AGENTS.md, lint, Vitest, Playwright, file-size check, pre-push hook | ⬜ |
-| F2 | CI workflow (`ci.yml`) | ⬜ |
-| F3 | GitHub Pages status site, first version (plan, STATUS, decisions, CI results) | ⬜ |
-| F4 | Cloudflare accounts A (vault) and B (witness); holding page on notjustme.us; staging subdomain | ⬜ |
-| F5 | Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) | ⬜ |
+| F1 | Repository conventions: AGENTS.md, lint, Vitest, Playwright, file-size check, pre-push hook | ✅ |
+| F2 | CI workflow (`ci.yml`): file sizes, lint, unit tests, audit, browser tests, Worker build | ✅ |
+| F3 | GitHub Pages status site, first version (plan, STATUS, decisions, CI results) | 🟨 Generator and `pages.yml` built: overview, web gate, parity, builds, live checks, UI gallery. **Left (owner)**: set Pages source to GitHub Actions and merge to `main` (setup §1) |
+| F4 | Cloudflare accounts A (vault) and B (witness); holding page on notjustme.us; staging subdomain | 🟨 Worker, holding page, `/health`, `/version`, staging and production deploy workflows built. **Left (owner)**: accounts, token, GitHub environments and variables, first deploys (setup §2) |
+| F5 | Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) | 🟨 Audience definitions, a validated registration script and the G6 request text are ready. **Left (owner)**: API key, register both audiences, file G6 in DBA (setup §3) |
 
 ## Phase 1: spec, threat model, crypto core, spikes
 

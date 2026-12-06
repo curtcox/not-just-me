@@ -9,7 +9,8 @@ holds all of it. It is served at **notjustme.us** and is built on
 [devicebasedauth.org](https://github.com/curtcox/device-based-auth) (DBA), which authenticates people
 and their devices.
 
-**Stage:** planning. Nothing is built yet.
+**Stage:** phase 0 (foundations). The holding page, CI and the status-site generator are built; the
+vault itself is not.
 
 ## Start here
 
@@ -33,6 +34,34 @@ and their devices.
 - **Weakening is delayed, announced and can be vetoed** (D10). Strengthening is immediate, within P4.
 - **GitHub Pages** carries build and status information only, never user data, procedures or place
   definitions (master plan §10).
+
+## Repository map
+
+```
+src/                 Worker: index.js (entry; exports only handlers), router.js (ROUTES, the only dispatch table)
+frontend/            Static site with no framework, served as Workers assets; frontend/tests/ holds Playwright tests
+scripts/             File-size check, git hooks, status site (build-status-site.mjs, status-data.mjs,
+                     collect-checks.mjs, live-check.mjs), DBA audience registration
+config/              dba-audience.json (production and staging audiences)
+status/ todo/ docs/  Decisions, parity matrix, plans, requirements, ops runbooks, requests to DBA
+.github/workflows/   ci.yml, pages.yml (status site), deploy-staging.yml, deploy-prod.yml (manual, approved)
+wrangler.toml        Production, plus [env.staging] and [env.local]
+```
+
+## Commands
+
+Node 22+. `npm install` (an `.npmrc` sets `legacy-peer-deps`, and `prepare` enables the pre-push hook).
+
+| Command | Use it for |
+|---------|-----------|
+| `npm test` | Unit and integration tests (Vitest). Run before every commit. |
+| `npm run lint` | ESLint; must be clean. |
+| `npm run check:file-sizes` | Per-type file size limits and the ratchet (also run by the pre-push hook and CI). |
+| `npm run test:e2e` | Playwright against `wrangler dev --env local`. Set `PW_CHROMIUM_PATH` to use a preinstalled Chromium. |
+| `npx wrangler dev --env local` | The site locally at http://localhost:8787. |
+| `node scripts/collect-checks.mjs && node scripts/live-check.mjs && npm run status-site` | Build the status site locally into `_site/`. |
+| `node scripts/register-audience.mjs --env production --dry-run` | Show the DBA audience registration (docs/ops/setup.md §3). |
+| `npm run status` | List STATUS rows that are not done. |
 
 ## Conventions
 

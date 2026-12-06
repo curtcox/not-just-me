@@ -1,7 +1,7 @@
 # Decisions
 
-Stable IDs. **Decided** rows were answered by the owner on 2026-12-06. **Proposed** rows are defaults this
-plan assumes until the owner confirms or changes them. Each row names the question (`Q…`) or tension
+Stable IDs. **Decided** rows were answered by the owner on 2026-12-06. **Accepted proposals** were
+proposed as defaults and accepted by the owner, unchanged, on 2026-12-06. They keep their `P…` IDs. Each row names the question (`Q…`) or tension
 (`T…`) it settles in [`docs/requirements.md`](../docs/requirements.md).
 
 ## Decided
@@ -21,9 +21,9 @@ plan assumes until the owner confirms or changes them. Each row names the questi
 | D11 | **Stack:** Cloudflare Workers, Durable Objects and R2, with Stripe for prepaid balance, as in DBA, hashbin and cronly. notjustme.us is registered, and its DNS is on Cloudflare. | — |
 | D12 | **GitHub Pages hosts build and status information** that does not belong on the production site (master plan §10). | — |
 
-## Proposed (confirm or change)
+## Accepted proposals (2026-12-06)
 
-| ID | Proposal | Settles |
+| ID | Decision | Settles |
 |----|----------|---------|
 | P1 | When a procedure passes, the **requester** receives the secret (reveal) or the operation's result (use in place). Whether the requester's own approval counts is set per procedure. It is off by default. When it is on, the approval needs a factor different from the one that made the request. | Q3, R3.4 |
 | P2 | By default a time window applies to **every approval and to the release of the time witness's share**. A procedure may narrow this to the release only. | Q5, R4.3 |

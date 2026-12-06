@@ -1,0 +1,23 @@
+{
+  "$comment": "The DBA audiences for notjustme.us (STATUS F5), registered with scripts/register-audience.mjs. DBA requires each audience to have its own namespace, so staging uses notjustme-staging. Approving and managing require gates and never pass on timeout (fail_open: false), the vault's floor under every approver's own gates (docs/requirements.md §2.3).",
+  "production": {
+    "name": "notjustme.us",
+    "namespace": "notjustme",
+    "description": "Not Just Me: secrets guarded by several independent approvals",
+    "catalog": [
+      { "action": "notjustme:request", "description": "Ask to use a secret under its procedure", "gates": { "fail_open": false } },
+      { "action": "notjustme:approve", "description": "Approve or deny a request to use a secret you are a custodian of", "gates": { "require": true, "fail_open": false } },
+      { "action": "notjustme:manage", "description": "Create secrets, invite custodians and propose procedure changes", "gates": { "require": true, "fail_open": false } }
+    ]
+  },
+  "staging": {
+    "name": "staging.notjustme.us",
+    "namespace": "notjustme-staging",
+    "description": "Not Just Me staging (test accounts only)",
+    "catalog": [
+      { "action": "notjustme-staging:request", "description": "Ask to use a secret under its procedure", "gates": { "fail_open": false } },
+      { "action": "notjustme-staging:approve", "description": "Approve or deny a request to use a secret you are a custodian of", "gates": { "require": true, "fail_open": false } },
+      { "action": "notjustme-staging:manage", "description": "Create secrets, invite custodians and propose procedure changes", "gates": { "require": true, "fail_open": false } }
+    ]
+  }
+}
