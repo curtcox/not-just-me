@@ -130,8 +130,9 @@ export class WitnessRecord {
       if (payload && !seen.has(payload.jti)) seen.set(payload.jti, payload);
     }
     const uses = (await this.storage.get('uses')) || [];
-    // Place is the anchor's or the vault's to judge; everything else is judged here too.
-    const procedure = { ...doc.procedure, place: undefined };
+    // Place is the anchor's or the vault's to judge, and check-ins the vault's; everything else is
+    // judged here too.
+    const { place: _place, liveness: _liveness, ...procedure } = doc.procedure;
     const result = requestState({ procedure, request: r.request, statements: [...seen.values()], now: this.nowSeconds(), uses });
     check(result.state === 'ready', 409, 'not_ready', `The witness says the request is ${result.state}`, { failures: result.failures.map(({ requirement, code, message }) => ({ requirement, code, message })) });
     const leaf = leaves(effectiveTree(doc.procedure)).find((l) => l.holder === `time:${this.context.keys.id}`);
