@@ -1,0 +1,266 @@
+{
+  "format": "notjustme-vectors/1",
+  "spec": "spec/procedure.md",
+  "cases": [
+    {
+      "name": "owner example",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "parents-house",
+          "who": "requester"
+        },
+        "self_approval": true
+      },
+      "problems": [],
+      "effective_leaves": [
+        {
+          "path": "r.0",
+          "holder": "vault",
+          "key": "vault"
+        },
+        {
+          "path": "r.1",
+          "holder": "time:clock",
+          "key": "time:clock"
+        },
+        {
+          "path": "r.2",
+          "holder": "place:parents-house",
+          "key": "place:parents-house"
+        },
+        {
+          "path": "r.3.0",
+          "holder": "person:me",
+          "key": "person:me"
+        },
+        {
+          "path": "r.3.1",
+          "holder": "person:wife",
+          "key": "person:wife"
+        },
+        {
+          "path": "r.3.2",
+          "holder": "person:brother",
+          "key": "person:brother"
+        }
+      ],
+      "description": [
+        "me, wife and brother must all approve.",
+        "Only Monday to Friday, 09:00–17:00 (America/Chicago), checked by clock, for each approval and for the release.",
+        "The requester must be at parents-house, as witnessed by a device kept there.",
+        "The requester's own approval counts, with a different factor from the one used to ask.",
+        "A purpose must be given."
+      ]
+    },
+    {
+      "name": "threshold with factors",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "any": [
+            {
+              "threshold": 2,
+              "of": [
+                {
+                  "person": "a"
+                },
+                {
+                  "person": "b"
+                },
+                {
+                  "person": "c"
+                }
+              ]
+            },
+            {
+              "person": "d",
+              "factors": {
+                "all": [
+                  {
+                    "authenticator": "phone"
+                  },
+                  {
+                    "authenticator": "key"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "wait": {
+          "min_seconds": 259200
+        },
+        "rate": {
+          "max": 2,
+          "per_days": 30
+        }
+      },
+      "problems": [],
+      "effective_leaves": [
+        {
+          "path": "r.0",
+          "holder": "vault",
+          "key": "vault"
+        },
+        {
+          "path": "r.1.0.0",
+          "holder": "person:a",
+          "key": "person:a"
+        },
+        {
+          "path": "r.1.0.1",
+          "holder": "person:b",
+          "key": "person:b"
+        },
+        {
+          "path": "r.1.0.2",
+          "holder": "person:c",
+          "key": "person:c"
+        },
+        {
+          "path": "r.1.1.0",
+          "holder": "person:d",
+          "key": "person:d#phone"
+        },
+        {
+          "path": "r.1.1.1",
+          "holder": "person:d",
+          "key": "person:d#key"
+        }
+      ],
+      "description": [
+        "Approval is needed from one of (any 2 of a, b and c) or d (using all of phone and key).",
+        "The secret is released no sooner than 3 days after the request, during which any custodian can stop it.",
+        "At most 2 times every 30 days.",
+        "A purpose must be given."
+      ]
+    },
+    {
+      "name": "holder counted twice",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "any": [
+                {
+                  "person": "me"
+                },
+                {
+                  "person": "wife"
+                }
+              ]
+            },
+            {
+              "any": [
+                {
+                  "person": "me"
+                },
+                {
+                  "person": "brother"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "problems": [
+        {
+          "path": "effective[1]",
+          "code": "holder_counted_twice"
+        }
+      ]
+    },
+    {
+      "name": "bad threshold",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 4,
+          "of": [
+            {
+              "person": "a"
+            },
+            {
+              "person": "b"
+            },
+            {
+              "person": "c"
+            }
+          ]
+        }
+      },
+      "problems": [
+        {
+          "path": "require.threshold",
+          "code": "invalid_threshold"
+        }
+      ]
+    },
+    {
+      "name": "overnight window",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "person": "me"
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon"
+              ],
+              "from": "22:00",
+              "to": "02:00"
+            }
+          ]
+        }
+      },
+      "problems": [
+        {
+          "path": "time.windows[0]",
+          "code": "invalid_window"
+        }
+      ]
+    }
+  ]
+}

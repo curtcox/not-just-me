@@ -1,0 +1,211 @@
+{
+  "format": "notjustme-vectors/1",
+  "spec": "spec/sharing.md",
+  "note": "Field elements are 32-byte big-endian hex. \"random\" lists the values the dealer draws, in order.",
+  "cases": [
+    {
+      "name": "owner example",
+      "tree": {
+        "type": "threshold",
+        "k": 4,
+        "children": [
+          {
+            "type": "leaf",
+            "holder": "vault",
+            "key": "vault"
+          },
+          {
+            "type": "leaf",
+            "holder": "time:clock",
+            "key": "time:clock"
+          },
+          {
+            "type": "leaf",
+            "holder": "place:parents-house",
+            "key": "place:parents-house"
+          },
+          {
+            "type": "threshold",
+            "k": 3,
+            "children": [
+              {
+                "type": "leaf",
+                "holder": "person:me",
+                "key": "person:me"
+              },
+              {
+                "type": "leaf",
+                "holder": "person:wife",
+                "key": "person:wife"
+              },
+              {
+                "type": "leaf",
+                "holder": "person:brother",
+                "key": "person:brother"
+              }
+            ]
+          }
+        ]
+      },
+      "secret": "00000000000000003c6ef372fe94f82ad011db5ae24104eb604a5ce3addef82d",
+      "random": [
+        "0000000000000001e3779b97f4a7c156808edad71208275b0252e71d6ef7c168",
+        "0000000000000007f5981a8844c759d8443df5ccb073f69d3625092c810c6129",
+        "0000000000000014f59c7746ce4f41c6fa6b327398604178ca67be527b8c9200",
+        "000000000000002b87389037f87f5d53f966e48db79da5bbd1181ca89cfe3d87",
+        "000000000000004e4e2043c02a9790b097815fdcfbfcc1345c333a4823e74d58"
+      ],
+      "shares": {
+        "r.0": "000000000000001f0b1b20da065355208f49de723d1d645c632a0b80196facbe",
+        "r.1": "00000000000000cb86a24efa6d7bf070b580fbd88b2339dc90c242646c648fa1",
+        "r.2": "000000000000028370af497d09ea54c5213a62435e940e40a781777f8c090cd6",
+        "r.3.0": "000000000000063e6045b002d490facc41e184d2fd4bd14d932177b11e8e1b3c",
+        "r.3.1": "0000000000000754d1df0b7b4cd70a3201cc88f7a8dfbaa678d34332274240cb",
+        "r.3.2": "0000000000000907dfb8ee741a4c3af8f0ba4cd64c6d266816eb834377c5010a"
+      },
+      "reconstruction": [
+        {
+          "available": [
+            "r.0",
+            "r.1",
+            "r.2",
+            "r.3.0",
+            "r.3.1",
+            "r.3.2"
+          ],
+          "coefficients": {
+            "r.0": "0000000000000000000000000000000000000000000000000000000000000004",
+            "r.1": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254b",
+            "r.2": "0000000000000000000000000000000000000000000000000000000000000004",
+            "r.3.0": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254e",
+            "r.3.1": "0000000000000000000000000000000000000000000000000000000000000003",
+            "r.3.2": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550"
+          }
+        },
+        {
+          "available": [
+            "r.0",
+            "r.1",
+            "r.3.0",
+            "r.3.1",
+            "r.3.2"
+          ],
+          "coefficients": null
+        }
+      ]
+    },
+    {
+      "name": "nested threshold",
+      "tree": {
+        "type": "threshold",
+        "k": 2,
+        "children": [
+          {
+            "type": "leaf",
+            "holder": "vault",
+            "key": "vault"
+          },
+          {
+            "type": "threshold",
+            "k": 1,
+            "children": [
+              {
+                "type": "threshold",
+                "k": 2,
+                "children": [
+                  {
+                    "type": "leaf",
+                    "holder": "person:a",
+                    "key": "person:a"
+                  },
+                  {
+                    "type": "leaf",
+                    "holder": "person:b",
+                    "key": "person:b"
+                  },
+                  {
+                    "type": "leaf",
+                    "holder": "person:c",
+                    "key": "person:c"
+                  }
+                ]
+              },
+              {
+                "type": "threshold",
+                "k": 2,
+                "children": [
+                  {
+                    "type": "leaf",
+                    "holder": "person:d",
+                    "key": "person:d"
+                  },
+                  {
+                    "type": "leaf",
+                    "holder": "person:e",
+                    "key": "person:e"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "secret": "00000000000000065fb3ad20d9b62c83f1e22295dcdb84d327d7cc0356842cbf",
+      "random": [
+        "000000000000000f1bbcdcbfa53e0ab40476d6b890413ad8129738eb77be0b40",
+        "0000000000000021c834e9e4dff40f66cbdd4abeb7584b2e8a6db91d76e7edfb",
+        "000000000000003facc0d442263acec221efae65839fb4e9b128496408630948"
+      ],
+      "shares": {
+        "r.0": "00000000000000157b7089e07ef43737f658f94e6d1cbfab3a6f04eece4237ff",
+        "r.1.0.0": "00000000000000465f62508504265152c6ad1ac5b4b645b1d773f6f7bce8313a",
+        "r.1.0.1": "000000000000006827973a69e41a60b9928a65846c0e90e061e1b01533d01f35",
+        "r.1.0.2": "0000000000000089efcc244ec40e70205e67b0432366dc0eec4f6932aab80d30",
+        "r.1.1.0": "000000000000006443ee3ae24a6d10ae1cbf7e6c80fdaf6cfe2e873e4e634c87",
+        "r.1.1.1": "00000000000000a3f0af0f2470a7df703eaf2cd2049d6456af56d0a256c655cf"
+      },
+      "reconstruction": [
+        {
+          "available": [
+            "r.0",
+            "r.1.0.0",
+            "r.1.0.2"
+          ],
+          "coefficients": {
+            "r.0": "0000000000000000000000000000000000000000000000000000000000000002",
+            "r.1.0.0": "7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a7",
+            "r.1.0.2": "7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a9"
+          }
+        },
+        {
+          "available": [
+            "r.0",
+            "r.1.1.0",
+            "r.1.1.1"
+          ],
+          "coefficients": {
+            "r.0": "0000000000000000000000000000000000000000000000000000000000000002",
+            "r.1.1.0": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254f",
+            "r.1.1.1": "0000000000000000000000000000000000000000000000000000000000000001"
+          }
+        },
+        {
+          "available": [
+            "r.0",
+            "r.1.0.1",
+            "r.1.1.1"
+          ],
+          "coefficients": null
+        },
+        {
+          "available": [
+            "r.1.0.0",
+            "r.1.0.1",
+            "r.1.0.2"
+          ],
+          "coefficients": null
+        }
+      ]
+    }
+  ]
+}

@@ -9,14 +9,16 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "lint": "eslint --ext .js,.mjs src scripts packages frontend/js frontend/tests playwright.config.js vitest.config.js --no-error-on-unmatched-pattern",
+    "lint": "eslint --ext .js,.mjs src scripts packages spec frontend/js frontend/tests playwright.config.js vitest.config.js --no-error-on-unmatched-pattern",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check:file-sizes": "node scripts/check-file-sizes.mjs",
-    "status": "grep -E '⬜|🟨|⛔' STATUS.md",
+    "status": "grep -E '\u2b1c|\ud83d\udfe8|\u26d4' STATUS.md",
     "status-site": "node scripts/build-status-site.mjs",
     "live-check": "node scripts/live-check.mjs",
-    "prepare": "node scripts/install-git-hooks.mjs"
+    "prepare": "node scripts/install-git-hooks.mjs",
+    "vectors:generate": "node scripts/generate-vectors.mjs",
+    "vectors:check": "node scripts/generate-vectors.mjs --check"
   },
   "author": "Curt Cox",
   "license": "MIT",

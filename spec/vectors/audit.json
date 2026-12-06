@@ -1,0 +1,40 @@
+{
+  "format": "notjustme-vectors/1",
+  "spec": "packages/core/src/audit.js",
+  "entries": [
+    {
+      "seq": 0,
+      "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "2026-12-07T16:00:00Z",
+      "kind": "request.opened",
+      "body": {
+        "request": "req_1",
+        "purpose": "Pay the property tax"
+      },
+      "hash": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873"
+    },
+    {
+      "seq": 1,
+      "prev": "94b0b3dc720220c9687cd8c766bced6ffdb4f42cd60e540550114a29f30f1873",
+      "at": "2026-12-07T16:05:00Z",
+      "kind": "approval.received",
+      "body": {
+        "request": "req_1",
+        "person": "wife",
+        "answer": "approve"
+      },
+      "hash": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe"
+    },
+    {
+      "seq": 2,
+      "prev": "de3178cc474a07bdc9d6522a49e9cf145285288ec33ddd7ce7eb2e7ed7d12dfe",
+      "at": "2026-12-07T16:30:00Z",
+      "kind": "share.released",
+      "body": {
+        "request": "req_1",
+        "holder": "vault"
+      },
+      "hash": "2f79bcf98c2a2df6f76446ce7c6811693331296b31004caf30b68ac69760063d"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "format": "notjustme-vectors/1",
+  "spec": "spec/keys.md",
+  "leaf_key": {
+    "prf_output": "1111111111111111111111111111111111111111111111111111111111111111",
+    "context": "leaf",
+    "secret_key": "651529f7203f3b4ae6c1b3ba8d37fd2cd06831c6d01b945bb7aa227131a6afb2",
+    "public_key": "042b26f39cb9087a9c0b81645521a07a7c50e5a1a269deaabc019a2dd564f3164ae1f06beb657c1cd328261130e59bca4d877d14571d404012d64ca93c0b40920a"
+  },
+  "seal": {
+    "recipient_public_key": "042b26f39cb9087a9c0b81645521a07a7c50e5a1a269deaabc019a2dd564f3164ae1f06beb657c1cd328261130e59bca4d877d14571d404012d64ca93c0b40920a",
+    "ephemeral_secret_key": "000000000000001d822cdf264ebd2ce798b81b6079bf66ee044f5b2be5df2df9",
+    "info": "6e6f746a7573746d652d73686172652f31",
+    "aad": "766563746f72",
+    "plaintext": "61207368617265206f7220612064617461206b6579",
+    "sealed": "0496f03d4258e2f68e57e616fd02d61e630f7883982116c04bb30c77ed19c64ebc2cfc6c07b9ccb3a9dd482c62b8ae08ef501d54e2bf670beac53a59f6debfa489684896ef13cb65ba22f8e4c7a6db3d9bff18c0ee3c90c9c8e7f353c0bdf5e5fc0331c38df9"
+  },
+  "wrapped_share": {
+    "where": {
+      "secret": "sec_vector",
+      "version": 1,
+      "path": "r.3.1",
+      "key": "person:wife"
+    },
+    "share": "0000000000000032fd9d6906cdb1641f8f1114aee6dc26993ebe601ab42165f8",
+    "recipient_secret_key": "651529f7203f3b4ae6c1b3ba8d37fd2cd06831c6d01b945bb7aa227131a6afb2",
+    "wrapped": "04981ba0da497b9a4de542631f5ea2292d0ee9e4f36ce3d74c1a6b9979e8a440708c77226fd848cd20c4e818d94e82c85ef17ac48eed2614b95a9b03b2416266ff8a2d5369406fd7cd5d70d4758dde73dfa4933d046289aaacbc64d55c350bc763446e5c3a12a0c52709fe4b931efa4855"
+  }
+}

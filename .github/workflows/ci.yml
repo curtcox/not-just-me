@@ -20,6 +20,7 @@ jobs:
       - run: npm run check:file-sizes
       - run: npm run lint
       - run: npm test
+      - run: npm run vectors:check
       - run: npm audit --omit=dev
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --trace off

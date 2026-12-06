@@ -38,6 +38,8 @@ vault itself is not.
 ## Repository map
 
 ```
+packages/core/       Procedure, sharing, HPKE and leaf keys, audit chain, change classifier, evaluator
+spec/                Protocol drafts and vectors/ (spec/vectors.test.js checks them)
 src/                 Worker: index.js (entry; exports only handlers), router.js (ROUTES, the only dispatch table)
 frontend/            Static site with no framework, served as Workers assets; frontend/tests/ holds Playwright tests
 scripts/             File-size check, git hooks, status site (build-status-site.mjs, status-data.mjs,
@@ -61,6 +63,7 @@ Node 22+. `npm install` (an `.npmrc` sets `legacy-peer-deps`, and `prepare` enab
 | `npx wrangler dev --env local` | The site locally at http://localhost:8787. |
 | `node scripts/collect-checks.mjs && node scripts/live-check.mjs && npm run status-site` | Build the status site locally into `_site/`. |
 | `node scripts/register-audience.mjs --env production --dry-run` | Show the DBA audience registration (docs/ops/setup.md §3). |
+| `npm run vectors:generate` / `npm run vectors:check` | Rewrite / check `spec/vectors/` from `packages/core`. CI fails on drift. |
 | `npm run status` | List STATUS rows that are not done. |
 
 ## Git

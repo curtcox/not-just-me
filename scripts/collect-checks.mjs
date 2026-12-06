@@ -19,6 +19,7 @@ export function checkList({ skipE2e = false } = {}) {
     { name: 'File sizes', command: ['npm', 'run', 'check:file-sizes'] },
     { name: 'Lint', command: ['npm', 'run', 'lint'] },
     { name: 'Unit and integration tests', command: ['npx', 'vitest', 'run', '--reporter=default', '--reporter=json', `--outputFile.json=${REPORTS}/vitest.json`] },
+    { name: 'Conformance vectors current', command: ['npm', 'run', 'vectors:check'] },
     { name: 'Dependency audit', command: ['npm', 'audit', '--omit=dev'] },
   ];
   if (!skipE2e) {

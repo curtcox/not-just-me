@@ -1,0 +1,265 @@
+{
+  "format": "notjustme-vectors/1",
+  "spec": "spec/changes.md",
+  "cases": [
+    {
+      "name": "add an approver",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        }
+      },
+      "class": "strengthening",
+      "removed_people": [],
+      "added_people": [
+        "brother"
+      ]
+    },
+    {
+      "name": "remove an approver",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            },
+            {
+              "person": "brother"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "class": "weakening",
+      "removed_people": [
+        "brother"
+      ],
+      "added_people": []
+    },
+    {
+      "name": "lower a threshold",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 3,
+          "of": [
+            {
+              "person": "a"
+            },
+            {
+              "person": "b"
+            },
+            {
+              "person": "c"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "threshold": 2,
+          "of": [
+            {
+              "person": "a"
+            },
+            {
+              "person": "b"
+            },
+            {
+              "person": "c"
+            }
+          ]
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "narrow a window",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon"
+              ],
+              "from": "10:00",
+              "to": "12:00"
+            }
+          ]
+        }
+      },
+      "class": "strengthening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "shorten a wait",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "wait": {
+          "min_seconds": 86400
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "wait": {
+          "min_seconds": 3600
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "relabel",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "label": "Everyday"
+      },
+      "class": "neutral",
+      "removed_people": [],
+      "added_people": []
+    }
+  ]
+}
