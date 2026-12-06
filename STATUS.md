@@ -1,0 +1,100 @@
+# Status
+
+The only source of truth for what is done. The plan is [`todo/master_plan.md`](todo/master_plan.md),
+and decisions are in [`status/decisions.md`](status/decisions.md). A change that finishes, starts or
+discovers an item updates its row in the same commit.
+
+Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked
+
+**Now:** planning. The owner answered Q1, Q2, Q4, Q6–Q11 on 2026-12-06 (D1–D12). Proposals P1–P9 await
+confirmation.
+
+## Phase 0: foundations
+
+| ID | Item | State |
+|----|------|-------|
+| F1 | Repository conventions: AGENTS.md, lint, Vitest, Playwright, file-size check, pre-push hook | ⬜ |
+| F2 | CI workflow (`ci.yml`) | ⬜ |
+| F3 | GitHub Pages status site, first version (plan, STATUS, decisions, CI results) | ⬜ |
+| F4 | Cloudflare accounts A (vault) and B (witness); holding page on notjustme.us; staging subdomain | ⬜ |
+| F5 | Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) | ⬜ |
+
+## Phase 1: spec, threat model, crypto core, spikes
+
+| ID | Item | State |
+|----|------|-------|
+| S1 | Spike: WebAuthn PRF and backup flags across browsers and security keys | ⬜ |
+| S2 | Spike: re-sharing without reconstruction | ⬜ |
+| S3 | Spike: threshold signing over general access structures | ⬜ |
+| S4 | Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) | ⬜ |
+| S5 | Spike: anchor-mode proximity by QR code and Web Bluetooth | ⬜ |
+| S6 | `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol | ⬜ |
+| S7 | `docs/threat-model.md` | ⬜ |
+| S8 | `packages/core` with property tests and vectors | ⬜ |
+
+## Phase 2: vault MVP (reveal short values)
+
+| ID | Item | State |
+|----|------|-------|
+| V1 | Vault Worker, Durable Objects, `API_ROUTES`, policy share | ⬜ |
+| V2 | Web app: sign-in, authenticators, secrets, invitations, procedure builder, request, approve, reveal, re-key | ⬜ |
+| V3 | Notices by email and Web Push, with delivery failures shown | ⬜ |
+| V4 | Three-party e2e test against a local DBA; staging deploy | ⬜ |
+
+## Phase 3: witnesses, time and place
+
+| ID | Item | State |
+|----|------|-------|
+| W1 | Time witness Worker (account B): windows, exceptions, validity, waits, vetoes, rate limits | ⬜ |
+| W2 | Place: weak evidence with strength shown; anchor mode | ⬜ |
+| W3 | Liveness (dead-man) rules | ⬜ |
+| W4 | The owner's example procedure end-to-end on staging | ⬜ |
+
+## Phase 4: lifecycle and changes
+
+| ID | Item | State |
+|----|------|-------|
+| L1 | Versions, classifier, pending changes, 7-day and 30-day paths, satisfiability check | ⬜ |
+| L2 | Re-sharing for structural changes | ⬜ |
+| L3 | Bindings: transferable and non-transferable, transfer, final-loss consent, device disable | ⬜ |
+| L4 | Rotation, destruction, succession, drills, path health, dependency warnings | ⬜ |
+| L5 | Visibility permissions, retention | ⬜ |
+
+## Phase 5: use in place and documents
+
+| ID | Item | State |
+|----|------|-------|
+| U1 | Threshold decryption | ⬜ |
+| U2 | Threshold signing (scope set by S3) | ⬜ |
+| U3 | Distributed and imported key generation | ⬜ |
+| U4 | Documents in R2 | ⬜ |
+
+## Phase 6: family launch on notjustme.us
+
+| ID | Item | State |
+|----|------|-------|
+| FL1 | Production deploy workflow with environment approval; witness production deploy | ⬜ |
+| FL2 | Runbooks, internal security review log, production live checks | ⬜ |
+| FL3 | Family drill recorded | ⬜ |
+
+## Phase 7: public web launch
+
+| ID | Item | State |
+|----|------|-------|
+| PL1 | Stripe prepaid balance, pricing, price-floor tests | ⬜ |
+| PL2 | Terms, privacy, user docs, published change classification | ⬜ |
+| PL3 | Duress answers and role hand-off | ⬜ |
+| PL4 | Second implementation passing the vectors | ⬜ |
+| PL5 | External security review; findings closed | ⬜ |
+| PL6 | Universal links and App Links files; demo account for store review | ⬜ |
+| PL7 | Open signup | ⬜ |
+| PL8 | **Web gate** passes (master plan §9) | ⬜ |
+
+## Phase 8: iOS and Android apps
+
+| ID | Item | State |
+|----|------|-------|
+| M1 | Capacitor shells and native plugins | ⬜ |
+| M2 | Store accounts, privacy forms, account deletion, export compliance, screenshots | ⬜ |
+| M3 | TestFlight external testing and Play closed testing (after PL8) | ⬜ |
+| M4 | App Store and Play Store release | ⬜ |

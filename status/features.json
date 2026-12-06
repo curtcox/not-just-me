@@ -1,0 +1,30 @@
+{
+  "$comment": "Web/native parity matrix (master plan §6, §9). web: 'planned' | 'live' | '—' (not possible in a browser). ios/android: 'planned' | 'live' | 'web' (uses the web implementation unchanged) | '—' (not offered in the app). The web gate requires every web value other than '—' to be 'live'.",
+  "features": [
+    { "id": "auth-dba", "name": "Sign in with DBA; device credentials", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "leaf-prf", "name": "Leaf keys from WebAuthn PRF (passkeys, security keys)", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "leaf-hw", "name": "Leaf keys in Secure Enclave / StrongBox", "web": "—", "ios": "planned", "android": "planned" },
+    { "id": "bind-nontransferable", "name": "Non-transferable binding", "web": "planned", "ios": "planned", "android": "planned" },
+    { "id": "attest", "name": "Hardware attestation", "web": "planned", "ios": "planned", "android": "planned" },
+    { "id": "secret-reveal", "name": "Reveal short values with re-key", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "secret-use-decrypt", "name": "Threshold decryption", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "secret-use-sign", "name": "Threshold signing", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "secret-document", "name": "Documents", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "proc-builder", "name": "Procedure builder with plain-language preview", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "approve", "name": "Approve or deny with number matching", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "time-witness", "name": "Time windows, waits, validity, vetoes", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "place-weak", "name": "Weak place evidence (geolocation, network)", "web": "planned", "ios": "planned", "android": "planned" },
+    { "id": "place-anchor-qr", "name": "Anchor mode with QR proximity", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "place-anchor-ble", "name": "Anchor proximity by Bluetooth/NFC", "web": "planned", "ios": "planned", "android": "planned" },
+    { "id": "changes", "name": "Versioned changes, veto windows, approver removal", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "transfer", "name": "Binding transfer after delay", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "lifecycle", "name": "Rotation, destruction, succession", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "drills", "name": "Drills and path health", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "notify-email-sms", "name": "Email and SMS notices", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "notify-push", "name": "Push notices (Web Push / APNs / FCM)", "web": "planned", "ios": "planned", "android": "planned" },
+    { "id": "liveness-bg", "name": "Background liveness check-ins", "web": "—", "ios": "planned", "android": "planned" },
+    { "id": "duress", "name": "Duress answers", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "handoff", "name": "Role hand-off", "web": "planned", "ios": "web", "android": "web" },
+    { "id": "billing", "name": "Prepaid balance (managed on the web only)", "web": "planned", "ios": "—", "android": "—" }
+  ]
+}
