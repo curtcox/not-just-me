@@ -7,6 +7,7 @@
  *   #/s/<secret>             a secret
  *   #/s/<secret>/r/<digest>  a request
  */
+import { anchorView } from './anchor-view.js';
 import { h, notice, show } from './dom.js';
 import { api, getConfig, getDevice } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
@@ -128,6 +129,7 @@ export async function route() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     if (!me.name || !me.keys.length) return setupView();
     if (parts[0] === 'new') return newView();
+    if (parts[0] === 'anchor' && parts.length === 3) return anchorView(parts[1], parts[2]);
     if (parts[0] === 'join' && parts.length === 3) return joinView(parts[1], parts[2]);
     if (parts[0] === 's' && parts[2] === 'r' && parts[3]) return requestView(parts[1], parts[3], me);
     if (parts[0] === 's' && parts[1]) return secretView(parts[1], me);

@@ -19,7 +19,8 @@ async function refresh(page) {
   await page.locator('#stale').waitFor({ state: 'detached' });
 }
 
-async function person(browser, account, name, options = {}) {
+/** Signs in a context as an account; a new account also chooses a name and makes a leaf key. */
+async function person(browser, account, name, options = {}, { existing = false } = {}) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   page.on('pageerror', (error) => console.error(`[${name}] ${error.message}`));
@@ -35,9 +36,11 @@ async function person(browser, account, name, options = {}) {
   });
   await page.getByLabel('Test account').fill(`${account}_${run}`);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('button', { name: 'Create key' }).click();
+  if (!existing) {
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Create key' }).click();
+  }
   await expect(page.getByRole('heading', { name: `Hello, ${name}` })).toBeVisible();
   return { context, page };
 }
@@ -182,4 +185,49 @@ test('a secret usable only near a place, by weak phone evidence (W2)', async ({ 
   await me.page.getByRole('button', { name: 'Reveal' }).click();
   await expect(me.page.locator('#revealed')).toHaveText('0420');
   for (const p of [me, wife]) await p.context.close();
+});
+
+test('an anchor at the place shows codes and releases its share (W2)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_ame', 'Hal');
+  const wife = await person(browser, 'acct_awife', 'Ivy');
+  await createAndInvite(me, 'Deed box', [['wife', wife, 'Ivy']]);
+  const secretPath = new URL(me.page.url()).hash;
+
+  // An old tablet at the parents' house, signed in as Hal, is paired as the anchor.
+  const tablet = await person(browser, 'acct_ame', 'Hal', {}, { existing: true });
+  await tablet.page.evaluate((hash) => { location.hash = hash; }, secretPath);
+  await tablet.page.getByLabel('Short id for the place').fill('parents');
+  await tablet.page.getByLabel('Name of the place').fill("Parents' house");
+  await tablet.page.getByRole('button', { name: 'Pair this device' }).click();
+  await expect(tablet.page.getByText('No open requests.')).toBeVisible();
+
+  await refresh(me.page);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel('Only near a chosen place').check();
+  await expect(me.page.getByLabel('How the place is checked')).toHaveValue('anchor:parents');
+  await expect(me.page.locator('.preview')).toContainText('witnessed by a device kept there');
+  await me.page.getByLabel(/The secret/).fill('Box 7');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.getByRole('heading', { name: 'What it takes to use it' })).toBeVisible();
+
+  await me.page.getByLabel(/What for/).fill('Find the deed');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('#matching')).toBeVisible();
+  const requestPath = new URL(me.page.url()).hash;
+  await wife.page.evaluate((hash) => { location.hash = hash; }, requestPath);
+  await wife.page.getByRole('button', { name: 'Approve' }).click();
+  await expect(wife.page.locator('#state')).toHaveText('State: open');
+
+  // At the house, Hal types the code the tablet shows; the tablet releases its share.
+  const code = await tablet.page.locator('.code').textContent();
+  await refresh(me.page);
+  await me.page.getByLabel(/Code shown on the anchor/).fill(code.toLowerCase());
+  await me.page.getByRole('button', { name: 'Send code' }).click();
+  await expect(tablet.page.getByText(/seen here, released/)).toBeVisible();
+  await refresh(me.page);
+  await expect(me.page.locator('#state')).toHaveText('State: ready');
+  await me.page.getByRole('button', { name: 'Reveal' }).click();
+  await expect(me.page.locator('#revealed')).toHaveText('Box 7');
+  for (const p of [me, wife, tablet]) await p.context.close();
 });

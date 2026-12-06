@@ -16,7 +16,7 @@ async function approve(secret, view, me) {
   await act('Unlocking your share', async () => {
     await sendStatement(secret, view.digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'approve' });
     const wrapped = {};
-    for (const share of view.my_shares) {
+    for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
       const key = me.keys.find((k) => k.key_id === share.key_id);
       if (!key || wrapped[share.path]) continue;
       const secretKey = await unlockLeafKey(key);
@@ -29,8 +29,8 @@ async function approve(secret, view, me) {
 }
 
 /** Whether this person still has to show they are at a weak place. */
-function needsPlace(place, view, mine) {
-  if (place?.strength !== 'weak' || !['open', 'ready'].includes(view.state)) return false;
+function needsPlace(place, view, mine, strength = 'weak') {
+  if (place?.strength !== strength || !['open', 'ready'].includes(view.state)) return false;
   return place.who === 'everyone' || (place.who === 'requester') === mine;
 }
 
@@ -40,6 +40,20 @@ async function shareLocation(secret, view) {
     await sendStatement(secret, view.digest, { typ: 'notjustme-place/1', person: view.me, lat_e6: Math.round(p.coords.latitude * 1e6), lon_e6: Math.round(p.coords.longitude * 1e6), accuracy_m: Math.ceil(p.coords.accuracy) });
   });
   route();
+}
+
+function presenceForm(secret, view, info) {
+  const { anchor } = info.procedure.place;
+  const where = info.anchors.find((a) => a.id === anchor)?.name || anchor;
+  const code = h('input#presence-code', { required: true, maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
+  return h('form.place', { onsubmit: async (e) => {
+    e.preventDefault();
+    await act('Sending the code', () => sendStatement(secret, view.digest, { typ: 'notjustme-presence/1', person: view.me, anchor, code: code.value }));
+    route();
+  } },
+  h('label', { for: 'presence-code' }, `Code shown on the anchor at ${where}`), code,
+  h('button', { type: 'submit' }, 'Send code'),
+  h('p.small', null, 'This shows you were where the anchor could be seen, within the last minute.'));
 }
 
 async function reveal(secret, view, out) {
@@ -96,6 +110,8 @@ export async function requestView(secret, digest, me) {
     needsPlace(info.procedure?.place, view, mine) ? h('div.place', null,
       h('button#share-location', { onclick: () => shareLocation(secret, view) }, 'Share where I am'),
       h('p.small', null, "Weak evidence: your phone reports where it is. It is shown to everyone involved as the phone's own claim.")) : null,
+    // Seen at a place by its anchor: type the code the anchor shows.
+    needsPlace(info.procedure?.place, view, mine, 'witnessed') && !view.released_by.includes(`place:${info.procedure.place.anchor}`) ? presenceForm(secret, view, info) : null,
     // During a wait, any custodian can stop the request (R2.4); the witness honours it too.
     info.procedure?.wait?.min_seconds && info.procedure.wait.veto !== 'none' && ['open', 'ready'].includes(view.state) ? h('button.danger#veto', { onclick: async () => {
       if (!confirm('Stop this request? It cannot be used, and the person asking must start again.')) return;

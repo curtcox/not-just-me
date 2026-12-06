@@ -9,6 +9,7 @@ import { h, show } from './dom.js';
 import { api, commitVersion, getConfig } from './session.js';
 import { saveRequestKey } from './store.js';
 import { act, route } from './main.js';
+import { pairForm } from './anchor-view.js';
 
 const STATES = { open: 'waiting for approvals', ready: 'approved', released: 'revealed', rehearsed: 'drill done', denied: 'denied', vetoed: 'vetoed', expired: 'expired', cancelled: 'cancelled' };
 
@@ -17,7 +18,7 @@ const WAITS = [[0, 'No wait'], [3600, '1 hour'], [86400, '1 day'], [3 * 86400, '
 
 /**
  * The procedure a builder form describes.
- * @param {{people: string[], rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, lat_e6: number, lon_e6: number, radius_m: number} | null}} form
+ * @param {{people: string[], rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, anchor?: string, lat_e6?: number, lon_e6?: number, radius_m?: number} | null}} form
  */
 export function buildProcedure({ people, rule, k, selfApproval, time, wait, place }) {
   const of = people.map((person) => ({ person }));
@@ -26,14 +27,16 @@ export function buildProcedure({ people, rule, k, selfApproval, time, wait, plac
     format: 'notjustme-procedure/1', id: 'main', label: 'Main', require,
     ...(time ? { time: { witness: time.witness, tz: time.tz, windows: [{ days: time.days, from: time.from, to: time.to }] } } : {}),
     ...(wait ? { wait: { min_seconds: wait, veto: 'any_custodian' } } : {}),
-    ...(place ? { place: { strength: 'weak', who: place.who, weak: { lat_e6: place.lat_e6, lon_e6: place.lon_e6, radius_m: place.radius_m } } } : {}),
+    ...(place?.anchor ? { place: { strength: 'witnessed', anchor: place.anchor, who: place.who } } : {}),
+    ...(place && !place.anchor ? { place: { strength: 'weak', who: place.who, weak: { lat_e6: place.lat_e6, lon_e6: place.lon_e6, radius_m: place.radius_m } } } : {}),
     ...(selfApproval ? { self_approval: true } : {}),
   };
 }
 
-/** A weak place: here, by this phone's location, within a radius. */
-function placeControls(update) {
+/** A place: seen by a paired anchor, or (weak) here, by this phone's location, within a radius. */
+function placeControls(update, anchors) {
   const on = h('input#place-on', { type: 'checkbox' });
+  const how = h('select#place-how', { 'aria-label': 'How the place is checked' }, anchors.map((a) => h('option', { value: `anchor:${a.id}` }, `Seen by the anchor at ${a.name}`)), h('option', { value: 'weak' }, "By each phone's location (weak)"));
   const radius = h('select#place-radius', { 'aria-label': 'How near' }, [[100, '100 m'], [250, '250 m'], [1000, '1 km'], [5000, '5 km']].map(([m, label]) => h('option', { value: m, selected: m === 250 }, label)));
   const who = h('select#place-who', { 'aria-label': 'Who must be there' }, h('option', { value: 'requester' }, 'The person asking'), h('option', { value: 'each_approver' }, 'Each person approving'), h('option', { value: 'everyone' }, 'Everyone involved'));
   const status = h('span.small', null, '');
@@ -43,12 +46,20 @@ function placeControls(update) {
     status.textContent = ` Using where you are now (within about ${Math.round(p.coords.accuracy)} m).`;
     update();
   }, (e) => { status.textContent = ` No location: ${e.message}`; }, { enableHighAccuracy: true, timeout: 20000 }) }, 'Use where I am now');
-  const box = h('div#place-box', { hidden: true }, here, status, h('div', null, who, ' within ', radius),
-    h('p.small', null, "Weak evidence: it relies on each phone's own report of where it is, which can be faked. An anchor device kept at the place is stronger (coming soon)."));
+  const weakBox = h('div', null, here, status, h('div', null, ' within ', radius));
+  const sync = () => (weakBox.hidden = how.value !== 'weak');
+  how.addEventListener('input', sync);
+  sync();
+  const box = h('div#place-box', { hidden: true }, how, ' ', who, weakBox,
+    h('p.small', null, "A phone's location is weak evidence: it relies on the phone's own report, which can be faked. An anchor, a device kept at the place that shows codes, is stronger: pair one above."));
   on.addEventListener('input', () => (box.hidden = !on.checked));
   return {
-    inputs: [on, radius, who],
-    value: () => ({ place: on.checked && centre ? { who: who.value, ...centre, radius_m: Number(radius.value) } : null }),
+    inputs: [on, how, radius, who],
+    value: () => {
+      if (!on.checked) return { place: null };
+      if (how.value.startsWith('anchor:')) return { place: { who: who.value, anchor: how.value.slice(7) } };
+      return { place: centre ? { who: who.value, ...centre, radius_m: Number(radius.value) } : null };
+    },
     nodes: [h('h3', null, 'Where may it be used?'), h('label.check', { for: 'place-on' }, on, ' Only near a chosen place'), box],
   };
 }
@@ -99,7 +110,7 @@ function inviteForm(secret) {
 
 function builder(secret, witness) {
   const timing = timeControls(witness);
-  const placing = placeControls(() => update());
+  const placing = placeControls(() => update(), secret.anchors || []);
   const joined = secret.custodians.filter((c) => c.joined);
   const boxes = joined.map((c) => h('input', { type: 'checkbox', value: c.id, checked: true, id: `p-${c.id}` }));
   const rule = h('select#rule', null, h('option', { value: 'all' }, 'All of them'), h('option', { value: 'threshold' }, 'At least…'), h('option', { value: 'any' }, 'Any one of them'));
@@ -168,7 +179,7 @@ export async function secretView(id, me) {
     return show(
       h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Setting up'),
       h('h2', null, 'Custodians'), people,
-      secret.owner ? [inviteForm(secret), builder(secret, (await getConfig()).witnesses?.[0]?.id)] : h('p', null, 'The owner is still choosing who must approve.'),
+      secret.owner ? [inviteForm(secret), pairForm(secret), builder(secret, (await getConfig()).witnesses?.[0]?.id)] : h('p', null, 'The owner is still choosing who must approve.'),
     );
   }
   const { requests } = await api('GET', `/secrets/${id}/requests`);

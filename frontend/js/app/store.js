@@ -35,3 +35,13 @@ export const saveRequestKey = (digest, secretKey) => run('readwrite', (s) => s.p
 export const loadRequestKey = (digest) => run('readonly', (s) => s.get(digest));
 /** @param {string} digest */
 export const deleteRequestKey = (digest) => run('readwrite', (s) => s.delete(digest));
+
+/**
+ * An anchor's private key, kept in this browser so the anchor can release its share unattended.
+ * The device is dedicated to the place; anyone who takes it and signs in as its owner holds the place
+ * share, which is one share among several (master plan §3.3).
+ * @param {string} secret @param {string} anchor @param {Uint8Array} secretKey
+ */
+export const saveAnchorKey = (secret, anchor, secretKey) => run('readwrite', (s) => s.put(secretKey, `anchor:${secret}:${anchor}`));
+/** @param {string} secret @param {string} anchor @returns {Promise<Uint8Array | undefined>} */
+export const loadAnchorKey = (secret, anchor) => run('readonly', (s) => s.get(`anchor:${secret}:${anchor}`));
