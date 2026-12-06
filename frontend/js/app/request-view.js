@@ -12,6 +12,7 @@ import { api, commitVersion, sendStatement } from './session.js';
 import { unlockLeafKey } from './leaf.js';
 import { deleteRequestKey, loadRequestKey } from './store.js';
 import { act, route } from './main.js';
+import { commitMine, keyRequestBlock, partialsMine } from './key-view.js';
 
 let timer = null;
 
@@ -21,6 +22,8 @@ async function approve(secret, view, me) {
     if (view.reshare) await contributeMine(secret, view, me);
     else if (view.request.kind === 'drill') await proveMine(secret, view, me);
     else if (['reveal', 'change'].includes(view.request.kind)) await releaseMine(secret, view, me);
+    else if (view.request.kind === 'decrypt') await partialsMine(secret, view, me);
+    else if (view.request.kind === 'sign') await commitMine(secret, view, me);
   });
   route();
 }
@@ -207,10 +210,11 @@ export async function requestView(secret, digest, me) {
       h('dt', null, 'Asked by'), h('dd', null, names[view.request.requester]),
       h('dt', null, 'For'), h('dd', null, view.request.purpose),
       h('dt', null, 'When'), h('dd', null, when),
-      h('dt', null, 'Kind'), h('dd', null, { drill: 'Drill: nothing is revealed', change: 'Change what it takes', rotate: 'Replace the value', destroy: 'Destroy it for good' }[view.request.kind] || 'Reveal'),
+      h('dt', null, 'Kind'), h('dd', null, { drill: 'Drill: nothing is revealed', change: 'Change what it takes', rotate: 'Replace the value', destroy: 'Destroy it for good', decrypt: 'Open a document', sign: 'Sign a message' }[view.request.kind] || 'Reveal'),
       view.witness ? [h('dt', null, 'Time kept by'), h('dd', null, `${view.witness.id}, an independent witness`)] : null),
     h('p.matching', null, mine ? 'Read this number to the people approving: ' : `Check that ${names[view.request.requester]} sees the same number: `, h('strong#matching', null, view.matching_number)),
     change && view.proposal ? proposalBlock(view.proposal, names, view.reshare) : null,
+    keyRequestBlock(secret, view, me, names, out),
     view.drill ? drillBlock(view.drill, names) : null,
     h('h2', null, 'Answers'),
     h('ul', null, info.custodians.filter((c) => c.role !== 'observer').map((c) => {

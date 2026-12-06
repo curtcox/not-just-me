@@ -14,6 +14,7 @@ import { createLeafKey, prfSupported } from './leaf.js';
 import { secretView } from './secret-view.js';
 import { requestView } from './request-view.js';
 import { noticesSection } from './notices.js';
+import { TYPE_NAMES } from './key-view.js';
 
 let me = null;
 
@@ -100,14 +101,17 @@ async function homeView() {
 function newView() {
   const label = h('input#label', { required: true, maxlength: 120, placeholder: 'Bank PIN' });
   const person = h('input#person', { required: true, value: 'me', pattern: '[a-z0-9][a-z0-9_\\-]{0,63}' });
+  const type = h('select#type', null, Object.entries(TYPE_NAMES).map(([value, name]) => h('option', { value }, name)));
   return show(
     h('h1', { tabindex: -1 }, 'New secret'),
     h('form', { onsubmit: async (e) => {
       e.preventDefault();
-      const s = await act('Creating', () => api('POST', '/secrets', { body: { label: label.value, person: person.value } }));
+      const s = await act('Creating', () => api('POST', '/secrets', { body: { label: label.value, person: person.value, type: type.value } }));
       location.hash = `#/s/${s.id}`;
     } },
     h('label', { for: 'label' }, 'What is it?'), label,
+    h('label', { for: 'type' }, 'Kind'), type,
+    h('p.small', null, 'A value (a PIN, a password) is revealed to whoever is approved. A document safe and a signing key are never revealed: approved requests open one document, or sign one message, and the key stays split.'),
     h('label', { for: 'person' }, 'Your short id in this secret (others will be "wife", "brother"…)'), person,
     h('button.primary', { type: 'submit' }, 'Create')),
   );

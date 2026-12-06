@@ -10,6 +10,7 @@ import { saveRequestKey } from './store.js';
 import { act, route } from './main.js';
 import { pairForm } from './anchor-view.js';
 import { procedureForm } from './procedure-form.js';
+import { generationBlock, keyBuilder, keySections } from './key-view.js';
 
 const STATES = { open: 'waiting for approvals', ready: 'approved', released: 'revealed', rehearsed: 'drill done', denied: 'denied', vetoed: 'vetoed', expired: 'expired', cancelled: 'cancelled' };
 
@@ -92,9 +93,10 @@ function checkInBlock(secret) {
 }
 
 function askForm(secret) {
-  const purpose = h('input#purpose', { required: true, maxlength: 500, placeholder: 'Pay the property tax' });
-  const drill = h('input#drill', { type: 'checkbox' });
-  const other = h('select#other-kind', null, h('option', { value: '' }, 'Use it'), h('option', { value: 'rotate' }, 'Replace it with a new value'), h('option', { value: 'destroy' }, 'Destroy it for good'));
+  const key = secret.type !== 'value';
+  const purpose = h('input#purpose', { required: true, maxlength: 500, placeholder: key ? 'Yearly drill' : 'Pay the property tax' });
+  const drill = h('input#drill', { type: 'checkbox', checked: key, disabled: key });
+  const other = h('select#other-kind', null, h('option', { value: '' }, key ? 'Drill' : 'Use it'), key ? null : h('option', { value: 'rotate' }, 'Replace it with a new value'), h('option', { value: 'destroy' }, 'Destroy it for good'));
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
     const eph = generateKeyPair();
@@ -106,7 +108,7 @@ function askForm(secret) {
     });
     location.hash = `#/s/${secret.id}/r/${view.digest}`;
   } },
-  h('h3', null, 'Ask to use it'),
+  h('h3', null, key ? 'Drill or destroy' : 'Ask to use it'),
   h('label', { for: 'purpose' }, 'What for? Everyone who approves sees this.'), purpose,
   h('label.check', { for: 'drill' }, drill, ' Drill only: check the approvals, reveal nothing'),
   h('label', { for: 'other-kind' }, 'What to do'), other,
@@ -129,10 +131,13 @@ export async function secretView(id, me) {
     return show(h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Destroyed'), h('p', null, 'This secret was destroyed. Nobody can use it again. Its records are deleted two years after it was destroyed.'));
   }
   if (secret.status === 'draft') {
+    const key = secret.type !== 'value';
+    // A key used in place cannot be kept by the time witness or an anchor yet (spec/inplace.md §1).
+    const setup = key ? [inviteForm(secret), keyBuilder(secret, procedureForm(secret, null))] : [inviteForm(secret), pairForm(secret), builder(secret, (await getConfig()).witnesses?.[0]?.id)];
     return show(
       h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Setting up'),
       h('h2', null, 'Custodians'), people,
-      secret.owner ? [inviteForm(secret), pairForm(secret), builder(secret, (await getConfig()).witnesses?.[0]?.id)] : h('p', null, 'The owner is still choosing who must approve.'),
+      secret.generating ? generationBlock(secret) : secret.owner ? setup : h('p', null, 'The owner is still choosing who must approve.'),
     );
   }
   const { requests } = await api('GET', `/secrets/${id}/requests`);
@@ -142,10 +147,11 @@ export async function secretView(id, me) {
     h('h2', null, 'What it takes to use it'), h('ul.preview', null, secret.description.map((line) => h('li', null, line))),
     h('h2', null, 'Custodians'), people,
     secret.owner ? h('details', null, h('summary', null, 'Let someone see activity'), inviteForm(secret, { observer: true })) : null,
+    secret.type !== 'value' ? await keySections(secret) : null,
     checkInBlock(secret),
     healthBlock(secret, names),
     askForm(secret),
-    secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, (await getConfig()).witnesses?.[0]?.id) : null,
+    secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, secret.type === 'value' ? (await getConfig()).witnesses?.[0]?.id : null) : null,
     h('h2', null, 'Requests'),
     requests.length
       ? h('ul.cards', null, requests.map((r) => h('li', null,

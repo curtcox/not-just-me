@@ -6,9 +6,10 @@ discovers an item updates its row in the same commit.
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked
 
-**Now:** phase 0. The owner decided D1–D12 and accepted P1–P9 on 2026-12-06. The repository side of
-phase 0 is built. What remains are owner steps (accounts, credentials, Pages source), listed in
-[`docs/ops/setup.md`](docs/ops/setup.md).
+**Now:** phase 5 is built (keys used in place and documents), and phases 2–4 before it. Every
+deployment step is an owner step: accounts, credentials, buckets and the first deploys, listed in
+[`docs/ops/setup.md`](docs/ops/setup.md). Until then, the phase exits that say "on staging" are met
+locally (`wrangler dev` in the browser tests) and not yet on staging.
 
 ## Phase 0: foundations
 
@@ -65,10 +66,10 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 
 | ID | Item | State |
 |----|------|-------|
-| U1 | Threshold decryption | ⬜ |
-| U2 | Threshold signing (scope set by S3) | ⬜ |
-| U3 | Distributed and imported key generation | ⬜ |
-| U4 | Documents in R2 | ⬜ |
+| U1 | Threshold decryption | ✅ spec/inplace.md §2: decryption keys (P-256) whose public key is the dealing's root commitment; holders send partial decryptions with Chaum–Pedersen proofs, wrapped to the requester, so the vault never holds enough to decrypt. Keys cannot be revealed or rotated, and changes to them are re-shared. The time witness and anchors do not take part in keys yet |
+| U2 | Threshold signing (scope set by S3) | ✅ spec/inplace.md §3: Ed25519 signing keys, with two-round FROST coordinated by the vault over any procedure. Nonces are sealed to each signer's own key so they can sign on a later visit, and are deleted once used. The result is a standard Ed25519 signature. Verifiable dealing, re-sharing and drills work in the Ed25519 group too. The risk of a vault replaying sealed nonces is named for PL5 |
+| U3 | Distributed and imported key generation | ✅ spec/inplace.md §4: keys generated together (every named person and the vault deal a random part; no device ever holds the key), dealt, or imported (an Ed25519 seed keeps its public key). In the app too |
+| U4 | Documents in R2 | ✅ spec/inplace.md §5: files encrypted in the browser and kept in R2 under a decryption key; opening one is a decrypt request naming it. Destroying the key deletes them. Instrumented tests find the key, the content key and the text in no request, response, record, R2 object or log (§6). **Left (owner)**: create the buckets (setup §2 step 7) and run the exit on staging |
 
 ## Phase 6: family launch on notjustme.us
 

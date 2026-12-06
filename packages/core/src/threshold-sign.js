@@ -14,7 +14,7 @@ import { ed25519, ed25519_FROST as frost } from '@noble/curves/ed25519.js';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { open, seal } from './hpke.js';
 import { effectiveTree } from './procedure.js';
-import { coefficients, invert, lagrangeAtZero } from './sharing.js';
+import { coefficients, invert, lagrangeAtZero, randomElement } from './sharing.js';
 import { GROUPS, commitmentAt, commitmentsFromJson } from './vss.js';
 
 /** The Ed25519 group order: shares of a signing key live in this field. */
@@ -122,11 +122,13 @@ const PLACEHOLDER = frost.Identifier.fromNumber(1);
  * Round one for one leaf: fresh nonces, their commitments, and the nonces sealed to the holder's own
  * leaf key, so the holder can sign later from another visit. The commitments' identifier is set when
  * the session is fixed.
- * @param {{secret: string, digest: string, path: string, share: bigint, publicKey: string}} input publicKey: the holder's leaf key, hex
+ * @param {{secret: string, digest: string, path: string, share?: bigint, publicKey: string}} input publicKey: the holder's leaf key, hex.
+ *   share only hedges the nonces against a weak random source; without it, no key needs unlocking yet
  * @returns {{hiding: string, binding: string, sealed: string}} hex
  */
 export function roundOne({ secret, digest, path, share, publicKey }) {
-  const { nonces, commitments } = frost.commit({ identifier: PLACEHOLDER, signingShare: scalarBytes(share % L) });
+  const hedge = scalarBytes(share === undefined ? randomElement(L) : share % L);
+  const { nonces, commitments } = frost.commit({ identifier: PLACEHOLDER, signingShare: hedge });
   const sealed = seal(hexToBytes(publicKey), concatBytes(nonces.hiding, nonces.binding), { info: NONCE_INFO, aad: nonceAad({ secret, digest, path }) });
   nonces.hiding.fill(0);
   nonces.binding.fill(0);

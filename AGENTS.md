@@ -9,8 +9,9 @@ holds all of it. It is served at **notjustme.us** and is built on
 [devicebasedauth.org](https://github.com/curtcox/device-based-auth) (DBA), which authenticates people
 and their devices.
 
-**Stage:** phase 2 (vault MVP). Phases 0 and 1 are done except for owner steps. The vault API for
-revealing short values works; the web app for it is next.
+**Stage:** phases 0–5 are built: revealing values, the time witness and places, changes and their
+lifecycle, and keys used in place with documents ([`spec/inplace.md`](spec/inplace.md)). Deploying
+waits on owner steps ([`docs/ops/setup.md`](docs/ops/setup.md)). Phase 6 (family launch) is next.
 
 ## Start here
 
@@ -38,12 +39,13 @@ revealing short values works; the web app for it is next.
 ## Repository map
 
 ```
-packages/core/       Procedure, sharing, HPKE and leaf keys, audit chain, change classifier, evaluator
+packages/core/       Procedure, sharing, HPKE and leaf keys, audit chain, change classifier, evaluator,
+                     threshold decryption and signing
 spec/                Protocol drafts and vectors/ (spec/vectors.test.js checks them)
 src/                 Worker: index.js (entry; exports handlers and DO classes), router.js (ROUTES, the only
                      dispatch table), auth.js (DBA credentials), vault/ (records, DOs, API handlers)
 vendor/dba-verify/   Pinned copy of DBA's verifier (not on npm yet); do not edit
-test-utils/          Fake DBA issuer and a scripted vault client, for tests and the smoke run
+test-utils/          Fake DBA issuer, scripted vault clients (values and keys), for tests and the smoke run
 frontend/            Static site with no framework, served as Workers assets; frontend/tests/ holds Playwright tests
 scripts/             File-size check, git hooks, status site (build-status-site.mjs, status-data.mjs,
                      collect-checks.mjs, live-check.mjs), DBA audience registration
