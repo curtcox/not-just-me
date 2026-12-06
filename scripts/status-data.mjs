@@ -85,21 +85,25 @@ export function greenStreakDays(history, environment) {
 /**
  * The web gate checklist (master plan §9). Every item is computed from repository files or the
  * live-check history, so the site never claims more than the evidence shows.
- * @param {{phases: ReturnType<typeof parseStatus>, features: {features: object[]}, history: object[]}} input
+ * PL8 (the gate passes) is left out of "phases 0–7 are done", which it would otherwise wait on.
+ * @param {{phases: ReturnType<typeof parseStatus>, features: {features: object[]}, history: object[], decisions?: string, drills?: string}} input
+ *   decisions: status/decisions.md; drills: docs/ops/family-drill.md
  * @returns {{label: string, ok: boolean, detail: string}[]}
  */
-export function webGate({ phases, features, history }) {
+export function webGate({ phases, features, history, decisions = '', drills = '' }) {
   const pending = webFeaturesPending(features);
-  const early = phases.filter((phase) => phase.number <= 7).map(summarizePhase);
+  const early = phases.filter((phase) => phase.number <= 7).map((phase) => summarizePhase({ ...phase, rows: phase.rows.filter((row) => row.id !== 'PL8') }));
   const notDone = early.filter((summary) => !summary.done);
   const streak = greenStreakDays(history, 'production');
+  const publicDrill = /^### Public drill on \d{4}-\d{2}-\d{2}/m.test(drills);
+  const signedOff = /^Signed off for the app stores by the owner on (\d{4}-\d{2}-\d{2})/m.exec(decisions);
   return [
     { label: 'Every web-possible feature is live on notjustme.us', ok: pending.length === 0, detail: pending.length ? `${pending.length} not live yet` : 'all live' },
     { label: 'Phases 0–7 are done', ok: early.length > 0 && notDone.length === 0, detail: notDone.length ? `waiting for phase ${notDone.map((s) => s.number).join(', ')}` : 'done' },
     { label: 'Production live checks green for 14 days', ok: streak >= 14, detail: `${streak.toFixed(1)} days` },
     { label: 'External security review closed (PL5)', ok: rowDone(phases, 'PL5'), detail: rowDone(phases, 'PL5') ? 'done' : 'not done' },
-    { label: 'Family drill recorded (FL3)', ok: rowDone(phases, 'FL3'), detail: rowDone(phases, 'FL3') ? 'done' : 'not done' },
-    { label: 'Owner sign-off (PL8)', ok: rowDone(phases, 'PL8'), detail: rowDone(phases, 'PL8') ? 'done' : 'not done' },
+    { label: 'The family drill and a public-user drill are recorded', ok: rowDone(phases, 'FL3') && publicDrill, detail: `family drill ${rowDone(phases, 'FL3') ? 'done' : 'not done'}; public-user drill ${publicDrill ? 'recorded' : 'not recorded'}` },
+    { label: 'The owner has signed off in status/decisions.md', ok: !!signedOff, detail: signedOff ? `on ${signedOff[1]}` : 'not signed off' },
   ];
 }
 

@@ -99,7 +99,7 @@ describe('webGate', () => {
   it('is unmet on the real repository today, item by item', () => {
     const phases = parseStatus(readFileSync('STATUS.md', 'utf8'));
     const matrix = JSON.parse(readFileSync('status/features.json', 'utf8'));
-    const gate = webGate({ phases, features: matrix, history: [] });
+    const gate = webGate({ phases, features: matrix, history: [], decisions: readFileSync('status/decisions.md', 'utf8'), drills: readFileSync('docs/ops/family-drill.md', 'utf8') });
     expect(gate).toHaveLength(6);
     expect(gate.every((item) => item.ok === false)).toBe(true);
   });
@@ -107,11 +107,15 @@ describe('webGate', () => {
   it('is met only when every item is', () => {
     const allDone = Array.from({ length: 8 }, (_, number) => ({ number, title: '', rows: [{ id: `X${number}`, state: '✅' }] }));
     allDone[6].rows.push({ id: 'FL3', state: '✅' });
-    allDone[7].rows.push({ id: 'PL5', state: '✅' }, { id: 'PL8', state: '✅' });
+    // PL8 records that the gate passed, so the gate does not wait on it.
+    allDone[7].rows.push({ id: 'PL5', state: '✅' }, { id: 'PL8', state: '🟨' });
     const history = [{ environment: 'production', ok: true, checked_at: day(0) }, { environment: 'production', ok: true, checked_at: day(14) }];
     const live = { features: [{ web: 'live' }, { web: '—' }] };
-    expect(webGate({ phases: allDone, features: live, history }).every((item) => item.ok)).toBe(true);
-    expect(webGate({ phases: allDone, features, history }).filter((item) => !item.ok)).toHaveLength(1);
+    const evidence = { decisions: 'x\nSigned off for the app stores by the owner on 2027-03-01.\n', drills: '### Public drill on 2027-02-20\n' };
+    expect(webGate({ phases: allDone, features: live, history, ...evidence }).every((item) => item.ok)).toBe(true);
+    expect(webGate({ phases: allDone, features, history, ...evidence }).filter((item) => !item.ok)).toHaveLength(1);
+    expect(webGate({ phases: allDone, features: live, history, ...evidence, drills: '### Drill on 2027-02-20\n' }).filter((item) => !item.ok).map((item) => item.label)).toEqual(['The family drill and a public-user drill are recorded']);
+    expect(webGate({ phases: allDone, features: live, history, drills: evidence.drills }).filter((item) => !item.ok)).toHaveLength(1);
   });
 });
 

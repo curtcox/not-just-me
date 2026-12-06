@@ -75,6 +75,12 @@ FL3 done if nothing is high severity.
 - Findings: <N numbers in the review log, STATUS rows>
 ```
 
+## Public-user drills
+
+Before the app stores, the web gate also needs one drill with people outside the family, using the
+public site with open signup and a prepaid balance. Run the same steps, and record it under a
+heading `### Public drill on <date>`.
+
 ## Drills
 
 None yet.

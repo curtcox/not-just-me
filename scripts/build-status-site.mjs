@@ -230,7 +230,7 @@ export function loadData({ root, reports }) {
     features,
     history,
     latest: latestByEnvironment(history),
-    gate: webGate({ phases, features, history }),
+    gate: webGate({ phases, features, history, decisions: markdown['status/decisions.md'], drills: readFileSync(join(root, 'docs/ops/family-drill.md'), 'utf8') }),
     checks: readJson(join(reports, 'checks.json')),
     reports: { vitest: readJson(join(reports, 'vitest.json')), playwright: readJson(join(reports, 'playwright.json')) },
     gallery,

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What it protects against, and what it cannot: Not Just Me</title>
+  <meta name="description" content="Who can defeat what, and the honest limits of Not Just Me.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <main class="page">
+    <nav class="site"><a href="/">Not Just Me</a><a href="/help">How it works</a><a href="/pricing">Pricing</a><a href="/limits">Limits</a><a href="/changes">Changes</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/app/">Open the app</a></nav>
+    <h1>What it protects against, and what it cannot</h1>
+    <p>The design goal is that <strong>no single compromise is enough to use a secret</strong>. Each
+      secret is split so that the vault, the time witness, devicebasedauth.org and every person's
+      device each hold at most one piece.</p>
+
+    <h2>If one party is compromised</h2>
+    <table>
+      <thead><tr><th>Who</th><th>What they get</th><th>What they still lack</th></tr></thead>
+      <tbody>
+        <tr><td>The vault (this site), or its operator</td><td>The vault's piece, pieces locked to other people's devices, and who is involved in what</td><td>Every person's piece and the time witness's piece</td></tr>
+        <tr><td>The time witness</td><td>Its own piece</td><td>The vault's piece and the people's pieces</td></tr>
+        <tr><td>devicebasedauth.org</td><td>The ability to vouch for a fake device</td><td>Every piece: they are locked to authenticators devicebasedauth.org never sees. Everyone is told about new devices.</td></tr>
+        <tr><td>One approver's phone</td><td>That person's piece</td><td>Everyone else's, and the witnesses'</td></tr>
+        <tr><td>The person asking</td><td>Their own piece, if they have one</td><td>Everyone else's</td></tr>
+        <tr><td>Notices (push, email)</td><td>The ability to hide or fake a notice</td><td>A notice never counts as an approval, and silence never counts as consent</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Honest limits</h2>
+    <ul>
+      <li><strong>A revealed value escapes every procedure.</strong> Once someone has seen a PIN, they
+        know it. Change it where it is used after a reveal, or keep keys "used in place" instead,
+        which are never revealed.</li>
+      <li><strong>People together are not independent.</strong> If the approvers are in one room, one
+        person can pressure them all. A duress PIN helps, but cannot stop a determined coercer who
+        holds everyone.</li>
+      <li><strong>The operator sees who is involved.</strong> Labels, who the custodians are, the
+        procedure, requests and their purposes are visible to the vault operator. The secret itself
+        never is.</li>
+      <li><strong>Time and place need witnesses that keep running.</strong> If the time witness or an
+        anchor device is gone, secrets that need them cannot be used on that path until it returns,
+        or the procedure is changed.</li>
+      <li><strong>Every condition makes a secret harder to open.</strong> That includes for you. Add
+        another way in, and run drills, so a lost phone or an absent person does not lock everyone
+        out.</li>
+      <li><strong>A duress answer can be suspected.</strong> It adds a wait the procedure does not
+        have. It cannot be hurried.</li>
+      <li><strong>Weak place evidence is a phone's own claim.</strong> Only an anchor device at the
+        place proves presence.</li>
+      <li><strong>This is new software.</strong> The design and code are public, an independent second
+        implementation checks the core rules, and an external security review is part of the public
+        launch. Until then, do not keep anything here you could not afford to lose or have seen.</li>
+    </ul>
+    <p class="muted">The full threat model is <a href="https://github.com/curtcox/not-just-me/blob/main/docs/threat-model.md">published with the code</a>.</p>
+  </main>
+</body>
+</html>

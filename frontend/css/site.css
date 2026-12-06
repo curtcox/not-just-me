@@ -8,3 +8,12 @@ h1 { font-size: 2.5rem; margin: 0; letter-spacing: -0.02em; }
 .status { border-left: 4px solid var(--accent); padding-left: 1rem; }
 a { color: var(--accent); }
 .links { padding-left: 1.2rem; }
+/* The public pages (STATUS PL2). */
+.page { max-width: 44rem; }
+.page h1 { font-size: 2rem; }
+.page h2 { margin-top: 2rem; font-size: 1.35rem; }
+nav.site { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.95rem; margin-bottom: 2rem; }
+table { border-collapse: collapse; width: 100%; font-size: 1rem; margin: 1rem 0; }
+th, td { text-align: left; vertical-align: top; padding: 0.4rem 0.6rem; border-bottom: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); }
+.draft { border: 2px dashed var(--accent); padding: 0.75rem 1rem; }
+.muted { color: var(--muted); }

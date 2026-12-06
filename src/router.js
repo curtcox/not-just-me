@@ -20,6 +20,8 @@ export const ROUTES = [
   { method: 'GET', path: '/health', access: PUBLIC, handler: 'health' },
   { method: 'GET', path: '/version', access: PUBLIC, handler: 'version' },
   { method: 'GET', path: '/.well-known/devicebasedauth.json', access: PUBLIC, handler: 'dba-domain' },
+  { method: 'GET', path: '/.well-known/apple-app-site-association', access: PUBLIC, handler: 'apple-app-links' },
+  { method: 'GET', path: '/.well-known/assetlinks.json', access: PUBLIC, handler: 'android-app-links' },
   { method: 'GET', path: `${V1}/config`, access: PUBLIC, handler: 'config' },
   { method: 'GET', path: `${V1}/prices`, access: PUBLIC, handler: 'prices' },
   // Stripe signs the exact bytes it sends, so this body reaches the handler unparsed.
@@ -92,7 +94,21 @@ const HANDLERS = {
   // {"account": "<DBA account id>"} here (DBA src/api/audiences.js). The id is not a secret.
   'dba-domain': (env) =>
     env.DBA_ACCOUNT ? json({ account: env.DBA_ACCOUNT }) : json({ error: 'DBA_ACCOUNT is not configured', code: 'not_configured' }, 404),
+  // Universal links and App Links (STATUS PL6): the native apps open notjustme.us/app/ links. Both
+  // files stay 404 until the apps exist and their ids are set (docs/ops/store-review.md).
+  'apple-app-links': (env) => {
+    const ids = listed(env.APPLE_APP_IDS);
+    if (!ids.length) return json({ error: 'APPLE_APP_IDS is not configured', code: 'not_configured' }, 404);
+    return json({ applinks: { details: [{ appIDs: ids, components: [{ '/': '/app/*', comment: 'The web app, in the native app' }] }] }, webcredentials: { apps: ids } });
+  },
+  'android-app-links': (env) => {
+    const fingerprints = listed(env.ANDROID_CERT_SHA256);
+    if (!env.ANDROID_PACKAGE || !fingerprints.length) return json({ error: 'ANDROID_PACKAGE and ANDROID_CERT_SHA256 are not configured', code: 'not_configured' }, 404);
+    return json([{ relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'], target: { namespace: 'android_app', package_name: env.ANDROID_PACKAGE, sha256_cert_fingerprints: fingerprints } }]);
+  },
 };
+
+const listed = (value) => String(value || '').split(',').map((v) => v.trim()).filter(Boolean);
 
 /**
  * Matches a path against a pattern with `:name` segments.

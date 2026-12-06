@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pricing: Not Just Me</title>
+  <meta name="description" content="What Not Just Me costs: paid in advance, and an empty balance never loses a secret.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <main class="page">
+    <nav class="site"><a href="/">Not Just Me</a><a href="/help">How it works</a><a href="/pricing">Pricing</a><a href="/limits">Limits</a><a href="/changes">Changes</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/app/">Open the app</a></nav>
+    <h1>Pricing</h1>
+    <p>You pay in advance, from a balance you add to with a card. There is no subscription and nothing
+      renews by itself: when the balance runs out, things that cost money stop, and nothing else.</p>
+
+    <table>
+      <thead><tr><th>What</th><th>Price</th></tr></thead>
+      <tbody>
+        <tr><td>Keeping a secret, for a year</td><td data-price="secret_year">$3.00</td></tr>
+        <tr><td>A notice to one browser (a request, an approval, a warning)</td><td data-price="notice">$0.001</td></tr>
+        <tr><td>A document kept under a key, per megabyte, for as long as it is kept</td><td data-price="document_mb">$0.05</td></tr>
+      </tbody>
+    </table>
+    <p>Whoever creates a secret pays for it. The first year is paid when it is created. After that, each
+      further year is paid the next time the secret sends notices, usually when someone asks to use it. Approving, viewing and checking in cost nothing.
+      Whoever adds a document pays for it once.</p>
+    <p>You add between $5 and $500 at a time, through Stripe. Card details go to Stripe, never to Not Just
+      Me. A balance does not expire.</p>
+
+    <h2>When the balance runs out</h2>
+    <ul>
+      <li>No secret is lost or destroyed.</li>
+      <li>No request goes through without its approvals, and approvals still work in the app.</li>
+      <li>Notices stop, and are shown as not sent. Duress alerts are always sent.</li>
+      <li>You cannot create new secrets or add documents until you add to the balance.</li>
+    </ul>
+
+    <h2>Why it costs anything</h2>
+    <p>Each secret is kept by independent services, each with its own running costs: the vault,
+      the time witness, devicebasedauth.org (which identifies people and their devices) and the
+      storage for documents. Prices are set at more than twice what each thing costs to run, and
+      the cost model is <a href="https://github.com/curtcox/not-just-me/blob/main/src/vault/billing.js">published
+      with the code</a>.</p>
+    <p class="muted">During the family launch, nothing is charged.</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it works: Not Just Me</title>
+  <meta name="description" content="A short guide to Not Just Me: secrets, procedures, requests, approvals, keys used in place, duress PINs and drills.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <main class="page">
+    <nav class="site"><a href="/">Not Just Me</a><a href="/help">How it works</a><a href="/pricing">Pricing</a><a href="/limits">Limits</a><a href="/changes">Changes</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/app/">Open the app</a></nav>
+    <h1>How it works</h1>
+
+    <h2 id="start">Getting started</h2>
+    <ol>
+      <li>Open <a href="/app/">the app</a> and sign in with devicebasedauth.org. It identifies you and
+        your devices; it never sees your secrets.</li>
+      <li>Set up an <strong>authenticator</strong>: a passkey on this device that can unlock your piece
+        of each secret. Set up one on a second device too, so losing a phone does not lose your piece.</li>
+      <li>Add to your balance if you will create secrets (see <a href="/pricing">pricing</a>). Approving
+        is free.</li>
+    </ol>
+
+    <h2 id="secrets">Secrets</h2>
+    <p>A secret is either a <strong>value</strong> (a PIN, a password, a recovery phrase), which is
+      revealed when its procedure is satisfied, or a <strong>key used in place</strong> (a document
+      safe or a signing key), which is never revealed: each use decrypts one document or signs one
+      message, and the key stays split.</p>
+    <p>When you create a secret, you name the people involved and send each an invitation link
+      yourself. Once they accept, you choose its <strong>procedure</strong>.</p>
+
+    <h2 id="procedures">Procedures</h2>
+    <p>A procedure says what it takes to use the secret: who must approve (for example, any two of
+      three), on which days and hours, at which place, after how long a wait, and whether anyone can
+      stop it during the wait. The secret's page always shows it in plain words under "What it takes
+      to use it". Read it; if it says something you did not mean, change it now.</p>
+    <p>Changes that make a secret easier to open wait and can be stopped. See
+      <a href="/changes">how changes are classified</a>.</p>
+
+    <h2 id="requests">Asking, approving, using</h2>
+    <ol>
+      <li>Someone asks to use the secret, with a purpose if the procedure requires one.</li>
+      <li>Everyone who can approve gets a notice. Open the request, read who asks and why, and approve
+        or decline with your authenticator.</li>
+      <li>When the procedure is satisfied, the person who asked reveals the value, or the document is
+        decrypted or the message signed, on their own device.</li>
+    </ol>
+    <p>A notice is never an approval, and doing nothing never approves. Every step is in the secret's
+      <strong>Activity</strong>, a chain each person can check on their own device.</p>
+
+    <h2 id="duress">Duress PIN</h2>
+    <p>Under <strong>Roles</strong>, you can set an approval PIN and a different duress PIN. If you are
+      forced to approve, enter the duress PIN. The approval looks normal to whoever is watching, but
+      the request is held for a day and the people you chose are alerted and can stop it. The person
+      asking is never told.</p>
+
+    <h2 id="handoff">Handing over your role</h2>
+    <p>If you will be away, you can hand your role to someone else until a date. It waits 7 days and
+      can be stopped, like any change that makes a secret easier to open. You can take it back at any
+      time.</p>
+
+    <h2 id="drills">Drills and "Will it still open?"</h2>
+    <p>A drill runs the whole procedure without revealing anything, and checks that each person can
+      still open their piece. Run one now and then, and after anyone changes phones.</p>
+
+    <h2 id="lost">If you lose a device</h2>
+    <p>Disable it from another device under <strong>Devices</strong>, set up a new authenticator, and
+      the others will be asked to approve moving your piece to it. Everyone is told about new
+      devices.</p>
+
+    <p class="muted">Read <a href="/limits">what it protects against, and what it cannot</a> before you rely on it.</p>
+  </main>
+</body>
+</html>

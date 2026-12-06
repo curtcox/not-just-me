@@ -168,7 +168,7 @@ describe('prepaid balance', () => {
     await w.settle();
     expect(w.push.sent).toHaveLength(1);
     const audit = (await w.call(me.device, 'GET', `/api/v1/secrets/${id}/audit`)).body.entries.filter((e) => e.kind === 'notice.failed' && e.body.digest === second.body.digest);
-    expect(audit.map((e) => [e.body.person, e.body.reason])).toEqual([['wife', 'unfunded'], ['brother', 'no_browser']]);
+    expect(audit.map((e) => [e.body.person, e.body.reason]).sort()).toEqual([['brother', 'no_browser'], ['wife', 'unfunded']]);
 
     // Approvals still count, and the request still opens the secret: nothing was let through or lost.
     for (const who of [wife, brother]) await w.approve(who, id, second.body.digest);

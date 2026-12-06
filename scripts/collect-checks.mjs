@@ -20,6 +20,7 @@ export function checkList({ skipE2e = false } = {}) {
     { name: 'Lint', command: ['npm', 'run', 'lint'] },
     { name: 'Unit and integration tests', command: ['npx', 'vitest', 'run', '--reporter=default', '--reporter=json', `--outputFile.json=${REPORTS}/vitest.json`] },
     { name: 'Conformance vectors current', command: ['npm', 'run', 'vectors:check'] },
+    { name: 'Second implementation (Python) passes the vectors', command: ['npm', 'run', 'test:python'] },
     { name: 'Dependency audit', command: ['npm', 'audit', '--omit=dev'] },
   ];
   if (!skipE2e) {

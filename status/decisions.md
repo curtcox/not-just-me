@@ -45,3 +45,11 @@ before the public launch.
 | P10 | **Prices** (src/vault/billing.js `PRICES`): a secret costs **$3.00 a year**, charged when it is created and then yearly when it is next used; a notice to one browser costs **$0.001**; a document costs **$0.05 per MB** once, for as long as its key exists. Top-ups are $5–$500 in whole dollars through Stripe Checkout. Whoever creates a secret pays for it; whoever adds a document pays for it. Each price is at least twice its modelled cost (price-floor tests). | R10.7, T14 |
 | P11 | **Duress answers** (spec/requests.md §8): two approval PINs per person; the duress PIN's approval looks ordinary, holds the request for **24 hours**, alerts the custodians the person chose (by default everyone but them and the requester), and any of those can stop it. Nothing enters the audit chain. | R3.12, T8 |
 | P12 | **Role hand-off** (spec/changes.md §5) is a change replacing the proposer with an unnamed custodian for 1–180 days: weakening, so announced, vetoable, and **7 days** (not the 30 of a removal, since the person removed consents). It ends when the role is handed back. | R3.11, T15 |
+
+## Web gate sign-off
+
+The last item of the web gate (master plan §9). When every other item on the status site's web gate
+is met, the owner replaces this paragraph with the line `Signed off for the app stores by the owner
+on YYYY-MM-DD.` and marks PL8 done.
+
+Not signed off yet.

@@ -19,6 +19,12 @@ describe('invite-only signup', () => {
     expect(mayCreate({ ...env, SIGNUP: 'closed' }, 'acct_owner', { secrets: ['sec_0123456789abcdef0123'] })).toBe(false);
   });
 
+  it('opens to everyone only once billing is on (PL7)', () => {
+    expect(mayCreate({ ...env, SIGNUP: 'open', BILLING: 'on' }, 'acct_stranger', { secrets: [] })).toBe(true);
+    expect(mayCreate({ ...env, SIGNUP: 'open' }, 'acct_stranger', { secrets: [] })).toBe(false);
+    expect(mayCreate({ ...env, SIGNUP: 'open' }, 'acct_owner', { secrets: [] })).toBe(true);
+  });
+
   it('is open where SIGNUP is not set (local development and tests)', () => {
     expect(mayCreate({}, 'acct_stranger', { secrets: [] })).toBe(true);
   });

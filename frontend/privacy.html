@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy: Not Just Me</title>
+  <meta name="description" content="What Not Just Me stores, who else sees it, and how long it is kept.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <main class="page">
+    <nav class="site"><a href="/">Not Just Me</a><a href="/help">How it works</a><a href="/pricing">Pricing</a><a href="/limits">Limits</a><a href="/changes">Changes</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/app/">Open the app</a></nav>
+    <p class="draft">Draft, awaiting legal review. It describes what the code does today.</p>
+    <h1>Privacy</h1>
+
+    <h2>What is never stored</h2>
+    <p>Your secrets. Each secret is split in your browser, and every piece held by the vault is either
+      the vault's own single piece or a piece locked to someone's device that the vault cannot open.
+      Documents kept under a key are encrypted before they are uploaded. Card numbers go to Stripe,
+      never to us.</p>
+
+    <h2>What is stored</h2>
+    <table>
+      <thead><tr><th>What</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Your devicebasedauth.org account id, the name you give, and your devices' public keys</td><td>To know who is approving, and from which device</td></tr>
+        <tr><td>Secret labels, who is involved, procedures, requests, their purposes, approvals and vetoes</td><td>To run each procedure and show everyone what happened</td></tr>
+        <tr><td>The audit chain for each secret</td><td>So each person can check that the history has not been changed</td></tr>
+        <tr><td>Locked pieces and encrypted documents</td><td>So the secret can be used when its procedure is satisfied</td></tr>
+        <tr><td>Your browsers' push addresses</td><td>To send notices</td></tr>
+        <tr><td>Place names, areas and anchor device keys, for procedures that use a place</td><td>To check presence</td></tr>
+        <tr><td>Hashes of your approval and duress PINs, and who you chose to alert</td><td>To check a PIN and send duress alerts</td></tr>
+        <tr><td>Your balance and its entries, with Stripe's payment reference</td><td>To charge and credit correctly</td></tr>
+      </tbody>
+    </table>
+    <p>The people involved in a secret see its label, procedure, requests and activity. A duress
+      approval is shown only to the people its approver chose to alert.</p>
+
+    <h2>Who else processes data</h2>
+    <ul>
+      <li><strong>Cloudflare</strong> hosts the vault and the time witness, and stores documents.</li>
+      <li><strong>devicebasedauth.org</strong> identifies people and devices. It learns that you use
+        Not Just Me, not what for.</li>
+      <li><strong>Stripe</strong> takes card payments and learns the amount and your account id.</li>
+      <li><strong>Your browser's push service</strong> (Google, Apple or Mozilla) carries notices.
+        Notices name who asks and which secret, never the purpose or anything secret.</li>
+    </ul>
+    <p>No analytics, advertising or tracking scripts, and no cookies beyond what signing in needs.
+      Nothing is sold or shared for marketing.</p>
+
+    <h2>How long it is kept</h2>
+    <p>While a secret exists, its records are kept. After it is destroyed, its records are kept for
+      two years so that what happened can still be checked, then deleted. The audit chain then keeps
+      only digests. You can destroy a secret through its procedure; a destroyed secret cannot be
+      recovered.</p>
+
+    <h2>Your choices</h2>
+    <p>You can see everything about your secrets in the app. To close your account, destroy or leave
+      your secrets and write to the address on the <a href="https://github.com/curtcox/not-just-me">project page</a>.</p>
+  </main>
+</body>
+</html>

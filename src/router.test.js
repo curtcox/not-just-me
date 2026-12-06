@@ -77,3 +77,18 @@ describe('request bodies', () => {
     await expect(readBody(post('{nope'), 10)).rejects.toMatchObject({ code: 'bad_json' });
   });
 });
+
+describe('app link files (PL6)', () => {
+  const get = (path, env) => worker.fetch(new Request(`https://notjustme.us${path}`), env, { waitUntil: () => {} });
+  it('are 404 until the apps are configured', async () => {
+    expect((await get('/.well-known/apple-app-site-association', {})).status).toBe(404);
+    expect((await get('/.well-known/assetlinks.json', {})).status).toBe(404);
+  });
+  it('name the apps once configured', async () => {
+    const env = { APPLE_APP_IDS: 'ABCDE12345.us.notjustme.app', ANDROID_PACKAGE: 'us.notjustme.app', ANDROID_CERT_SHA256: 'AA:BB, CC:DD' };
+    const apple = await get('/.well-known/apple-app-site-association', env);
+    expect(apple.headers.get('content-type')).toContain('application/json');
+    expect(await apple.json()).toMatchObject({ applinks: { details: [{ appIDs: ['ABCDE12345.us.notjustme.app'], components: [{ '/': '/app/*' }] }] } });
+    expect((await (await get('/.well-known/assetlinks.json', env)).json())[0].target).toEqual({ namespace: 'android_app', package_name: 'us.notjustme.app', sha256_cert_fingerprints: ['AA:BB', 'CC:DD'] });
+  });
+});

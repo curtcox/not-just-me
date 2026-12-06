@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How changes are classified: Not Just Me</title>
+  <meta name="description" content="Which changes to a procedure take effect at once, and which wait, are announced and can be stopped.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <main class="page">
+    <nav class="site"><a href="/">Not Just Me</a><a href="/help">How it works</a><a href="/pricing">Pricing</a><a href="/limits">Limits</a><a href="/changes">Changes</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/app/">Open the app</a></nav>
+    <h1>How changes are classified</h1>
+    <p>Every change to what it takes to use a secret is compared with the version it replaces:</p>
+    <ul>
+      <li><strong>Strengthening</strong> takes effect at once. On your own, you may strengthen only your
+        own part. A change to other people's parts needs approval, with no wait.</li>
+      <li><strong>Weakening</strong> needs approval as things stand, is announced to everyone, and waits
+        <strong>7 days</strong>, during which anyone involved can stop it.</li>
+      <li><strong>Removing a person</strong> waits <strong>30 days</strong>. The others approve it. The
+        person being removed is told and can contest it, but cannot stop it alone. Handing your own
+        role to someone for a while waits 7 days, because you agree to it.</li>
+      <li><strong>Neutral</strong> changes, such as a new label, take effect at once.</li>
+    </ul>
+    <p>A change that both strengthens and weakens counts as weakening. When the rules cannot tell
+      exactly, they say weakening. A secret may fix longer waits for its whole life, never shorter.</p>
+
+    <h2 id="people">People</h2>
+    <table>
+      <thead><tr><th>Change</th><th>Class</th></tr></thead>
+      <tbody>
+        <tr><td>Add a required approver, raise how many must approve, remove an alternative</td><td>Strengthening</td></tr>
+        <tr><td>Remove an approver, or replace one with another</td><td>Weakening, 30 days</td></tr>
+        <tr><td>Lower how many must approve, add another way in</td><td>Weakening</td></tr>
+        <tr><td>The same rule written another way</td><td>Neutral</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="factors">A person's authenticators</h2>
+    <table>
+      <thead><tr><th>Change</th><th>Class</th></tr></thead>
+      <tbody>
+        <tr><td>Add authenticators, or require more of them</td><td>Strengthening</td></tr>
+        <tr><td>Drop authenticators, or accept fewer (a person's own gates belong to everyone)</td><td>Weakening</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="time">Time</h2>
+    <table>
+      <thead><tr><th>Change</th><th>Class</th></tr></thead>
+      <tbody>
+        <tr><td>Add a time condition, narrow the hours, add closed dates, start later, end sooner, apply the hours to every approval</td><td>Strengthening</td></tr>
+        <tr><td>Remove the time condition, allow any new minute, remove closed dates, start sooner, end later, apply the hours to the release only</td><td>Weakening</td></tr>
+        <tr><td>Change the time witness or the time zone</td><td>Weakening</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="place">Place</h2>
+    <table>
+      <thead><tr><th>Change</th><th>Class</th></tr></thead>
+      <tbody>
+        <tr><td>Add a place, require an anchor where a phone's claim was enough, require everyone to be there, shrink the area</td><td>Strengthening</td></tr>
+        <tr><td>Remove the place, accept a phone's claim instead of an anchor, change the anchor, change who must be there in any other way, widen the area</td><td>Weakening</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="other">Other conditions</h2>
+    <table>
+      <thead><tr><th>Change</th><th>Class</th></tr></thead>
+      <tbody>
+        <tr><td>A longer wait, allow stopping during the wait, limit how often it is used, require a purpose, stop counting the requester's own approval</td><td>Strengthening</td></tr>
+        <tr><td>A shorter wait, stop allowing it to be stopped, remove or loosen a limit, make the purpose optional, count the requester's own approval</td><td>Weakening</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">This page follows <a href="https://github.com/curtcox/not-just-me/blob/main/spec/changes.md">spec/changes.md</a>, and the rules run in <a href="https://github.com/curtcox/not-just-me/blob/main/packages/core/src/changes.js">packages/core</a>.</p>
+  </main>
+</body>
+</html>

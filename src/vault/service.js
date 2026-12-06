@@ -36,13 +36,17 @@ async function peopleKeys(deps, accounts) {
  * invite-only: the accounts in FOUNDERS (comma-separated DBA account ids), and anyone who has
  * accepted an invitation, may create secrets. Anyone may accept an invitation. SIGNUP=closed stops
  * all new secrets during an incident (docs/ops/runbooks.md §5); existing ones keep working.
+ * SIGNUP=open lets anyone create secrets (STATUS PL7), but only while BILLING=on: an open service
+ * that charges nothing would let strangers spend the owner's money, so without billing it stays
+ * invite-only.
  * @param {Record<string, any>} env
  * @param {string} account
  * @param {{secrets: string[]}} profile
  */
 export function mayCreate(env, account, profile) {
   if (env.SIGNUP === 'closed') return false;
-  if (env.SIGNUP !== 'invite') return true;
+  const invite = env.SIGNUP === 'invite' || (env.SIGNUP === 'open' && env.BILLING !== 'on');
+  if (!invite) return true;
   const founders = String(env.FOUNDERS || '').split(',').map((a) => a.trim()).filter(Boolean);
   return founders.includes(account) || profile.secrets.length > 0;
 }
