@@ -98,3 +98,30 @@ When neither procedure has a time witness or an anchor, the change is **re-share
 (spec/sharing.md §6): approvers contribute their shares dealt over the proposal, the vault combines
 them into version `n + 1`, and nobody sees the value. Otherwise applying the change shows the value
 to the proposer's browser, as a reveal would.
+
+## 5. Role hand-off (R3.11, T15, STATUS PL3)
+
+Implemented in `src/vault/handoff.js`, with `replacePerson` in `packages/core/src/procedure.js`.
+Tested in `src/vault/duress-flow.test.js`.
+
+An approver hands their role to another custodian for a while (a holiday, a hospital stay) with a
+change request that carries `handoff: {from, to, until}` (seconds). The request's digest covers it.
+The vault accepts it only if:
+
+1. `from` is the proposer and is named in the procedure. Nobody hands off someone else's role.
+2. `to` has joined as an approver and is **not** named in the procedure or its dead man's switch, so
+   no one ever holds two roles (T15).
+3. The proposal is exactly the current procedure with `from` replaced by `to` wherever a person is
+   named.
+4. `until` is between a day and 180 days ahead.
+
+It is judged like any change (§2). Removing a person makes it weakening, so it is announced, waits
+**7 days** and can be vetoed (D10). The usual 30-day removal wait does not apply: the person removed
+is the proposer, who consents. The proposer contributes their own shares when the change is
+re-shared, so the usual check that the remaining holders could open the secret without them does not
+apply either. A time witness that judges the change applies its own rules, which may wait longer.
+
+Once applied, the secret's view shows `handoff`. Handing the role back is a hand-off the other way
+(`from` the current holder, `to` the original one, any `until`), and it ends the hand-off. The app
+offers it to the holder, and says when `until` has passed. Nothing happens on its own at `until`:
+moving shares needs the holders.

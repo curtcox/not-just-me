@@ -2,6 +2,7 @@
  * The ways a secret gets its next version after a request (methods of SecretRecord): a re-key after
  * a reveal, a change dealt by its proposer, and a change re-shared without anyone seeing the value.
  */
+import { trackHandoff } from './handoff.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { check } from './errors.js';
 import { reshares, reshareVersion } from './changes.js';
@@ -51,6 +52,7 @@ export const applying = {
     const keys = { vault: this.context.vault, people: receiving, witnesses: {}, anchors: await this.anchorKeys(meta.owner) };
     const { quorum, ...next } = reshareVersion({ secret: meta.id, version, next: meta.version + 1, procedure: r.proposal.procedure, contributions, vault: this.context.vault, keys, group: groupOf(meta) });
     const reason = `change ${digest} (re-shared)`;
+    trackHandoff(meta, r);
     await this.storage.put(`v:${pad(meta.version + 1, 6)}`, { version: meta.version + 1, ...next, statement: null, created_at: new Date(this.context.now()).toISOString(), created_by: me, reason });
     // Retire every earlier version's shares, so a removed holder's old share opens nothing.
     for (const [k, v] of await this.storage.list({ prefix: 'v:' })) if (v.version <= meta.version && v.shares.length) await this.storage.put(k, { ...v, shares: [] });
@@ -75,6 +77,7 @@ export const applying = {
     check(this.context.now() - Date.parse(r.released_at) <= REKEY_WINDOW_MS, 409, 'too_late', 'A change must be applied within an hour of its release');
     check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
     check(digestOf(dealing.procedure || {}) === r.request.proposal, 400, 'not_the_proposal', 'The new version must use exactly the procedure that was approved');
+    trackHandoff(meta, r);
     return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `change ${digest}`, auth);
   },
 

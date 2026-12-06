@@ -6,6 +6,7 @@
 import { check } from './errors.js';
 import { MAX_SUBSCRIPTIONS } from './push.js';
 import { billingMethods } from './billing.js';
+import { pinMethods } from './duress.js';
 
 const MAX_KEYS = 16;
 const HEX_POINT = /^04[0-9a-f]{128}$/;
@@ -100,4 +101,4 @@ export class PersonRecord {
 }
 
 // The prepaid balance (src/vault/billing.js).
-Object.assign(PersonRecord.prototype, billingMethods);
+Object.assign(PersonRecord.prototype, billingMethods, pinMethods);

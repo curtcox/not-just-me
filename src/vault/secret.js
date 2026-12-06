@@ -6,6 +6,8 @@
  * again to the requester's ephemeral key.
  */
 import { fundingMethods } from './billing.js';
+import { duressMethods, duressView, withDuress } from './duress.js';
+import { checkHandoff, HANDOFF_WAITS } from './handoff.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { appendEntry } from '../../packages/core/src/audit.js';
 import { describeProcedure } from '../../packages/core/src/procedure.js';
@@ -87,6 +89,7 @@ export class SecretRecord {
       description: current ? describeProcedure(current.procedure, names) : null,
       my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}` && !meta.disabled_keys?.includes(s.key_id)) : [],
       health: current ? pathHealth(meta, current) : null,
+      handoff: meta.handoff || null, my_duress_alert: await this.duressAlertOf(me),
     };
   }
 
@@ -269,12 +272,14 @@ export class SecretRecord {
     check(!input.document || (document && !document.deleted_at && document.key.e === input.target), 404, 'no_document', 'No such document, or it was not encrypted to this key');
     check(!['rotate', 'destroy'].includes(kind) || !current.procedure.time, 409, 'witness_unsupported', 'Rotating or destroying a secret kept by a time witness arrives later');
     let proposed = null;
+    let handoff = null;
     if (kind === 'change') {
       // One change at a time, so concurrent changes cannot combine into something nobody approved (R7.8).
       for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
         if (r.request.kind === 'change' && !FINAL.includes((await this.stateOf(meta, r)).state)) check(false, 409, 'change_pending', 'Another change is pending; it must end first');
       }
-      proposed = checkProposal({ meta, current: current.procedure, proposed: proposal, witnesses: this.context.witness.list().map((w) => w.id) });
+      handoff = input.handoff ? checkHandoff({ meta, current: current.procedure, proposed: proposal, handoff: input.handoff, me, now: this.context.now() }) : null;
+      proposed = checkProposal({ meta, current: current.procedure, proposed: proposal, witnesses: this.context.witness.list().map((w) => w.id), waits: handoff ? HANDOFF_WAITS : undefined });
       check(!inPlace(meta) || !keptByWitness(proposed.procedure), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
     }
     let open = 0;
@@ -285,7 +290,7 @@ export class SecretRecord {
     let request = {
       format: 'notjustme-request/1', secret: meta.id, procedure_version: meta.version, kind, purpose: typeof purpose === 'string' ? purpose.trim() : purpose,
       requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / 1000), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
-      ...(proposed ? { proposal: digestOf(proposed.procedure) } : {}),
+      ...(proposed ? { proposal: digestOf(proposed.procedure) } : {}), ...(handoff ? { handoff } : {}),
       ...(['decrypt', 'sign'].includes(kind) ? { target: input.target } : {}), ...(document ? { document: input.document } : {}),
     };
     const problems = validateRequest(request);
@@ -318,8 +323,10 @@ export class SecretRecord {
     const last_seen = Object.fromEntries(Object.keys(meta.custodians).map((p) => [p, meta.checkins?.[p] || meta.created_at]));
     const anchored = Object.values(r.releases).some((x) => x.holder === `place:${v.procedure.place?.anchor}`);
     const judged = judging(v.procedure, r, r.statements.map((s) => s.payload));
-    const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names: Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name])) });
-    return { ...result, version: v };
+    const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
+    const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names });
+    // A duress answer holds the request and lets the people it alerted stop it (src/vault/duress.js).
+    return { ...withDuress(result, r, this.context.now(), names), version: v };
   }
 
   /** The secret's requests, newest first, with their states: how approvers find what waits for them. */
@@ -350,7 +357,7 @@ export class SecretRecord {
       description: describeProcedure(version.procedure, names),
       proposal: proposalView(r.proposal, names),
       commitments: version.commitments || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
-      signing: signingView(r, me), me, my_shares: version.shares.filter((s) => (s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account) && !meta.disabled_keys?.includes(s.key_id)),
+      signing: signingView(r, me), duress: duressView(r, me), me, my_shares: version.shares.filter((s) => (s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account) && !meta.disabled_keys?.includes(s.key_id)),
     };
   }
 
@@ -362,7 +369,7 @@ export class SecretRecord {
    * @param {string} digest
    * @param {any} payload
    */
-  async statement(account, auth, digest, payload) {
+  async statement(account, auth, digest, payload, { duress = false } = {}) {
     const meta = await this.meta();
     const me = actorOf(this, meta, account);
     const r = await this.loadRequest(digest);
@@ -398,6 +405,7 @@ export class SecretRecord {
     } else {
       check(payload.person === me, 403, 'not_you', 'A statement must be in your own name (R3.2)');
       if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 403, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
+      if (duress && payload.typ === 'notjustme-answer/1' && payload.answer === 'approve') await this.markDuress(meta, r, me);
     }
     if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url });
     // Once approvals and nonce commitments allow it, the vault fixes the signing session (spec/inplace.md §3).
@@ -419,9 +427,10 @@ export class SecretRecord {
     const r = await this.loadRequest(digest);
     const all = Object.entries(meta.custodians).filter(([, c]) => c.account).map(([person, c]) => ({ person, account: c.account }));
     const requester = r.request.requester;
-    const targets = event === 'ready' || event === 'closed' ? all.filter((t) => t.person === requester) : all.filter((t) => t.person !== requester);
+    const targets = event === 'duress' ? all.filter((t) => r.duress?.alert.includes(t.person)) : event === 'ready' || event === 'closed' ? all.filter((t) => t.person === requester) : all.filter((t) => t.person !== requester);
     const { procedure } = await this.version(r.request.procedure_version);
-    return { label: meta.label, requester: meta.custodians[requester]?.name || requester, kind: r.request.kind, targets, watched: procedure.liveness?.person ?? null };
+    const who = event === 'duress' ? r.duress.by : requester;
+    return { label: meta.label, requester: meta.custodians[who]?.name || who, kind: r.request.kind, targets, watched: procedure.liveness?.person ?? null };
   }
 
   /**
@@ -454,4 +463,4 @@ export class SecretRecord {
 }
 
 // Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying, binding, visibility, releasing, inPlaceMethods, fundingMethods);
+Object.assign(SecretRecord.prototype, applying, binding, visibility, releasing, inPlaceMethods, fundingMethods, duressMethods);

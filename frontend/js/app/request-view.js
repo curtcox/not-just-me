@@ -13,12 +13,13 @@ import { unlockLeafKey } from './leaf.js';
 import { deleteRequestKey, loadRequestKey } from './store.js';
 import { act, route } from './main.js';
 import { commitMine, keyRequestBlock, partialsMine } from './key-view.js';
+import { duressBlock } from './roles-view.js';
 
 let timer = null;
 
-async function approve(secret, view, me) {
+async function approve(secret, view, me, pin) {
   await act('Unlocking your share', async () => {
-    await sendStatement(secret, view.digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'approve' });
+    await sendStatement(secret, view.digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'approve' }, { pin: pin?.value });
     if (view.reshare) await contributeMine(secret, view, me);
     else if (view.request.kind === 'drill') await proveMine(secret, view, me);
     else if (['reveal', 'change'].includes(view.request.kind)) await releaseMine(secret, view, me);
@@ -202,6 +203,7 @@ export async function requestView(secret, digest, me) {
   const change = view.request.kind === 'change';
   const answered = view.answers.filter((a) => a.typ === 'notjustme-answer/1').map((a) => a.person);
   const out = h('div#result');
+  const pinInput = h('input#pin', { type: 'password', inputmode: 'numeric', autocomplete: 'off', pattern: '[0-9]{4,8}', maxlength: 8 });
   const when = new Date(view.request.opened_at * 1000).toLocaleString();
   show(
     h('h1', { tabindex: -1 }, mine ? (change ? 'Your proposed change' : 'Your request') : change ? `${names[view.request.requester]} proposes a change to ${info.label}` : `${names[view.request.requester]} asks to use ${info.label}`),
@@ -224,8 +226,10 @@ export async function requestView(secret, digest, me) {
     h('p#state', { dataset: { state: view.state } }, `State: ${view.state}`),
     view.failures.length && view.state === 'open' ? h('ul.small', null, view.failures.map((f) => h('li', null, f.message))) : null,
     observer ? h('p.small', null, 'You can see this request, but not answer it.') : null,
+    duressBlock(secret, view, names),
     !observer && !mine && view.state === 'open' && !answered.includes(view.me) ? h('div.answer', null,
-      h('button.primary.big#approve', { onclick: () => approve(secret, view, me) }, 'Approve'),
+      me.pins_set ? [h('label', { for: 'pin' }, 'Your approval PIN'), pinInput] : null,
+      h('button.primary.big#approve', { onclick: () => approve(secret, view, me, me.pins_set ? pinInput : null) }, 'Approve'),
       h('button.big.danger#deny', { onclick: async () => { await act('Denying', () => sendStatement(secret, digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'deny' })); route(); } }, 'Deny')) : null,
     // Weak place evidence, when this person must be at the place (R5.2).
     needsPlace(info.procedure?.place, view, mine) ? h('div.place', null,

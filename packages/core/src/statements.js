@@ -52,12 +52,14 @@ export function validateRequest(request) {
   if (!request || typeof request !== 'object') return ['not an object'];
   // A change request names the procedure it proposes by digest (spec/changes.md §2); decrypt and sign
   // name what they decrypt or sign (spec/inplace.md §1), so approvers approve exactly that.
-  const extra = { change: ['proposal'], decrypt: ['target', 'document'], sign: ['target'] }[request.kind] || [];
+  const extra = { change: ['proposal', 'handoff'], decrypt: ['target', 'document'], sign: ['target'] }[request.kind] || [];
   for (const key of Object.keys(request)) if (!REQUEST_MEMBERS.includes(key) && !extra.includes(key)) problems.push(`unknown member ${key}`);
   if (request.kind === 'decrypt' && !(typeof request.target === 'string' && /^0[23][0-9a-f]{64}$/.test(request.target))) problems.push('target');
   if (request.kind === 'sign' && !(typeof request.target === 'string' && /^([0-9a-f]{2}){1,4096}$/.test(request.target))) problems.push('target');
   if ('document' in request && !(typeof request.document === 'string' && /^doc_[0-9a-f]{16}$/.test(request.document))) problems.push('document');
   if (request.kind === 'change' && !(typeof request.proposal === 'string' && /^[A-Za-z0-9_-]{43}$/.test(request.proposal))) problems.push('proposal');
+  // A role hand-off (spec/changes.md §5): who hands their role to whom, until when (seconds).
+  if ('handoff' in request && !(request.handoff && typeof request.handoff.from === 'string' && typeof request.handoff.to === 'string' && Number.isSafeInteger(request.handoff.until) && Object.keys(request.handoff).length === 3)) problems.push('handoff');
   for (const key of REQUEST_MEMBERS) if (!(key in request)) problems.push(`missing ${key}`);
   if (request.format !== REQUEST_FORMAT) problems.push('format');
   if (!KINDS.includes(request.kind)) problems.push('kind');

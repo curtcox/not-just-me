@@ -28,6 +28,7 @@ export function message(event, { label, requester, kind }, url, { watched = fals
   const who = noticeText(requester, 40);
   const texts = {
     opened: kind === 'change' ? `${who} proposes a change to ${what}` : kind === 'destroy' ? `${who} proposes to destroy ${what}. Open this to stop it.` : kind === 'rotate' ? `${who} asks to replace ${what} with a new value` : kind === 'drill' ? `${who} started a drill for ${what}` : watched ? `${who} asks to use ${what}. If you are well, open this to check in and stop it.` : `${who} asks to use ${what}`,
+    duress: `${who} approved a request for ${what} under duress. Open this to stop it.`,
     ready: `Approved: you can ${kind === 'drill' ? 'finish the drill for' : 'reveal'} ${what}`,
     closed: `Your request for ${what} has ended`,
     released: `${who} used ${what}`,
@@ -41,7 +42,7 @@ export function message(event, { label, requester, kind }, url, { watched = fals
  * @param {import('./service.js').Deps} deps
  * @param {string} secret
  * @param {string} digest
- * @param {'opened' | 'ready' | 'closed' | 'released'} event
+ * @param {'opened' | 'ready' | 'closed' | 'released' | 'duress'} event
  */
 export async function notify(env, deps, secret, digest, event) {
   try {
@@ -57,7 +58,8 @@ export async function notify(env, deps, secret, digest, event) {
     }
     // Notices are paid for by the secret's owner (PL1). Without balance they are not sent, and are
     // recorded as undelivered; nothing else about the request changes (P7).
-    const unfunded = !(await paidFor(env, deps, secret, planned.reduce((n, p) => n + p.subscriptions.length, 0), now));
+    // A duress alert is always sent, and never recorded where everyone can read it (src/vault/duress.js).
+    const unfunded = event !== 'duress' && !(await paidFor(env, deps, secret, planned.reduce((n, p) => n + p.subscriptions.length, 0), now));
     for (const { target, person, subscriptions } of planned) {
       if (!subscriptions.length || unfunded) {
         results.push({ person: target.person, event, sent: 0, failed: 0, statuses: [], reason: subscriptions.length ? 'unfunded' : 'no_browser' });
@@ -68,7 +70,7 @@ export async function notify(env, deps, secret, digest, event) {
       for (const s of sent.filter((x) => x.gone)) await person.removeSubscription(target.account, s.id);
       results.push({ person: target.person, event, sent: sent.filter((x) => x.ok).length, failed: sent.filter((x) => !x.ok).length, statuses: sent.map((x) => x.status) });
     }
-    if (results.length) await record.recordNotices(digest, results);
+    if (results.length && event !== 'duress') await record.recordNotices(digest, results);
     return results;
   } catch (error) {
     console.error(JSON.stringify({ level: 'error', where: 'notify', message: error.message }));

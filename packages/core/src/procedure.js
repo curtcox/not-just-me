@@ -303,3 +303,19 @@ export function formatDuration(seconds) {
   }
   return `${seconds} second${seconds === 1 ? '' : 's'}`;
 }
+
+/**
+ * The procedure with `from` replaced by `to` wherever a person is named: a role hand-off
+ * (spec/changes.md §5).
+ * @param {any} procedure
+ * @param {string} from
+ * @param {string} to
+ */
+export function replacePerson(procedure, from, to) {
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, k === 'person' && v === from ? to : walk(v)]));
+    return node;
+  };
+  return walk(procedure);
+}

@@ -124,3 +124,36 @@ The owner stops someone seeing the secret at once with `POST /secrets/:id/custod
 (audited as `custodian.removed`). This applies to observers, and to anyone the procedure in force no
 longer names; removing someone it names is a removal change first (`named_in_procedure`). The owner
 cannot remove themselves. Retention after destruction is §6.
+
+## 8. Duress answers (R3.12, P6, T8, STATUS PL3)
+
+Implemented in `src/vault/duress.js`; tested in `src/vault/duress-flow.test.js` and
+`frontend/tests/roles.spec.js`.
+
+**PINs.** A person may set two approval PINs of 4 to 8 digits: an ordinary one and a duress one.
+They must differ. The vault keeps them as PBKDF2-SHA-256 hashes (100,000 iterations, a random salt)
+in the person's own record, apart from their profile, which only says whether PINs are set. Changing
+them needs the current ordinary PIN. Once set, every approval sends one in the `X-NJM-PIN` header of
+the statement call. The PIN is not part of the signed statement, so it never enters evidence or the
+audit chain. A missing PIN is refused (401 `pin_required`), a wrong one too (403 `wrong_pin`), and
+five wrong PINs in a row lock approvals for 15 minutes (429 `pin_locked`). A denial needs no PIN.
+
+**A duress answer** is an approval made with the duress PIN. The statement is stored and shown
+exactly like any approval, and the audit chain records the same `statement.accepted` entry. In
+addition, the request records, apart from its statements:
+
+- who answered under duress, and when;
+- the **hold**: the request cannot be `ready` until 24 hours after the duress answer. Until then its
+  failures include `{requirement: "wait", code: "waiting"}`, worded like a procedure's wait;
+- the **alerted** custodians: those the person chose for this secret (`PUT /secrets/:id/duress`),
+  or, if they chose nobody, every joined approver but them. Never the requester.
+
+The alerted custodians get a Web Push notice at once, free of charge and not recorded in the audit
+chain. Their view of the request has `duress: {person, at, hold_until}`; everyone else's has `null`.
+A veto from any of them, sent after the duress answer, ends the request (`vetoed`), whether or not
+the procedure allows vetoes. If nobody stops it, the request continues as usual after the hold.
+
+**What a coercer can still notice:** a wait that the procedure does not have, and, if it is stopped,
+which custodian stopped it. The app does not explain the hold. A coercer who knows the procedure well
+may suspect it; they cannot tell it apart from the hold an operator might add, and they cannot get
+the secret any sooner.

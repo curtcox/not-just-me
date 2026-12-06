@@ -79,9 +79,12 @@ export const VAULT_HANDLERS = {
   },
 
   'me-get': async ({ auth, deps, env }) => {
-    const profile = await deps.person(auth.account).profile(auth.account);
-    return { ...profile, device: auth.device, may_create: mayCreate(env, auth.account, profile) };
+    const person = deps.person(auth.account);
+    const profile = await person.profile(auth.account);
+    return { ...profile, device: auth.device, may_create: mayCreate(env, auth.account, profile), pins_set: await person.pinsSet() };
   },
+  'me-pins': async ({ auth, body, deps }) => deps.person(auth.account).setPins(auth.account, body || {}, Date.now()),
+  'secret-duress': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).setDuressAlert(auth.account, body?.alert),
   'me-put': async ({ auth, body, deps }) => deps.person(auth.account).setName(auth.account, body?.name),
   'push-key': async ({ env }) => {
     const keys = await vapidKeys(env);
@@ -194,9 +197,13 @@ export const VAULT_HANDLERS = {
     return view;
   },
   'request-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).requestView(auth.account, params.digest),
-  'request-statement': async ({ auth, params, body, deps, env, defer }) => {
+  'request-statement': async ({ auth, params, body, headers, deps, env, defer }) => {
     check(signsStatement(auth, body), 401, 'statement_not_signed', "The DPoP proof's nonce must be the statement's digest (spec/statements.md §2)");
-    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, proof: auth.proof, proof_jws: auth.proof_jws, url: auth.url }, params.digest, body);
+    // An approval asks for the person's PIN once they have set one; the duress PIN marks it (PL3).
+    const approving = body?.typ === 'notjustme-answer/1' && body.answer === 'approve';
+    const pin = approving ? await deps.person(auth.account).checkPin(auth.account, headers?.get('x-njm-pin'), Date.now()) : 'none';
+    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, proof: auth.proof, proof_jws: auth.proof_jws, url: auth.url }, params.digest, body, { duress: pin === 'duress' });
+    if (pin === 'duress') defer(notify(env, deps, params.id, params.digest, 'duress'));
     // Tell the requester when the request becomes ready, or ends.
     if (view.state === 'ready' && ['notjustme-release/1', 'notjustme-contribution/1'].includes(body.typ)) defer(notify(env, deps, params.id, params.digest, 'ready'));
     if (['denied', 'vetoed'].includes(view.state)) defer(notify(env, deps, params.id, params.digest, 'closed'));

@@ -22,7 +22,7 @@ reason). Incidents (runbooks §5) are logged here too.
 |----------|------|-------|----------|
 | High | 0 | 2 | 0 |
 | Medium | 1 | 3 | 2 |
-| Low | 1 | 2 | 2 |
+| Low | 1 | 2 | 4 |
 
 ## Items
 
@@ -121,6 +121,20 @@ inline scripts other than the hashed import map.
 **Low · fixed** (phase 5, `src/vault/in-place-flow.test.js`). The instrumented tests search every
 request, response, record, R2 object and log line for the key, the content key and the document's
 text, in several encodings, and find none.
+
+### N14. A duress answer can be suspected from its hold
+
+**Low · accepted** (spec/requests.md §8). A duress answer adds a 24-hour wait the procedure does not
+have, and a stop names who stopped it. A coercer who knows the procedure may suspect a duress
+answer, but cannot get the secret sooner. Hiding the hold would mean faking a release, which would
+fail visibly.
+
+### N15. Approval PINs are short
+
+**Low · accepted** (PL3). PINs are 4 to 8 digits, so their PBKDF2 hashes could be searched by someone
+holding the person's record (the operator, or a stolen Durable Object). That would tell them which
+PIN is the duress one, not give them an approval: approving also needs the person's DBA device and
+their authenticator. Online guessing is limited to five tries per 15 minutes.
 
 ## Incidents
 

@@ -17,15 +17,16 @@ import { describeProcedure, effectiveTree, validateProcedure } from '../../packa
 import { coefficients, leaves } from '../../packages/core/src/sharing.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { check } from './errors.js';
+import { HANDOFF_WAITS } from './handoff.js';
 
 /**
  * Checks a proposed procedure against the current version and returns what is stored with the
  * request. Refuses a change that could never be applied: one naming people, anchors or witnesses
  * the secret does not have, or one that removes holders the current version cannot open without
  * (R7.9, P4).
- * @param {{meta: any, current: any, proposed: any, witnesses: string[]}} input
+ * @param {{meta: any, current: any, proposed: any, witnesses: string[], waits?: any}} input waits: a hand-off's (src/vault/handoff.js)
  */
-export function checkProposal({ meta, current, proposed, witnesses }) {
+export function checkProposal({ meta, current, proposed, witnesses, waits }) {
   const problems = validateProcedure(proposed);
   check(!problems.length, 400, 'bad_procedure', 'The proposed procedure is not valid', { problems });
   check(digestOf(proposed) !== digestOf(current), 400, 'no_change', 'The proposal is the procedure as it stands');
@@ -33,8 +34,8 @@ export function checkProposal({ meta, current, proposed, witnesses }) {
   for (const p of [...named, ...(proposed.liveness ? [proposed.liveness.person] : [])]) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 400, 'not_custodian', `${p} has not joined this secret as an approver`);
   if (proposed.place?.strength === 'witnessed') check(meta.anchors?.[proposed.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${proposed.place.anchor} first`);
   if (proposed.time) check(witnesses.includes(proposed.time.witness), 400, 'unknown_witness', `This vault does not work with a time witness called ${proposed.time.witness}`);
-  const rules = changeRules(current, proposed);
-  if (rules.removed_people.length) {
+  const rules = changeRules(current, proposed, waits);
+  if (rules.removed_people.length && !waits) {
     // The new version is dealt from the current one, so the holders who remain must be able to open it.
     const tree = effectiveTree(current);
     const remaining = leaves(tree).filter((l) => !rules.removed_people.includes(l.holder.slice(7))).map((l) => l.path);
@@ -57,7 +58,7 @@ export function judging(current, r, payloads) {
     return { procedure: { ...current, self_approval: true, wait }, statements: [{ typ: 'notjustme-answer/1', person: r.request.requester, answer: 'approve', iat: r.request.opened_at, jti: 'proposal' }, ...payloads] };
   }
   if (r.request.kind !== 'change') return { procedure: current, statements: payloads };
-  const rules = changeRules(current, r.proposal.procedure);
+  const rules = changeRules(current, r.proposal.procedure, r.request.handoff ? HANDOFF_WAITS : undefined);
   return { procedure: rules.procedure, statements: rules.statements(payloads, r.request) };
 }
 

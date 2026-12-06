@@ -114,9 +114,9 @@ export class ApiError extends Error {
  * @param {string} path
  * @param {{body?: any, nonce?: string}} [options]
  */
-export async function api(method, path, { body, nonce } = {}) {
+export async function api(method, path, { body, nonce, headers = {} } = {}) {
   const d = await getDevice();
-  const init = { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) };
+  const init = { method, headers: body === undefined ? { ...headers } : { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) };
   const response = await d.fetch(`${location.origin}/api/v1${path}`, init, nonce);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(response.status, data);
@@ -128,12 +128,13 @@ export async function api(method, path, { body, nonce } = {}) {
  * @param {string} secret
  * @param {string} digest
  * @param {Record<string, any>} fields typ and its members
+ * @param {{pin?: string}} [options] the approval PIN, once the person has set PINs (STATUS PL3)
  */
-export async function sendStatement(secret, digest, fields) {
+export async function sendStatement(secret, digest, fields, { pin } = {}) {
   const cfg = await getConfig();
   const d = await getDevice();
   const payload = { aud: cfg.audience, request: digest, iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, ...fields };
-  return api('POST', `/secrets/${secret}/requests/${digest}/statements`, { body: payload, nonce: statementDigest(payload) });
+  return api('POST', `/secrets/${secret}/requests/${digest}/statements`, { body: payload, nonce: statementDigest(payload), headers: pin ? { 'x-njm-pin': pin } : {} });
 }
 
 /**

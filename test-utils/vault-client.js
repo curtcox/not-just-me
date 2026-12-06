@@ -17,8 +17,14 @@ import { digestOf, versionDocument } from '../packages/core/src/witness-protocol
  * @param {{dba: any, origin: string, transport: (request: Request) => Promise<Response>, audience: string, now?: () => number}} options now in seconds
  */
 export function vaultClient({ dba, origin, transport, audience, now = () => Math.floor(Date.now() / 1000) }) {
-  const call = async (device, method, path, { body, nonce } = {}) => {
-    const response = await transport(await device.request(method, `${origin}${path}`, { body, nonce }));
+  const call = async (device, method, path, { body, nonce, headers } = {}) => {
+    let request = await device.request(method, `${origin}${path}`, { body, nonce });
+    if (headers) {
+      const merged = new Headers(request.headers);
+      for (const [k, v] of Object.entries(headers)) merged.set(k, v);
+      request = new Request(request, { headers: merged });
+    }
+    const response = await transport(request);
     return { status: response.status, body: await response.json() };
   };
   /** Each secret's fingerprint key, as the clients that dealt or recovered it know it (spec/keys.md §6). */
@@ -72,9 +78,9 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
   }
 
   /** Proposes a procedure change (spec/changes.md §2). */
-  async function proposeChange(who, id, procedure, { purpose = 'A change' } = {}) {
+  async function proposeChange(who, id, procedure, { purpose = 'A change', handoff } = {}) {
     const eph = generateKeyPair();
-    const opened = await who.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'change', purpose, ephemeral_key: bytesToHex(eph.publicKey), proposal: procedure } });
+    const opened = await who.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'change', purpose, ephemeral_key: bytesToHex(eph.publicKey), proposal: procedure, ...(handoff ? { handoff } : {}) } });
     return { ...opened, eph, procedure };
   }
 
@@ -94,9 +100,9 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
   }
 
   /** Signs and sends one statement for a request. */
-  async function statement(who, id, digest, payload) {
+  async function statement(who, id, digest, payload, { pin } = {}) {
     const full = { aud: audience, request: digest, iat: now(), jti: crypto.randomUUID(), device: who.device.id, ...payload };
-    return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/statements`, { body: full, nonce: statementDigest(full) });
+    return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/statements`, { body: full, nonce: statementDigest(full), headers: pin ? { 'x-njm-pin': pin } : undefined });
   }
 
   /**
@@ -132,9 +138,9 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
    * An approver's whole step: read the request, answer, and release their shares if approving, or,
    * for a re-shared change, contribute them.
    */
-  async function approve(who, id, digest, { answer = 'approve' } = {}) {
+  async function approve(who, id, digest, { answer = 'approve', pin } = {}) {
     const view = (await who.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body;
-    const answered = await statement(who, id, digest, { typ: 'notjustme-answer/1', person: view.me, answer });
+    const answered = await statement(who, id, digest, { typ: 'notjustme-answer/1', person: view.me, answer }, { pin });
     if (answered.status !== 200 || answer !== 'approve') return answered;
     if (view.reshare) return contributeTo(who, id, digest, view);
     if (view.request.kind === 'drill') return prove(who, id, digest, view);

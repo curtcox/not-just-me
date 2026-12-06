@@ -17,6 +17,7 @@ import { requestView } from './request-view.js';
 import { noticesSection } from './notices.js';
 import { TYPE_NAMES } from './key-view.js';
 import { balanceLine, balanceView, createQuote } from './balance-view.js';
+import { pinSection } from './roles-view.js';
 
 let me = null;
 
@@ -98,6 +99,7 @@ async function homeView() {
         route();
       } }, 'Disable')]))),
     h('p.small', null, 'A new device can receive your pieces of a secret a week after it is added, once everyone involved has been told.'),
+    pinSection(me),
   );
 }
 

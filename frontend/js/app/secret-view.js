@@ -12,6 +12,7 @@ import { pairForm } from './anchor-view.js';
 import { procedureForm } from './procedure-form.js';
 import { generationBlock, keyBuilder, keySections } from './key-view.js';
 import { activitySection } from './activity-view.js';
+import { duressChooser, handoffBlock } from './roles-view.js';
 
 const STATES = { open: 'waiting for approvals', ready: 'approved', released: 'revealed', rehearsed: 'drill done', denied: 'denied', vetoed: 'vetoed', expired: 'expired', cancelled: 'cancelled' };
 
@@ -152,6 +153,8 @@ export async function secretView(id, me) {
     checkInBlock(secret),
     healthBlock(secret, names),
     askForm(secret),
+    handoffBlock(secret, requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state))),
+    duressChooser(secret),
     secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, secret.type === 'value' ? (await getConfig()).witnesses?.[0]?.id : null) : null,
     h('h2', null, 'Requests'),
     requests.length
