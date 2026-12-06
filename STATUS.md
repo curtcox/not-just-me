@@ -29,9 +29,9 @@ phase 0 is built. What remains are owner steps (accounts, credentials, Pages sou
 | S3 | Spike: threshold signing over general access structures | ⬜ |
 | S4 | Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) | ⬜ |
 | S5 | Spike: anchor-mode proximity by QR code and Web Bluetooth | ⬜ |
-| S6 | `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol | 🟨 procedure.md, sharing.md, keys.md drafted |
+| S6 | `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol | 🟨 procedure.md, sharing.md, keys.md, changes.md drafted |
 | S7 | `docs/threat-model.md` | 🟨 Written. **Left (owner)**: review |
-| S8 | `packages/core` with property tests and vectors | 🟨 procedure validation, effective tree, plain language; nested Shamir with correctness and exhaustive secrecy tests; HPKE (interop-tested), PRF leaf keys, bound share wrapping |
+| S8 | `packages/core` with property tests and vectors | 🟨 procedure validation, effective tree, plain language; nested Shamir with correctness and exhaustive secrecy tests; HPKE (interop-tested), PRF leaf keys, bound share wrapping; audit chain; change classifier |
 
 ## Phase 2: vault MVP (reveal short values)
 
