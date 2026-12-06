@@ -38,11 +38,14 @@ test('a duress approval looks ordinary to the requester and alerts another custo
   await brother.page.evaluate((h) => { location.hash = h; }, hash);
   await expect(brother.page.locator('#duress')).toContainText('Mia approved this under duress');
   await brother.page.getByRole('button', { name: 'Approve' }).click();
+  await expect(brother.page.getByText('Ned: approved')).toBeVisible({ timeout: 30000 });
 
   // Lou sees two approvals and an ordinary wait, and nothing else.
-  await refresh(me.page);
+  await expect(async () => {
+    await refresh(me.page);
+    await expect(me.page.getByText('Ned: approved')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
   await expect(me.page.getByText('Mia: approved')).toBeVisible();
-  await expect(me.page.getByText('Ned: approved')).toBeVisible();
   await expect(me.page.locator('#state')).toHaveText('State: open');
   await expect(me.page.locator('ul.small')).toContainText('Released no sooner than');
   await expect(me.page.locator('body')).not.toContainText('duress');

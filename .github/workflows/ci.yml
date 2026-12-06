@@ -26,6 +26,14 @@ jobs:
       - run: npm audit --omit=dev
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --trace off
+      # What a failed browser test saw (error-context.md, screenshots), to diagnose flaky runs.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
       - run: npm run smoke:local
       - run: npx wrangler deploy --dry-run --outdir /tmp/njm-build
       - run: npx wrangler deploy -c witness/wrangler.toml --dry-run --outdir /tmp/njm-witness-build

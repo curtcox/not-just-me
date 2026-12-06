@@ -82,9 +82,16 @@ test('three people sign a message with a key nobody holds (U2)', async ({ browse
   for (const who of [me, wife, brother]) {
     await refresh(who.page);
     const sign = who.page.getByRole('button', { name: 'Sign now' });
-    if (await sign.isVisible()) await sign.click();
+    if (await sign.isVisible()) {
+      await sign.click();
+      await expect(sign).toHaveCount(0, { timeout: 30000 });
+    }
   }
-  await refresh(me.page);
+  // The last share may still be on its way: redraw until the signature is shown.
+  await expect(async () => {
+    await refresh(me.page);
+    await expect(me.page.locator('#signature')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
   const signature = await me.page.locator('#signature').textContent();
   expect(ed25519.verify(hexToBytes(signature), new TextEncoder().encode(message), hexToBytes(publicKey))).toBe(true);
   for (const p of [me, wife, brother]) await p.context.close();

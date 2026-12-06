@@ -62,7 +62,7 @@ describe('threshold Ed25519 signing over a procedure (spike S3)', () => {
     // Without the vault's share, or with only one of a, b, c, there is no session.
     expect(() => session(t, paths.filter((p) => p !== 'r.0'))).toThrow();
     expect(() => session(t, ['r.0', 'r.1.0.0'])).toThrow();
-  });
+  }, 30000); // Many qualified sets: slow on shared CI runners.
 
   it('catches a signer with a wrong share, and refuses to aggregate', () => {
     const t = tree({ threshold: 2, of: people('a', 'b', 'c') });

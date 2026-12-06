@@ -94,9 +94,8 @@ async function world() {
   const stores = new Map();
   const store = (key) => stores.get(key) || stores.set(key, new MemoryStorage()).get(key);
   const vault = vaultKey(env);
-  let clock = Date.now();
   const deps = {
-    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault, witness: witnessClient({}) }),
+    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => Date.now(), audience: 'notjustme.us', vault, witness: witnessClient({}) }),
     person: (account) => new PersonRecord(store(`p:${account}`)),
     vault,
     witness: witnessClient({}),
