@@ -8,6 +8,7 @@
  */
 import { b64u, unb64u } from '../../vendor/dba-verify/src/jose.js';
 import { VaultError } from './errors.js';
+import { sendNativeNotice } from './native-push.js';
 
 // The assert of the original module, over VaultError.
 const assert = (condition, code, message, status = 400) => {
@@ -154,9 +155,9 @@ export async function sendNotice(env, subscription, message, now = Date.now()) {
   }
 }
 
-/** Send a notice to every subscription at once. */
+/** Send a notice to every subscription at once: browsers by Web Push, the native apps by FCM (M1). */
 export function broadcast(env, subscriptions, message, now = Date.now()) {
-  return Promise.all(subscriptions.map(s => sendNotice(env, s, message, now).then(result => ({ id: s.id, ...result }))));
+  return Promise.all(subscriptions.map(s => (s.native ? sendNativeNotice(env, s, message, now) : sendNotice(env, s, message, now)).then(result => ({ id: s.id, ...result }))));
 }
 
 /** Strip control characters and cap the length of untrusted text going into a notification. */

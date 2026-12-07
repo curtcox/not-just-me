@@ -57,3 +57,31 @@ export async function hardwareAgree(alias, peers, reason) {
   if (!Array.isArray(secrets) || secrets.length !== peers.length) throw new Error('The secure key did not answer');
   return secrets.map((s) => s.toLowerCase());
 }
+
+/**
+ * Turns on notices in a native app (spec/native.md §3): asks permission, and returns the FCM
+ * registration token the vault sends to. Uses @capacitor-firebase/messaging.
+ * @returns {Promise<{platform: 'ios' | 'android', token: string}>}
+ */
+export async function nativePushToken() {
+  const messaging = plugin('FirebaseMessaging');
+  if (!messaging) throw new Error('Notices are not available in this app');
+  const { receive } = await messaging.requestPermissions();
+  if (receive !== 'granted') throw new Error('Notices are turned off for this app in the phone’s settings');
+  const { token } = await messaging.getToken();
+  return { platform: nativePlatform(), token };
+}
+
+/**
+ * Opens the request a tapped notice is about. The URL comes from the vault's own message, and only
+ * its fragment is used, so a notice can only move within the app.
+ * @param {(hash: string) => void} go
+ */
+export function onNativeNoticeOpened(go) {
+  const messaging = plugin('FirebaseMessaging');
+  messaging?.addListener?.('notificationActionPerformed', (event) => {
+    const url = String(event?.notification?.data?.url || '');
+    const hash = url.slice(url.indexOf('#'));
+    if (url.includes('#') && /^#\/[\w/-]*$/.test(hash)) go(hash);
+  });
+}

@@ -22,7 +22,7 @@ reason). Incidents (runbooks §5) are logged here too.
 |----------|------|-------|----------|
 | High | 0 | 2 | 0 |
 | Medium | 1 | 3 | 2 |
-| Low | 1 | 2 | 4 |
+| Low | 1 | 2 | 5 |
 
 ## Items
 
@@ -135,6 +135,14 @@ fail visibly.
 holding the person's record (the operator, or a stolen Durable Object). That would tell them which
 PIN is the duress one, not give them an approval: approving also needs the person's DBA device and
 their authenticator. Online guessing is limited to five tries per 15 minutes.
+
+### N16. Notices to the native apps are readable by Google and Apple
+
+**Low · accepted** (STATUS M1, src/vault/native-push.js). Web Push notices are encrypted to the
+browser. Notices to the apps go through FCM (and APNs for iOS) as ordinary notifications, so Google
+and Apple can read their text: who asks, and which secret's label. Never a purpose, a value or a
+link that works without signing in. Encrypting them would need a notification service extension on
+iOS and a data-only message on Android, which can be added later if labels prove sensitive.
 
 ## Incidents
 

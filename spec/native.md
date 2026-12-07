@@ -48,8 +48,16 @@ non-transferable binding (R6). Until attestation (§5), `hardware` is the app's 
 
 ## 3. Push
 
-The apps register an APNs or FCM token instead of a Web Push subscription. Notices say the same
-short text as on the web (src/vault/notices.js). STATUS M1, later batch.
+The apps register an FCM token instead of a Web Push subscription (`POST /api/v1/me/push` with
+`{native: {platform, token}}`), using `@capacitor-firebase/messaging`. The vault sends through FCM's
+HTTP v1 API for both platforms (`src/vault/native-push.js`): APNs needs HTTP/2, which a Worker's
+outbound fetch does not offer, and FCM forwards to APNs. The vault signs in to Google as a service
+account (`FCM_SERVICE_ACCOUNT`, docs/ops/setup.md §5). Notices are paid for and recorded like Web
+Push ones, and an uninstalled app's token is dropped.
+
+Notices say the same short text as on the web (src/vault/notices.js), but they are not encrypted
+to the device, so Google and Apple can read it (review log N16). Tapping one opens its request: only
+the URL's fragment is used, so a notice can move only within the app.
 
 ## 4. Signing in
 

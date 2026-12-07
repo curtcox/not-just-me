@@ -136,6 +136,26 @@ Cloudflare and DBA directly (P7).
    card. The balance page should show it within a minute. Then do the same in production, with a
    real card, when the public launch begins (master plan §8, phase 7).
 
+## 5. Firebase, for notices in the native apps (M1)
+
+Not needed until the apps exist (phase 8). The vault sends to both apps through Firebase Cloud
+Messaging; iOS notices go on to APNs (spec/native.md §3).
+
+1. Create a Firebase project. Add the Android app (`us.notjustme.app`) and the iOS app. For iOS,
+   upload an APNs authentication key (Apple Developer, Keys) in Project settings, Cloud Messaging.
+2. In Google Cloud, IAM, create a service account with the role *Firebase Cloud Messaging API Admin*
+   only, and download a JSON key.
+3. Give each Worker the whole JSON key as one secret, then delete the file:
+
+   ```bash
+   npx wrangler secret put FCM_SERVICE_ACCOUNT --env staging
+   ```
+
+   Repeat without `--env staging`. Use separate Firebase projects for staging and production if the
+   apps have staging builds.
+4. The apps' `google-services.json` and `GoogleService-Info.plist` come from the same project, and
+   go into `mobile/` builds only, never into this repository.
+
 ## When everything is done
 
 The status site's Environments table shows production and staging up, with the deployed commit.

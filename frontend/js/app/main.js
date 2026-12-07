@@ -12,7 +12,7 @@ import { anchorView } from './anchor-view.js';
 import { h, notice, show } from './dom.js';
 import { api, getConfig, getDevice } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
-import { hardwareKeys } from './native.js';
+import { hardwareKeys, onNativeNoticeOpened } from './native.js';
 import { secretView } from './secret-view.js';
 import { requestView } from './request-view.js';
 import { noticesSection } from './notices.js';
@@ -161,4 +161,5 @@ export async function route() {
 }
 
 window.addEventListener('hashchange', route);
+onNativeNoticeOpened((hash) => { location.hash = hash; });
 route();

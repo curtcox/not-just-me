@@ -10,6 +10,9 @@ test('custodians with keys in secure hardware approve a reveal (M1)', async ({ b
   const wife = await person(browser, 'acct_nwife', 'Jo', {}, { native: { platform: 'ios', hardware: 'secure-enclave' } });
   const brother = await person(browser, 'acct_nbro', 'Kit', {}, { native: { platform: 'android', hardware: 'strongbox' } });
   await expect(wife.page.locator('ul.keys')).toContainText('in this device’s secure hardware');
+  // Jo turns on notices on her phone: an FCM token, not a browser subscription.
+  await wife.page.getByRole('button', { name: 'Turn on notices on this phone' }).click();
+  await expect(wife.page.getByText('1 device gets notices about requests.')).toBeVisible();
 
   await createAndInvite(me, 'Locker code', [['wife', wife, 'Jo'], ['brother', brother, 'Kit']]);
   await me.page.getByLabel('How many of them').selectOption('threshold');
@@ -22,6 +25,10 @@ test('custodians with keys in secure hardware approve a reveal (M1)', async ({ b
   await me.page.getByRole('button', { name: 'Ask' }).click();
   await expect(me.page.locator('#matching')).toBeVisible();
   const requestPath = new URL(me.page.url()).hash;
+  // Tapping the notice opens the request; a notice cannot send the app anywhere else.
+  await wife.page.evaluate(() => window.njmTapNotice({ url: 'https://evil.example/' }));
+  await wife.page.evaluate((url) => window.njmTapNotice({ url }), `/app/${requestPath}`);
+  await expect(wife.page.getByRole('button', { name: 'Approve' })).toBeVisible();
   for (const who of [wife, brother]) {
     await who.page.evaluate((hash) => { location.hash = hash; }, requestPath);
     await who.page.getByRole('button', { name: 'Approve' }).click();

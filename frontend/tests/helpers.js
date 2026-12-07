@@ -46,7 +46,15 @@ function fakeNativeShell({ platform, hardware }) {
       return { secrets };
     },
   };
-  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { NjmKeys } };
+  // FCM: a fixed registration token, and a way for the test to tap a notice.
+  const listeners = {};
+  const FirebaseMessaging = {
+    requestPermissions: async () => ({ receive: 'granted' }),
+    getToken: async () => ({ token: `${'f'.repeat(140)}:${platform}` }),
+    addListener: (event, fn) => { listeners[event] = fn; },
+  };
+  window.njmTapNotice = (data) => listeners.notificationActionPerformed?.({ notification: { data } });
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { NjmKeys, FirebaseMessaging } };
 }
 
 /** Signs in a context as an account; a new account also chooses a name and makes a leaf key. */

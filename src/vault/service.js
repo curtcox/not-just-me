@@ -8,6 +8,7 @@ import { check } from './errors.js';
 import { notify } from './notices.js';
 import { cleanSubscription, vapidKeys } from './push.js';
 import { BILLING_HANDLERS } from './billing-service.js';
+import { cleanNativeToken } from './native-push.js';
 import { charged, documentPrice, PRICES, yearAfter } from './billing.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
@@ -95,7 +96,8 @@ export const VAULT_HANDLERS = {
     check(keys, 503, 'not_configured', 'Notices by Web Push are not configured');
     return { public_key: keys.publicKey };
   },
-  'me-push-add': async ({ auth, body, deps, env }) => deps.person(auth.account).addSubscription(auth.account, cleanSubscription(body?.subscription, env), auth.device),
+  // A browser registers its Web Push subscription; a native app its FCM token (STATUS M1).
+  'me-push-add': async ({ auth, body, deps, env }) => deps.person(auth.account).addSubscription(auth.account, body?.native ? cleanNativeToken(body.native) : cleanSubscription(body?.subscription, env), auth.device),
   'me-push-remove': async ({ auth, params, deps }) => deps.person(auth.account).removeSubscription(auth.account, params.sid),
   // A new key is announced on every secret its owner belongs to (R6.5); a disabled one stops at once (R6.7).
   'me-keys': async ({ auth, body, deps }) => {
