@@ -5,7 +5,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
 import { h, show } from './dom.js';
-import { api, commitVersion, getConfig } from './session.js';
+import { api, commitVersion, getConfig, vaultOrigin } from './session.js';
 import { saveRequestKey } from './store.js';
 import { act, route } from './main.js';
 import { pairForm } from './anchor-view.js';
@@ -24,7 +24,7 @@ function inviteForm(secret, { observer = false } = {}) {
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
     const { person, code } = await act('Inviting', () => api('POST', `/secrets/${secret.id}/invites`, { body: { person: id.value, name: name.value, role: role.value } }));
-    const link = `${location.origin}/app/#/join/${secret.id}/${code}`;
+    const link = `${vaultOrigin()}/app/#/join/${secret.id}/${code}`;
     out.replaceChildren(h('p', null, `Give this link to ${name.value} yourself, in person or by a message they expect. It works once.`), h('input.link', { readonly: true, value: link, 'aria-label': `Invitation link for ${person}` }));
     id.value = '';
     name.value = '';

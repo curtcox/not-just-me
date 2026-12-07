@@ -59,7 +59,8 @@ test('three people keep a document under a key nobody holds, and open it with tw
 
 test('three people sign a message with a key nobody holds (U2)', async ({ browser }) => {
   test.setTimeout(150000);
-  const me = await person(browser, 'acct_sme', 'Lee');
+  // Lee's key is in StrongBox (M1): his share and his sealed nonces open through the hardware's dh step alone.
+  const me = await person(browser, 'acct_sme', 'Lee', {}, { native: { platform: 'android', hardware: 'strongbox' } });
   const wife = await person(browser, 'acct_swife', 'Mae');
   const brother = await person(browser, 'acct_sbro', 'Ned');
   await createAndInvite(me, 'Family signing key', [['wife', wife, 'Mae'], ['brother', brother, 'Ned']], { kind: 'A signing key' });
@@ -93,6 +94,7 @@ test('three people sign a message with a key nobody holds (U2)', async ({ browse
     await expect(me.page.locator('#signature')).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30000 });
   const signature = await me.page.locator('#signature').textContent();
+  expect(await me.page.evaluate(() => window.njmAgreeCalls)).toBeGreaterThan(0);
   expect(ed25519.verify(hexToBytes(signature), new TextEncoder().encode(message), hexToBytes(publicKey))).toBe(true);
   for (const p of [me, wife, brother]) await p.context.close();
 });

@@ -13,10 +13,19 @@ const payloadOf = (jwt) => JSON.parse(atob(jwt.split('.')[1].replaceAll('-', '+'
 /** The digest a statement is signed by. */
 export const statementDigest = (payload) => b64u(sha256(new TextEncoder().encode(canonicalJson(payload))));
 
+/**
+ * Where the vault is. The web app is served by the vault, so it is this page's origin. The native
+ * apps bundle the same files and pin the origin with a <meta name="njm-origin"> tag that
+ * mobile/bundle.mjs writes (spec/native.md §1), so the bundle never talks to anyone else.
+ */
+export function vaultOrigin() {
+  return document.querySelector('meta[name="njm-origin"]')?.content || location.origin;
+}
+
 let config = null;
 /** @returns {Promise<{environment: string, dba_issuer: string, audience: string, namespace: string, vault: {key_id: string, public_key: string}}>} */
 export async function getConfig() {
-  config ||= await (await fetch('/api/v1/config')).json();
+  config ||= await (await fetch(`${vaultOrigin()}/api/v1/config`)).json();
   return config;
 }
 
@@ -117,7 +126,7 @@ export class ApiError extends Error {
 export async function api(method, path, { body, nonce, headers = {} } = {}) {
   const d = await getDevice();
   const init = { method, headers: body === undefined ? { ...headers } : { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) };
-  const response = await d.fetch(`${location.origin}/api/v1${path}`, init, nonce);
+  const response = await d.fetch(`${vaultOrigin()}/api/v1${path}`, init, nonce);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(response.status, data);
   return data;

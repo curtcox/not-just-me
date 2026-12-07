@@ -12,7 +12,7 @@ import { charged, documentPrice, PRICES, yearAfter } from './billing.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
 /** A person's enabled keys, as dealers see them. */
-const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, label, public_key, backup_eligible, backup_state, created_at }) => ({ key_id, label, public_key, backup_eligible, backup_state, created_at }));
+const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, label, public_key, backup_eligible, backup_state, hardware, created_at }) => ({ key_id, label, public_key, backup_eligible, backup_state, ...(hardware ? { hardware } : {}), created_at }));
 
 /**
  * @typedef {object} Deps

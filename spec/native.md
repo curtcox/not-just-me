@@ -1,0 +1,65 @@
+# The native apps (STATUS M1)
+
+Draft. The iOS and Android apps are Capacitor shells around the same web app (master plan phase 8).
+They add only what a browser cannot do. Nothing ships to the stores before the web gate passes (D7).
+
+## 1. The shell
+
+- The app's files are **bundled** into the shell by `mobile/bundle.mjs`, from the same `frontend/`
+  the vault serves. Nothing is downloaded and run at start-up, except DBA's SDK (§4).
+- The bundle **pins the vault's origin**: it writes `<meta name="njm-origin" content="https://notjustme.us">`
+  into the app page, and `vaultOrigin()` (frontend/js/app/session.js) sends every API call there.
+  The API already allows any origin and never uses cookies; authority comes only from the DBA
+  credential and its proof of possession (STATUS K1).
+- Universal links and App Links open `https://notjustme.us/app/…` in the app (STATUS PL6).
+- The apps do not sell balance. Balance is managed on the web (master plan phase 8).
+
+## 2. Leaf keys in hardware
+
+On the web, a leaf key is derived from a passkey's PRF output and exists in memory while a share is
+opened (spec/keys.md §2). In the apps it is made by the `NjmKeys` plugin:
+
+| | iOS | Android |
+|---|---|---|
+| Where | Secure Enclave | StrongBox, or the TEE where there is none |
+| Key | P-256, `kSecAttrTokenIDSecureEnclave` | P-256, `PURPOSE_AGREE_KEY`, `setIsStrongBoxBacked` |
+| Use needs | `.biometryCurrentSet` or the device passcode | `setUserAuthenticationRequired`, biometric or credential |
+| Gone when | biometrics are re-enrolled, or the app is deleted | the same (`setInvalidatedByBiometricEnrollment`) |
+| Backed up | never | never |
+
+The private key never leaves the hardware. The only operation is the **Diffie-Hellman step**, which
+HPKE's decapsulation needs (RFC 9180 §4.1). `packages/core` accepts a recipient made of a public key
+and that step (`hpke.js` `recipientOf`). Before opening a share, the app lists the share's
+encapsulated keys (`keys.js` `encapsulations`), plus any sealed signing nonces, and asks the plugin
+for all of them at once, behind one biometric prompt. The answers can open only those values.
+
+Plugin interface (JSON over the Capacitor bridge, hex strings):
+
+```
+status()                       -> { available: boolean, hardware: 'secure-enclave' | 'strongbox' | 'tee' }
+create({ alias })              -> { publicKey: <65-byte uncompressed P-256 point>, hardware }
+agree({ alias, peers, reason }) -> { secrets: [<32-byte x-coordinate>, …] }   one per peer, in order
+remove({ alias })              -> {}
+```
+
+A key is registered with `hardware` set and `backup_eligible: false` (`POST /api/v1/me/keys`). Its
+`credential_id` is its alias on that device. The vault treats it as device-bound, so it can carry a
+non-transferable binding (R6). Until attestation (§5), `hardware` is the app's own claim.
+
+## 3. Push
+
+The apps register an APNs or FCM token instead of a Web Push subscription. Notices say the same
+short text as on the web (src/vault/notices.js). STATUS M1, later batch.
+
+## 4. Signing in
+
+The web app signs in with DBA's browser SDK, loaded from devicebasedauth.org. In a WebView, that
+SDK's passkeys and storage may not behave as in a browser. **Open:** a native sign-in path from DBA
+(for example, `ASWebAuthenticationSession` and Custom Tabs, or a native SDK). This needs a request
+to DBA (`docs/dba-requests/`), and decides how store reviewers sign in (docs/ops/store-review.md).
+
+## 5. Not yet
+
+- **Attestation:** App Attest and Play Integrity key attestation, so the vault checks `hardware`
+  instead of trusting the claim.
+- **Anchors by Bluetooth or NFC** (place-anchor-ble), and **background check-ins** (liveness-bg).

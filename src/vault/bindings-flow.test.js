@@ -27,6 +27,18 @@ async function useAndRekey(w, version) {
 }
 
 describe('bindings', () => {
+  it('records a native app key in hardware as device-bound, and refuses one claimed as backed up (M1)', async () => {
+    const w = await world();
+    const body = { public_key: bytesToHex(generateKeyPair().publicKey), label: 'iphone', credential_id: 'njm-leaf-0123456789abcdef', hardware: 'secure-enclave' };
+    expect((await w.p.brother.call('POST', '/api/v1/me/keys', { body: { ...body, backup_eligible: true } })).body.code).toBe('bad_hardware');
+    expect((await w.p.brother.call('POST', '/api/v1/me/keys', { body: { ...body, hardware: 'cloud' } })).body.code).toBe('bad_hardware');
+    const added = await w.p.brother.call('POST', '/api/v1/me/keys', { body });
+    expect(added.body).toMatchObject({ hardware: 'secure-enclave', backup_eligible: false });
+    await w.later(7 * DAY);
+    const keys = (await w.p.me.call('GET', `/api/v1/secrets/${w.id}/keys`)).body.people.brother;
+    expect(keys.find((k) => k.key_id === added.body.key_id)).toMatchObject({ hardware: 'secure-enclave', backup_eligible: false });
+  });
+
   it('moves a transferable binding to a new device after an announced delay, and disables the old one at once', async () => {
     const w = await world();
     const keysOf = async () => (await w.p.me.call('GET', `/api/v1/secrets/${w.id}/keys`)).body.people.brother.map((k) => k.key_id);

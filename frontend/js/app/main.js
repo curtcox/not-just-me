@@ -12,6 +12,7 @@ import { anchorView } from './anchor-view.js';
 import { h, notice, show } from './dom.js';
 import { api, getConfig, getDevice } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
+import { hardwareKeys } from './native.js';
 import { secretView } from './secret-view.js';
 import { requestView } from './request-view.js';
 import { noticesSection } from './notices.js';
@@ -63,17 +64,20 @@ async function setupView() {
         h('label', { for: 'name' }, 'Name'), name, h('button.primary', { type: 'submit' }, 'Continue')),
     );
   }
-  const supported = await prfSupported();
+  const hardware = await hardwareKeys();
+  const supported = hardware || (await prfSupported());
   const label = h('input#label', { name: 'label', required: true, value: 'phone', pattern: '[a-z0-9][a-z0-9_\\-]{0,63}' });
   return show(
     h('h1', { tabindex: -1 }, 'Set up your authenticator'),
-    h('p', null, 'Your share of each secret is locked to a passkey or security key. Only that authenticator can unlock it, and only when you approve.'),
+    hardware
+      ? h('p', null, 'Your share of each secret is locked to a key in this phone\u2019s secure hardware. It can never leave this phone, and unlocks only with your face, fingerprint or passcode.')
+      : h('p', null, 'Your share of each secret is locked to a passkey or security key. Only that authenticator can unlock it, and only when you approve.'),
     supported ? null : h('p.warn', null, 'This browser may not support the passkey feature Not Just Me needs (WebAuthn PRF). Try a current Chrome, Edge, Safari or Firefox.'),
     h('form', { onsubmit: async (e) => {
       e.preventDefault();
       await act('Creating your key', async () => {
         const key = await createLeafKey({ account: me.account, name: me.name });
-        await api('POST', '/me/keys', { body: { label: label.value, public_key: key.public_key, credential_id: key.credential_id, backup_eligible: key.backup_eligible, backup_state: key.backup_state } });
+        await api('POST', '/me/keys', { body: { label: label.value, public_key: key.public_key, credential_id: key.credential_id, backup_eligible: key.backup_eligible, backup_state: key.backup_state, ...(key.hardware ? { hardware: key.hardware } : {}) } });
       });
       route();
     } }, h('label', { for: 'label' }, 'Name for this authenticator'), label, h('button.primary', { type: 'submit' }, 'Create key')),
@@ -92,7 +96,7 @@ async function homeView() {
     me.may_create ? h('p', null, h('a.button', { href: '#/new' }, 'New secret')) : h('p.small', null, 'Not Just Me is invite-only for now. Once you accept an invitation from someone you know, you can create secrets of your own.'),
     noticesSection(me, act, route),
     h('h2', null, 'Your authenticators'),
-    h('ul.keys', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.disabled_at ? `disabled on ${new Date(k.disabled_at).toLocaleDateString()}` : k.backup_eligible ? 'transferable via your platform account' : 'this device only',
+    h('ul.keys', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.disabled_at ? `disabled on ${new Date(k.disabled_at).toLocaleDateString()}` : k.hardware ? 'in this device\u2019s secure hardware' : k.backup_eligible ? 'transferable via your platform account' : 'this device only',
       k.disabled_at ? null : [' ', h('button.danger', { 'aria-label': `Disable ${k.label}`, onclick: async () => {
         if (!confirm(`Disable ${k.label}? Do this if the device is lost or stolen. It stops receiving pieces of your secrets at once, and cannot be turned back on.`)) return;
         await act('Disabling', () => api('POST', `/me/keys/${k.key_id}/disable`));

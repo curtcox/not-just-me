@@ -3,14 +3,14 @@
  * them encrypted to this browser.
  */
 import { h } from './dom.js';
-import { api } from './session.js';
+import { api, vaultOrigin } from './session.js';
 
 const unb64u = (text) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - (text.length % 4)) % 4)), (c) => c.charCodeAt(0));
 
 async function turnOn() {
   const registration = await navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' });
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notices are blocked in this browser’s settings');
-  const response = await fetch('/api/v1/push/key');
+  const response = await fetch(`${vaultOrigin()}/api/v1/push/key`);
   if (!response.ok) throw new Error('Notices are not available here yet');
   const { public_key } = await response.json();
   const subscription = (await registration.pushManager.getSubscription()) || (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(public_key) }));

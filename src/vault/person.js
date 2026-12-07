@@ -10,6 +10,8 @@ import { pinMethods } from './duress.js';
 
 const MAX_KEYS = 16;
 const HEX_POINT = /^04[0-9a-f]{128}$/;
+/** Where a native app's leaf key lives (STATUS M1). Claimed by the app until attestation checks it. */
+export const HARDWARE = ['secure-enclave', 'strongbox', 'tee'];
 const LABEL = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export class PersonRecord {
@@ -34,20 +36,23 @@ export class PersonRecord {
    * Registers a leaf key.
    * @param {string} account
    * @param {string} device the DBA device that registers it
-   * @param {{public_key: string, label: string, backup_eligible: boolean, backup_state: boolean, credential_id?: string}} key
+   * @param {{public_key: string, label: string, backup_eligible: boolean, backup_state: boolean, credential_id?: string, hardware?: string}} key
    *   credential_id is the WebAuthn credential (base64url) that derives the key, so any of the
-   *   person's devices can ask for it
+   *   person's devices can ask for it; for a native app's key it is the key's alias on that device.
+   *   hardware names where a native key lives; such a key never leaves its device
    * @param {number} now ms
    */
-  async addKey(account, device, { public_key, label, backup_eligible, backup_state, credential_id }, now) {
+  async addKey(account, device, { public_key, label, backup_eligible, backup_state, credential_id, hardware }, now) {
     check(typeof public_key === 'string' && HEX_POINT.test(public_key), 400, 'bad_key', 'public_key must be an uncompressed P-256 point in hex');
     check(typeof label === 'string' && LABEL.test(label), 400, 'bad_label', 'label must be a lowercase id such as "phone"');
     check(credential_id === undefined || (typeof credential_id === 'string' && /^[A-Za-z0-9_-]{16,1400}$/.test(credential_id)), 400, 'bad_credential_id', 'credential_id must be base64url');
+    check(hardware === undefined || HARDWARE.includes(hardware), 400, 'bad_hardware', `hardware must be one of ${HARDWARE.join(', ')}`);
+    check(hardware === undefined || (!backup_eligible && !backup_state), 400, 'bad_hardware', 'A hardware key cannot be backed up');
     const p = await this.profile(account);
     check(p.keys.length < MAX_KEYS, 409, 'too_many_keys', `At most ${MAX_KEYS} keys`);
     check(!p.keys.some((k) => k.public_key === public_key), 409, 'key_exists', 'That key is already registered');
     check(!p.keys.some((k) => k.label === label), 409, 'label_exists', `A key labelled ${label} is already registered`);
-    const key = { key_id: `key_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`, label, public_key, credential_id: credential_id || null, device, backup_eligible: !!backup_eligible, backup_state: !!backup_state, created_at: new Date(now).toISOString() };
+    const key = { key_id: `key_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`, label, public_key, credential_id: credential_id || null, device, backup_eligible: !!backup_eligible, backup_state: !!backup_state, ...(hardware ? { hardware } : {}), created_at: new Date(now).toISOString() };
     p.keys.push(key);
     await this.storage.put('profile', p);
     return key;

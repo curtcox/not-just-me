@@ -9,7 +9,7 @@ import { openShare } from '/lib/packages/core/keys.js';
 import { proveShare } from '/lib/packages/core/possession.js';
 import { h, show } from './dom.js';
 import { api, commitVersion, sendStatement } from './session.js';
-import { unlockLeafKey } from './leaf.js';
+import { forget, unlockLeafKey } from './leaf.js';
 import { deleteRequestKey, loadRequestKey } from './store.js';
 import { act, route } from './main.js';
 import { commitMine, keyRequestBlock, partialsMine } from './key-view.js';
@@ -35,10 +35,10 @@ async function releaseMine(secret, view, me) {
   for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
     const key = me.keys.find((k) => k.key_id === share.key_id);
     if (!key || wrapped[share.path]) continue;
-    const secretKey = await unlockLeafKey(key);
+    const secretKey = await unlockLeafKey(key, share);
     // The share is checked against the version's commitments first (spec/keys.md §6).
     wrapped[share.path] = rewrapForRequest({ secret, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: view.digest, commitments: view.commitments });
-    secretKey.fill(0);
+    forget(secretKey);
   }
   if (Object.keys(wrapped).length) await sendStatement(secret, view.digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
 }
@@ -54,9 +54,9 @@ async function contributeMine(secret, view, me) {
   for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
     const key = me.keys.find((k) => k.key_id === share.key_id);
     if (!key || contributions.some((c) => c.from === share.path)) continue;
-    const secretKey = await unlockLeafKey(key);
+    const secretKey = await unlockLeafKey(key, share);
     contributions.push(contribute({ secret, version: version + 1, from: share.path, share: openShare(secretKey, share, { secret, version }), procedure: view.proposal.procedure, keys }));
-    secretKey.fill(0);
+    forget(secretKey);
   }
   if (contributions.length) await sendStatement(secret, view.digest, { typ: 'notjustme-contribution/1', holder: `person:${view.me}`, contributions });
 }
@@ -67,9 +67,9 @@ async function proveMine(secret, view, me) {
   for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
     const key = me.keys.find((k) => k.key_id === share.key_id);
     if (!key || proofs[share.path]) continue;
-    const secretKey = await unlockLeafKey(key);
+    const secretKey = await unlockLeafKey(key, share);
     proofs[share.path] = proveShare({ commitments: view.commitments, path: share.path, share: openShare(secretKey, share, { secret, version: view.request.procedure_version }), digest: view.digest });
-    secretKey.fill(0);
+    forget(secretKey);
   }
   if (Object.keys(proofs).length) await sendStatement(secret, view.digest, { typ: 'notjustme-possession/1', holder: `person:${view.me}`, proofs });
 }

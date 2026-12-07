@@ -81,15 +81,40 @@ export function seal(recipientPublicKey, plaintext, { info = EMPTY, aad = EMPTY,
 }
 
 /**
+ * A recipient whose private key may live in hardware (STATUS M1): its public key, and the
+ * Diffie-Hellman step alone, which returns the shared point's x-coordinate (32 bytes) for a
+ * sender's encapsulated key. Secure Enclave and StrongBox keys can do this step but never export
+ * the private key. A plain secret key is turned into one here.
+ * @typedef {{publicKey: Uint8Array, dh: (enc: Uint8Array) => Uint8Array}} Recipient
+ */
+
+/**
+ * @param {Uint8Array | Recipient} recipient
+ * @returns {Recipient}
+ */
+export function recipientOf(recipient) {
+  if (recipient instanceof Uint8Array) return { publicKey: p256.getPublicKey(recipient, false), dh: (enc) => dh(recipient, enc) };
+  if (!recipient || typeof recipient.dh !== 'function' || !(recipient.publicKey instanceof Uint8Array)) throw new TypeError('recipient must be a secret key or {publicKey, dh}');
+  return { publicKey: uncompressed(recipient.publicKey), dh: recipient.dh };
+}
+
+/** The sender's encapsulated key at the start of a sealed value: what a recipient's dh step needs. */
+export function encOf(sealed) {
+  if (sealed.length < N_ENC + 16) throw new Error('sealed value too short');
+  return sealed.slice(0, N_ENC);
+}
+
+/**
  * Decrypts what `seal` produced. Throws if the ciphertext, info or aad do not match.
- * @param {Uint8Array} recipientSecretKey
+ * @param {Uint8Array | Recipient} recipient the secret key, or a hardware key's dh step
  * @param {Uint8Array} sealed enc followed by the ciphertext
  * @param {{info?: Uint8Array, aad?: Uint8Array}} [options]
  */
-export function open(recipientSecretKey, sealed, { info = EMPTY, aad = EMPTY } = {}) {
-  if (sealed.length < N_ENC + 16) throw new Error('sealed value too short');
-  const enc = sealed.slice(0, N_ENC);
-  const publicKeyR = p256.getPublicKey(recipientSecretKey, false);
-  const { key, nonce } = keySchedule(sharedSecret(dh(recipientSecretKey, enc), enc, publicKeyR), info);
+export function open(recipient, sealed, { info = EMPTY, aad = EMPTY } = {}) {
+  const enc = encOf(sealed);
+  const { publicKey: publicKeyR, dh: agree } = recipientOf(recipient);
+  const shared = agree(enc);
+  if (!(shared instanceof Uint8Array) || shared.length !== 32) throw new Error('dh must return the 32-byte x-coordinate');
+  const { key, nonce } = keySchedule(sharedSecret(shared, enc, publicKeyR), info);
   return gcm(key, nonce, aad).decrypt(sealed.slice(N_ENC));
 }

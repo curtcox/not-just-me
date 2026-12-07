@@ -17,9 +17,42 @@ export async function refresh(page) {
   await page.locator('#stale').waitFor({ state: 'detached' });
 }
 
+/**
+ * A stand-in for the native shell (STATUS M1): Capacitor reports a native platform, and NjmKeys keeps
+ * each key as a non-extractable WebCrypto ECDH key, which, like the Secure Enclave, can do the
+ * Diffie-Hellman step but never give up its private half. `window.njmAgreeCalls` counts prompts.
+ */
+function fakeNativeShell({ platform, hardware }) {
+  const keys = new Map();
+  const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
+  window.njmAgreeCalls = 0;
+  const NjmKeys = {
+    status: async () => ({ available: true, hardware }),
+    async create({ alias }) {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+      keys.set(alias, pair.privateKey);
+      return { publicKey: hex(await crypto.subtle.exportKey('raw', pair.publicKey)).toUpperCase(), hardware };
+    },
+    async agree({ alias, peers }) {
+      window.njmAgreeCalls += 1;
+      const key = keys.get(alias);
+      if (!key) throw new Error('no such key on this device');
+      const secrets = [];
+      for (const peer of peers) {
+        const pub = await crypto.subtle.importKey('raw', unhex(peer), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+        secrets.push(hex(await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, key, 256)));
+      }
+      return { secrets };
+    },
+  };
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { NjmKeys } };
+}
+
 /** Signs in a context as an account; a new account also chooses a name and makes a leaf key. */
-export async function person(browser, account, name, options = {}, { existing = false } = {}) {
+export async function person(browser, account, name, options = {}, { existing = false, native } = {}) {
   const context = await browser.newContext(options);
+  if (native) await context.addInitScript(fakeNativeShell, native);
   const page = await context.newPage();
   page.on('pageerror', (error) => console.error(`[${name}] ${error.message}`));
   await page.exposeFunction('njmDevEnroll', async (acct, jwk) => {

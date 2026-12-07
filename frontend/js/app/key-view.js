@@ -12,7 +12,7 @@ import { roundOne, roundTwo } from '/lib/packages/core/threshold-sign.js';
 import { GROUPS } from '/lib/packages/core/vss.js';
 import { h } from './dom.js';
 import { api, sendStatement } from './session.js';
-import { unlockLeafKey } from './leaf.js';
+import { forget, unlockLeafKey } from './leaf.js';
 import { deleteRequestKey, loadRequestKey, saveRequestKey } from './store.js';
 import { act, route } from './main.js';
 
@@ -146,9 +146,9 @@ export async function partialsMine(secret, view, me) {
   for (const share of view.my_shares.filter((s) => s.holder === `person:${view.me}`)) {
     const key = me.keys.find((k) => k.key_id === share.key_id);
     if (!key || wrapped[share.path]) continue;
-    const secretKey = await unlockLeafKey(key);
+    const secretKey = await unlockLeafKey(key, share);
     wrapped[share.path] = wrapPartial({ secret, version, path: share.path, share: openShare(secretKey, share, { secret, version }), commitments: view.commitments, target: view.request.target, digest: view.digest, ephemeralKey: view.request.ephemeral_key });
-    secretKey.fill(0);
+    forget(secretKey);
   }
   if (Object.keys(wrapped).length) await sendStatement(secret, view.digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
 }
@@ -175,10 +175,10 @@ async function signMine(secret, view, me) {
     if (localStorage.getItem(used) || !session.members.some((m) => m.path === share.path)) continue;
     const key = me.keys.find((k) => k.key_id === mine[share.path].key_id);
     if (!key) continue;
-    const secretKey = await unlockLeafKey(key);
+    const secretKey = await unlockLeafKey(key, share, { also: [mine[share.path].sealed] });
     localStorage.setItem(used, session.id);
     shares[share.path] = roundTwo({ secret, digest: view.digest, fixed: session, commitments: view.commitments, path: share.path, share: openShare(secretKey, share, { secret, version, order: GROUPS.ed25519.ORDER }), sealed: mine[share.path].sealed, secretKey, message: hexToBytes(view.request.target) });
-    secretKey.fill(0);
+    forget(secretKey);
   }
   if (Object.keys(shares).length) await sendStatement(secret, view.digest, { typ: 'notjustme-sign-share/1', holder: `person:${view.me}`, session: session.id, shares });
 }

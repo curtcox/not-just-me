@@ -5,13 +5,14 @@
  * the private key exists only while the authenticator answers, and is never stored. Its public key is
  * registered once, which lets anyone (the dealer, a re-sharing quorum) wrap a share to it while the
  * holder is offline. Wrapped shares are bound with associated data to the secret, its version and the
- * leaf, so a wrapped share cannot be replayed into another position.
+ * leaf, so a wrapped share cannot be replayed into another position. In the native apps the leaf
+ * key lives in the Secure Enclave or StrongBox instead, and only its dh step is used (hpke.js).
  */
 import { p256 } from '@noble/curves/nist.js';
 import { extract, expand } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { open, seal } from './hpke.js';
+import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
+import { encOf, open, seal } from './hpke.js';
 import { ORDER, fromBytes, toBytes } from './sharing.js';
 
 /** The WebAuthn PRF input (`prf.eval.first`) every client sends for leaf keys. */
@@ -54,7 +55,7 @@ export function wrapShare(publicKey, share, where) {
 
 /**
  * Unwraps a share. Throws if the key or the binding is wrong.
- * @param {Uint8Array} secretKey
+ * @param {Uint8Array | import('./hpke.js').Recipient} secretKey the leaf secret key, or a hardware key's dh step
  * @param {Uint8Array} wrapped
  * @param {{secret: string, version: number, path: string, key: string}} where
  * @param {bigint} [order] the field of the secret's group (P-256 unless it is a signing key)
@@ -65,12 +66,22 @@ export function unwrapShare(secretKey, wrapped, where, order = ORDER) {
   return share;
 }
 
+/**
+ * The encapsulated keys (hex) a stored share's holder must answer with its dh step: one for a dealt
+ * share, one per part for a re-shared one. A hardware key computes these before `openShare` runs.
+ * @param {{wrapped?: string, parts?: {wrapped: string}[]}} share
+ * @returns {string[]}
+ */
+export function encapsulations(share) {
+  return (share.parts ? share.parts.map((p) => p.wrapped) : [share.wrapped]).map((w) => bytesToHex(encOf(hexToBytes(w))));
+}
+
 /** The receiving-key label of contributor `from`'s part of a leaf, so parts cannot be swapped. */
 export const partKey = (key, from) => `${key}<${from}`;
 
 /**
  * Opens a stored share with its holder's key: a dealt share, or the weighted sum of re-shared parts.
- * @param {Uint8Array} secretKey
+ * @param {Uint8Array | import('./hpke.js').Recipient} secretKey the leaf secret key, or a hardware key's dh step
  * @param {{path: string, key: string, wrapped?: string, parts?: {from: string, weight: string, wrapped: string}[]}} share
  * @param {{secret: string, version: number, order?: bigint}} where
  * @returns {bigint}
