@@ -38,11 +38,28 @@ export async function hardwareKeys() {
  * Creates a key in hardware. It needs the person's biometrics (or device passcode) to be used, and is
  * gone if they are re-enrolled, so it can never move to another device.
  * @param {string} alias
- * @returns {Promise<{publicKey: string, hardware: string}>} the uncompressed P-256 public key in hex
+ * @param {string} challenge attestationChallenge (packages/core/src/attest.js), hex; Android's key
+ *   attestation certifies it with the key
+ * @returns {Promise<{publicKey: string, hardware: string, attestation?: {format: 'android-key', chain: string[]}}>}
+ *   the uncompressed P-256 public key in hex
  */
-export async function createHardwareKey(alias) {
-  const { publicKey, hardware } = await plugin('NjmKeys').create({ alias });
-  return { publicKey: publicKey.toLowerCase(), hardware };
+export async function createHardwareKey(alias, challenge) {
+  const { publicKey, hardware, attestation } = await plugin('NjmKeys').create({ alias, challenge });
+  return { publicKey: publicKey.toLowerCase(), hardware, ...(attestation?.chain?.length ? { attestation: { format: 'android-key', chain: attestation.chain } } : {}) };
+}
+
+/**
+ * App Attest (iOS): the genuine app vouches for a client-data hash, here one that binds a leaf key.
+ * Null where it is not offered (Android, simulators, older iPhones) or fails: the key is then
+ * registered as the app's own claim.
+ * @param {string} clientDataHash appAttestClientData, hex
+ * @returns {Promise<{format: 'apple-appattest', key_id: string, object: string} | null>}
+ */
+export async function attestHardwareKey(clientDataHash) {
+  const keys = plugin('NjmKeys');
+  if (nativePlatform() !== 'ios' || !keys?.attest) return null;
+  const result = await keys.attest({ clientDataHash }).catch(() => null);
+  return result?.keyId && result?.object ? { format: 'apple-appattest', key_id: result.keyId, object: result.object } : null;
 }
 
 /**

@@ -36,13 +36,14 @@ export class PersonRecord {
    * Registers a leaf key.
    * @param {string} account
    * @param {string} device the DBA device that registers it
-   * @param {{public_key: string, label: string, backup_eligible: boolean, backup_state: boolean, credential_id?: string, hardware?: string}} key
+   * @param {{public_key: string, label: string, backup_eligible: boolean, backup_state: boolean, credential_id?: string, hardware?: string, checked?: any}} key
    *   credential_id is the WebAuthn credential (base64url) that derives the key, so any of the
    *   person's devices can ask for it; for a native app's key it is the key's alias on that device.
-   *   hardware names where a native key lives; such a key never leaves its device
+   *   hardware names where a native key lives; such a key never leaves its device. checked is the
+   *   vault's check of its attestation (src/vault/attestation.js), set by the service, never the client
    * @param {number} now ms
    */
-  async addKey(account, device, { public_key, label, backup_eligible, backup_state, credential_id, hardware }, now) {
+  async addKey(account, device, { public_key, label, backup_eligible, backup_state, credential_id, hardware, checked }, now) {
     check(typeof public_key === 'string' && HEX_POINT.test(public_key), 400, 'bad_key', 'public_key must be an uncompressed P-256 point in hex');
     check(typeof label === 'string' && LABEL.test(label), 400, 'bad_label', 'label must be a lowercase id such as "phone"');
     check(credential_id === undefined || (typeof credential_id === 'string' && /^[A-Za-z0-9_-]{16,1400}$/.test(credential_id)), 400, 'bad_credential_id', 'credential_id must be base64url');
@@ -52,7 +53,9 @@ export class PersonRecord {
     check(p.keys.length < MAX_KEYS, 409, 'too_many_keys', `At most ${MAX_KEYS} keys`);
     check(!p.keys.some((k) => k.public_key === public_key), 409, 'key_exists', 'That key is already registered');
     check(!p.keys.some((k) => k.label === label), 409, 'label_exists', `A key labelled ${label} is already registered`);
-    const key = { key_id: `key_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`, label, public_key, credential_id: credential_id || null, device, backup_eligible: !!backup_eligible, backup_state: !!backup_state, ...(hardware ? { hardware } : {}), created_at: new Date(now).toISOString() };
+    // An attested key's hardware is what its attestation says; otherwise it is the app's claim.
+    const proof = !hardware ? {} : checked?.attested ? { hardware: checked.hardware, attested: checked.attested } : { hardware, attested: false, ...(checked ? { attestation_problem: checked.attestation_problem } : {}) };
+    const key = { key_id: `key_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`, label, public_key, credential_id: credential_id || null, device, backup_eligible: !!backup_eligible, backup_state: !!backup_state, ...proof, created_at: new Date(now).toISOString() };
     p.keys.push(key);
     await this.storage.put('profile', p);
     return key;

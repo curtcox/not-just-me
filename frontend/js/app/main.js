@@ -81,7 +81,7 @@ async function setupView() {
       e.preventDefault();
       await act('Creating your key', async () => {
         const key = await createLeafKey({ account: me.account, name: me.name });
-        await api('POST', '/me/keys', { body: { label: label.value, public_key: key.public_key, credential_id: key.credential_id, backup_eligible: key.backup_eligible, backup_state: key.backup_state, ...(key.hardware ? { hardware: key.hardware } : {}) } });
+        await api('POST', '/me/keys', { body: { label: label.value, public_key: key.public_key, credential_id: key.credential_id, backup_eligible: key.backup_eligible, backup_state: key.backup_state, ...(key.hardware ? { hardware: key.hardware } : {}), ...(key.attestation ? { attestation: key.attestation } : {}) } });
       });
       route();
     } }, h('label', { for: 'label' }, 'Name for this authenticator'), label, h('button.primary', { type: 'submit' }, 'Create key')),
@@ -102,7 +102,7 @@ async function homeView() {
     nativePlatform() ? h('label.check', null, h('input#auto-checkin', { type: 'checkbox', checked: autoCheckIn(), onchange: (e) => { setAutoCheckIn(e.target.checked); keepAlive(me).catch(() => {}); } }),
       ' Check in for me whenever I open this app, for secrets with a dead man’s switch on me') : null,
     h('h2', null, 'Your authenticators'),
-    h('ul.keys', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.disabled_at ? `disabled on ${new Date(k.disabled_at).toLocaleDateString()}` : k.hardware ? 'in this device\u2019s secure hardware' : k.backup_eligible ? 'transferable via your platform account' : 'this device only',
+    h('ul.keys', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.disabled_at ? `disabled on ${new Date(k.disabled_at).toLocaleDateString()}` : k.hardware ? `in this device\u2019s secure hardware${k.attested ? ' (checked)' : ' (as the app reports)'}` : k.backup_eligible ? 'transferable via your platform account' : 'this device only',
       k.disabled_at ? null : [' ', h('button.danger', { 'aria-label': `Disable ${k.label}`, onclick: async () => {
         if (!confirm(`Disable ${k.label}? Do this if the device is lost or stolen. It stops receiving pieces of your secrets at once, and cannot be turned back on.`)) return;
         await act('Disabling', () => api('POST', `/me/keys/${k.key_id}/disable`));

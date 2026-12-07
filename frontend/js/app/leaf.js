@@ -10,7 +10,8 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { PRF_SALT, deriveLeafKey, encapsulations } from '/lib/packages/core/keys.js';
 import { encOf } from '/lib/packages/core/hpke.js';
-import { createHardwareKey, hardwareAgree, hardwareKeys } from './native.js';
+import { appAttestClientData, attestationChallenge } from '/lib/packages/core/attest.js';
+import { attestHardwareKey, createHardwareKey, hardwareAgree, hardwareKeys } from './native.js';
 import { bindingStrength, parseFlags, prfOutput } from '/lib/packages/client/authenticator.js';
 
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -45,8 +46,11 @@ export async function createLeafKey({ account, name }) {
   const hardware = await hardwareKeys();
   if (hardware) {
     const alias = `njm-leaf-${bytesToHex(crypto.getRandomValues(new Uint8Array(12)))}`;
-    const created = await createHardwareKey(alias);
-    return { credential_id: alias, public_key: created.publicKey, backup_eligible: false, backup_state: false, hardware: created.hardware, strength: bindingStrength({ backupEligible: false, backedUp: false }) };
+    const challenge = attestationChallenge(account, alias);
+    const created = await createHardwareKey(alias, bytesToHex(challenge));
+    // Android attests the key as it is made; on iOS, App Attest then vouches for its public key.
+    const attestation = created.attestation || (await attestHardwareKey(bytesToHex(appAttestClientData(challenge, created.publicKey))));
+    return { credential_id: alias, public_key: created.publicKey, backup_eligible: false, backup_state: false, hardware: created.hardware, ...(attestation ? { attestation } : {}), strength: bindingStrength({ backupEligible: false, backedUp: false }) };
   }
   const created = await navigator.credentials.create({
     publicKey: {

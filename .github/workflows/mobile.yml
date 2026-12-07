@@ -3,6 +3,9 @@ name: Mobile shells
 # upload happens here: releases wait on the web gate (D7). Android builds on changes to the app;
 # iOS needs macOS minutes, so it runs only when started by hand.
 on:
+  # Weekly: are the attestation roots in the code still the ones Google and Apple publish?
+  schedule:
+    - cron: '17 11 * * 1'
   push:
     paths: ['mobile/**', 'frontend/**', '.github/workflows/mobile.yml']
   workflow_dispatch:
@@ -12,7 +15,23 @@ on:
         type: boolean
         default: true
 jobs:
+  attestation-roots:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-attestation-roots.mjs
+
   android:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       # SHA-256 object IDs: see ci.yml.

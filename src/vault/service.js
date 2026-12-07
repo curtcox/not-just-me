@@ -3,6 +3,7 @@
  * in the person's and the secret's Durable Objects through `deps`, which tests replace with records
  * over memory storage. Routes and their access levels are declared in src/router.js.
  */
+import { checkAttestation } from './attestation.js';
 import { dbaSettings, signsStatement } from '../auth.js';
 import { check } from './errors.js';
 import { notify } from './notices.js';
@@ -13,7 +14,7 @@ import { charged, documentPrice, PRICES, yearAfter } from './billing.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
 /** A person's enabled keys, as dealers see them. */
-const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, label, public_key, backup_eligible, backup_state, hardware, created_at }) => ({ key_id, label, public_key, backup_eligible, backup_state, ...(hardware ? { hardware } : {}), created_at }));
+const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, label, public_key, backup_eligible, backup_state, hardware, attested, created_at }) => ({ key_id, label, public_key, backup_eligible, backup_state, ...(hardware ? { hardware, attested: attested || false } : {}), created_at }));
 
 /**
  * @typedef {object} Deps
@@ -119,9 +120,12 @@ export const VAULT_HANDLERS = {
   'me-push-add': async ({ auth, body, deps, env }) => deps.person(auth.account).addSubscription(auth.account, body?.native ? cleanNativeToken(body.native) : cleanSubscription(body?.subscription, env), auth.device),
   'me-push-remove': async ({ auth, params, deps }) => deps.person(auth.account).removeSubscription(auth.account, params.sid),
   // A new key is announced on every secret its owner belongs to (R6.5); a disabled one stops at once (R6.7).
-  'me-keys': async ({ auth, body, deps }) => {
+  'me-keys': async ({ auth, body, deps, env }) => {
     const person = deps.person(auth.account);
-    const key = await person.addKey(auth.account, auth.device, body || {}, Date.now());
+    const b = body || {};
+    // A hardware key's claim is checked against its attestation, if it brings one (spec/native.md §2).
+    const checked = b.hardware && b.attestation ? await checkAttestation(b.attestation, { account: auth.account, credential_id: b.credential_id, public_key: String(b.public_key).toLowerCase() }, env, Date.now()) : null;
+    const key = await person.addKey(auth.account, auth.device, { ...b, checked }, Date.now());
     for (const id of (await person.profile(auth.account)).secrets) await deps.secret(id).keyAdded(auth.account, key);
     return key;
   },

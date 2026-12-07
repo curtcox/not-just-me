@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '../../packages/core/src/hpke.js';
 import { world } from '../../test-utils/vault-world.js';
+import { androidChain, fakeCa, rootsOf } from '../../test-utils/fake-attestation.js';
 
 const DAY = 86400e3;
 const proc = (require) => ({ format: 'notjustme-procedure/1', id: 'main', require });
@@ -37,6 +38,26 @@ describe('bindings', () => {
     await w.later(7 * DAY);
     const keys = (await w.p.me.call('GET', `/api/v1/secrets/${w.id}/keys`)).body.people.brother;
     expect(keys.find((k) => k.key_id === added.body.key_id)).toMatchObject({ hardware: 'secure-enclave', backup_eligible: false });
+  });
+
+  it('checks a hardware key’s attestation, and keeps an unchecked claim marked as one (M1)', async () => {
+    const w = await world();
+    const google = await fakeCa('Google');
+    Object.assign(w.env, { ATTEST_GOOGLE_ROOTS: rootsOf(google), ATTEST_REVOKED: [] });
+    const key = { account: 'acct_brother', credential_id: 'njm-leaf-0123456789abcdef01234567', public_key: bytesToHex(generateKeyPair().publicKey) };
+    // The app claimed a TEE; the attestation says StrongBox, and that is what is recorded.
+    const body = { public_key: key.public_key, label: 'pixel', credential_id: key.credential_id, hardware: 'tee', attestation: await androidChain(google, key), checked: { attested: 'forged', hardware: 'strongbox' } };
+    const added = await w.p.brother.call('POST', '/api/v1/me/keys', { body });
+    expect(added.body).toMatchObject({ hardware: 'strongbox', attested: 'android-key' });
+    // Someone else's attestation is no proof: the key is kept, as the app's claim, with the reason.
+    const other = { ...key, public_key: bytesToHex(generateKeyPair().publicKey), credential_id: 'njm-leaf-ffffffffffffffffffffffff' };
+    const stolen = await w.p.wife.call('POST', '/api/v1/me/keys', { body: { public_key: other.public_key, label: 'pixel', credential_id: other.credential_id, hardware: 'strongbox', attestation: await androidChain(google, other) } });
+    expect(stolen.body).toMatchObject({ hardware: 'strongbox', attested: false, attestation_problem: 'The attestation is for another account or key' });
+    await w.later(7 * DAY);
+    const people = (await w.p.me.call('GET', `/api/v1/secrets/${w.id}/keys`)).body.people;
+    expect(people.brother.find((k) => k.label === 'pixel')).toMatchObject({ hardware: 'strongbox', attested: 'android-key' });
+    expect(people.wife.find((k) => k.label === 'pixel')).toMatchObject({ attested: false });
+    expect(people.wife.find((k) => k.label === 'pixel').attestation_problem).toBeUndefined();
   });
 
   it('moves a transferable binding to a new device after an announced delay, and disables the old one at once', async () => {

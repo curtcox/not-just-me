@@ -156,6 +156,26 @@ Messaging; iOS notices go on to APNs (spec/native.md §3).
 4. The apps' `google-services.json` and `GoogleService-Info.plist` come from the same project, and
    go into `mobile/` builds only, never into this repository.
 
+## 6. Attestation roots, for checking the apps' hardware keys (M1)
+
+The vault checks Android key attestation against Google's roots and App Attest against Apple's
+(spec/native.md §2). Both live in `src/vault/attestation-roots.js`. Google's are filled in. Apple's
+App Attestation root could not be fetched where this was built, so until it is, iOS keys show as
+"as the app reports":
+
+```bash
+node scripts/check-attestation-roots.mjs --write
+```
+
+Check the printed subject ("Apple App Attestation Root CA") and dates, and that the fingerprint
+matches the one on Apple's certificate authority page, then commit the change. The mobile workflow
+runs the same check every week, and fails if either company changes its roots.
+
+App Attest also needs `APPLE_APP_IDS` (store-review.md), and Android's check uses
+`ANDROID_PACKAGE` and `ANDROID_CERT_SHA256` when they are set. Builds signed for development
+attest as `appattestdevelop`. The vault refuses those unless the Worker has
+`APP_ATTEST_DEVELOPMENT=allow`, which only staging should set.
+
 ## When everything is done
 
 The status site's Environments table shows production and staging up, with the deployed commit.

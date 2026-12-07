@@ -3,6 +3,7 @@ package us.notjustme.keys;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
+import android.util.Base64;
 import android.security.keystore.KeyProperties;
 import android.security.keystore.StrongBoxUnavailableException;
 
@@ -24,6 +25,7 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.cert.Certificate;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECPoint;
@@ -66,19 +68,26 @@ public class NjmKeysPlugin extends Plugin {
             call.reject("Secure keys need Android 12 or later");
             return;
         }
+        String challengeHex = call.getString("challenge", "");
+        if (!challengeHex.matches("^[0-9a-f]{64}$")) {
+            call.reject("challenge must be 32 bytes in hex");
+            return;
+        }
+        byte[] challenge = unhex(challengeHex);
         try {
             String hardware = "strongbox";
             PublicKey publicKey;
             try {
-                publicKey = generate(alias, hasStrongBox());
+                publicKey = generate(alias, hasStrongBox(), challenge);
                 if (!hasStrongBox()) hardware = "tee";
             } catch (StrongBoxUnavailableException e) {
-                publicKey = generate(alias, false);
+                publicKey = generate(alias, false, challenge);
                 hardware = "tee";
             }
             JSObject result = new JSObject();
             result.put("publicKey", hex(uncompressed((ECPublicKey) publicKey)));
             result.put("hardware", hardware);
+            result.put("attestation", attestation(alias));
             call.resolve(result);
         } catch (Exception e) {
             call.reject("Could not make the key: " + e.getMessage());
@@ -86,7 +95,7 @@ public class NjmKeysPlugin extends Plugin {
     }
 
     @RequiresApi(api = Build.VERSION_CODES.S)
-    private PublicKey generate(String alias, boolean strongBox) throws Exception {
+    private PublicKey generate(String alias, boolean strongBox, byte[] challenge) throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, KEYSTORE);
         generator.initialize(new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_AGREE_KEY)
                 .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
@@ -94,8 +103,26 @@ public class NjmKeysPlugin extends Plugin {
                 .setUserAuthenticationParameters(AUTH_SECONDS, KeyProperties.AUTH_BIOMETRIC_STRONG | KeyProperties.AUTH_DEVICE_CREDENTIAL)
                 .setInvalidatedByBiometricEnrollment(true)
                 .setIsStrongBoxBacked(strongBox)
+                // Key attestation (spec/native.md §2): the certificate chain carries this challenge.
+                .setAttestationChallenge(challenge)
                 .build());
         return generator.generateKeyPair().getPublic();
+    }
+
+    /** The key's attestation certificate chain, the key's own first, each DER in base64. */
+    private JSObject attestation(String alias) {
+        JSObject out = new JSObject();
+        JSArray chain = new JSArray();
+        try {
+            KeyStore store = KeyStore.getInstance(KEYSTORE);
+            store.load(null);
+            Certificate[] certs = store.getCertificateChain(alias);
+            if (certs != null) for (Certificate cert : certs) chain.put(Base64.encodeToString(cert.getEncoded(), Base64.NO_WRAP));
+        } catch (Exception e) {
+            // No chain: the vault records the key as the app's claim.
+        }
+        out.put("chain", chain);
+        return out;
     }
 
     /** One prompt, then the Diffie-Hellman step for each peer: the x-coordinate of the shared point. */

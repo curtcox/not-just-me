@@ -53,7 +53,39 @@ remove({ alias })              -> {}
 
 A key is registered with `hardware` set and `backup_eligible: false` (`POST /api/v1/me/keys`). Its
 `credential_id` is its alias on that device. The vault treats it as device-bound, so it can carry a
-non-transferable binding (R6). Until attestation (§6), `hardware` is the app's own claim.
+non-transferable binding (R6).
+
+**Attestation.** The registration carries an `attestation`, which the vault checks
+(`src/vault/attestation.js`). The challenge is `attestationChallenge(account, credential_id)`
+(`packages/core/src/attest.js`). Both sides compute it, so there is no round trip, and it is not
+fresh: a replay can only claim again that the same key is in hardware.
+
+- **Android** (`{format: 'android-key', chain}`): the key's certificate chain from the Keystore,
+  made with `setAttestationChallenge`. The vault checks:
+  - the chain reaches Google's roots, and no certificate in it is on Google's revocation list;
+  - the leaf certifies this public key;
+  - the KeyDescription's challenge matches;
+  - both security levels are TEE or StrongBox, and the level recorded is the one attested, not the
+    one claimed;
+  - purpose AGREE_KEY, EC, made in the hardware (not imported), and unlocking required;
+  - a locked bootloader, with verified or self-signed boot;
+  - the package name, and the signing certificate when `ANDROID_CERT_SHA256` is set.
+- **iOS** (`{format: 'apple-appattest', key_id, object}`): Apple cannot attest Secure Enclave keys.
+  App Attest attests a key of its own, with client data
+  `appAttestClientData(challenge, public_key)`, so the genuine app on a genuine iPhone vouches that it
+  made this leaf key. The vault checks:
+  - the chain reaches Apple's App Attestation root;
+  - the nonce extension is SHA-256(authData ‖ client data);
+  - the key id is the certificate key's SHA-256;
+  - the app id hash is one of `APPLE_APP_IDS`;
+  - the counter is 0, and the AAGUID is `appattest` (`appattestdevelop` only with
+    `APP_ATTEST_DEVELOPMENT=allow`).
+
+A key that passes is recorded with `attested` (`android-key` or `apple-appattest`). One that fails,
+or brings no attestation, is still registered, as the app's claim, with `attested: false` and the
+reason (to its owner only). Custodians see which (`GET /secrets/:id/keys`), and the app shows
+"(checked)" or "(as the app reports)". The roots are in `src/vault/attestation-roots.js`, and
+`scripts/check-attestation-roots.mjs` compares them with what Google and Apple publish.
 
 ## 3. Push
 
@@ -96,6 +128,4 @@ A browser can only remind a person by email or push link. In the apps (`frontend
 
 ## 6. Not yet
 
-- **Attestation:** App Attest and Play Integrity key attestation, so the vault checks `hardware`
-  instead of trusting the claim.
 - **Anchors by Bluetooth or NFC** (place-anchor-ble).

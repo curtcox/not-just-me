@@ -40,9 +40,11 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
   };
   // Every body that crosses the API, for tests that check what the vault ever saw (spec/inplace.md §6).
   const traffic = [];
+  /** Settings a test adds to the Worker's env, such as attestation roots. */
+  const extraEnv = {};
   const transport = async (request) => {
     traffic.push(await request.clone().text());
-    const response = await handle(request, env, { verifier, deps });
+    const response = await handle(request, { ...env, ...extraEnv }, { verifier, deps });
     traffic.push(await response.clone().text());
     return response;
   };
@@ -65,5 +67,5 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
     vault = vaultKey({ ...env, ...keys });
     deps.vault = vault;
   };
-  return { ...c, p, id, later, view, veto, stores, deps, traffic, setVaultKeys };
+  return { ...c, p, id, later, view, veto, stores, deps, traffic, setVaultKeys, env: extraEnv };
 }

@@ -6,6 +6,7 @@
 import Foundation
 import Capacitor
 import CryptoKit
+import DeviceCheck
 import LocalAuthentication
 import Security
 
@@ -17,6 +18,7 @@ public class NjmKeysPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "create", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "agree", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "attest", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
     ]
 
@@ -68,6 +70,24 @@ public class NjmKeysPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["secrets": secrets])
             } catch {
                 call.reject("The key did not unlock: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// App Attest (spec/native.md §2): a new App Attest key, attested by Apple with the given client
+    /// data hash, which binds a leaf key's public key. Apple has no attestation for Enclave keys
+    /// themselves, so the genuine app vouches for the key it made.
+    @objc func attest(_ call: CAPPluginCall) {
+        guard let hash = call.getString("clientDataHash").flatMap({ unhex($0) }), hash.count == 32 else {
+            return call.reject("clientDataHash must be 32 bytes in hex")
+        }
+        let service = DCAppAttestService.shared
+        guard service.isSupported else { return call.reject("App Attest is not available on this device") }
+        service.generateKey { keyId, error in
+            guard let keyId = keyId else { return call.reject("App Attest could not make a key: \(error?.localizedDescription ?? "")") }
+            service.attestKey(keyId, clientDataHash: hash) { object, error in
+                guard let object = object else { return call.reject("App Attest failed: \(error?.localizedDescription ?? "")") }
+                call.resolve(["keyId": keyId, "object": object.base64EncodedString()])
             }
         }
     }
