@@ -5,9 +5,9 @@ import { createAndInvite, person, refresh } from './helpers.js';
 
 test('a duress approval looks ordinary to the requester and alerts another custodian, who stops it (PL3)', async ({ browser }) => {
   test.setTimeout(120000);
-  const me = await person(browser, 'acct_dme', 'Lou');
-  const wife = await person(browser, 'acct_dwife', 'Mia');
-  const brother = await person(browser, 'acct_dbro', 'Ned');
+  const me = await person(browser, 'acct_drme', 'Lou');
+  const wife = await person(browser, 'acct_drwife', 'Mia');
+  const brother = await person(browser, 'acct_drbro', 'Ned');
   await createAndInvite(me, 'Gate code', [['wife', wife, 'Mia'], ['brother', brother, 'Ned']]);
   await me.page.getByLabel('How many of them').selectOption('threshold');
   await me.page.getByLabel('How many must approve').fill('2');
