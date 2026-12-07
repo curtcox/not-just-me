@@ -187,7 +187,8 @@ test('an anchor at the place shows codes and releases its share (W2)', async ({ 
   await refresh(me.page);
   await me.page.getByLabel(/Code shown on the anchor/).fill(code.toLowerCase());
   await me.page.getByRole('button', { name: 'Send code' }).click();
-  await expect(tablet.page.getByText(/seen here, released/)).toBeVisible();
+  // The anchor polls every 3 seconds, so allow it a few rounds.
+  await expect(tablet.page.getByText(/seen here, released/)).toBeVisible({ timeout: 20000 });
   await refresh(me.page);
   await expect(me.page.locator('#state')).toHaveText('State: ready');
   await me.page.getByRole('button', { name: 'Reveal' }).click();

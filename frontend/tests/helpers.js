@@ -102,6 +102,11 @@ export async function person(browser, account, name, options = {}, { existing = 
   });
   await page.getByLabel('Test account').fill(`${account}_${run}`);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  // Signed in: the next screen asks for a name, or greets. If neither comes, say what the app said.
+  const next = page.getByLabel('Name', { exact: true }).or(page.getByRole('heading', { name: `Hello, ${name}` }));
+  await next.first().waitFor({ timeout: 30000 }).catch(async () => {
+    throw new Error(`[${name}] sign-in did not finish; the app says: "${await page.locator('#notice').textContent().catch(() => '')}"`);
+  });
   if (!existing) {
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByRole('button', { name: 'Continue' }).click();

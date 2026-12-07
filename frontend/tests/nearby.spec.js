@@ -46,7 +46,7 @@ test('a tapped or Bluetooth-read anchor releases its share once the person confi
   await expect(me.page.getByRole('heading', { name: 'The cabin' })).toBeVisible();
   await expect(me.page.getByText(/tapped/)).toBeVisible();
   await me.page.getByRole('button', { name: 'I am at The cabin' }).click();
-  await expect(tablet.page.getByText(/Passports — seen here, released/)).toBeVisible();
+  await expect(tablet.page.getByText(/Passports — seen here, released/)).toBeVisible({ timeout: 20000 });
   await expect(async () => {
     await refresh(me.page);
     await expect(me.page.locator('#state')).toHaveText('State: ready', { timeout: 2000 });
@@ -62,7 +62,7 @@ test('a tapped or Bluetooth-read anchor releases its share once the person confi
   await me.page.getByRole('button', { name: 'Read it from the anchor by Bluetooth' }).click();
   await expect(me.page.getByText(/found by Bluetooth/)).toBeVisible();
   await me.page.getByRole('button', { name: 'I am at The cabin' }).click();
-  await expect(tablet.page.getByText(/Insurance papers — seen here, released/)).toBeVisible();
+  await expect(tablet.page.getByText(/Insurance papers — seen here, released/)).toBeVisible({ timeout: 20000 });
 
   // A link to another place, or a made-up one, sends nothing.
   await me.page.evaluate(() => { location.hash = '#/here/nfc/sec_nope/cabin/abc/ABCD2345'; });

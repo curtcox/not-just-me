@@ -51,7 +51,7 @@ vendor/dba-verify/   Pinned copy of DBA's verifier (not on npm yet); do not edit
 test-utils/          Fake DBA issuer, scripted vault clients (values and keys), for tests and the smoke run
 frontend/            Static site with no framework, served as Workers assets: public pages (*.html) and the
                      app (app/, js/); frontend/tests/ holds Playwright tests
-mobile/              Capacitor shells (android/, ios/, native key plugin), bundle.mjs, store screenshots
+mobile/              Capacitor shells (android/, ios/, native key and nearby plugins), bundle.mjs, store screenshots
 impl/python/         Independent second implementation of the evaluator and audit checker (npm run test:python)
 scripts/             File-size check, git hooks, status site (build-status-site.mjs, status-data.mjs,
                      collect-checks.mjs, live-check.mjs), DBA audience registration
