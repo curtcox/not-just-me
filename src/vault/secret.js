@@ -83,7 +83,7 @@ export class SecretRecord {
     return {
       id: meta.id, label: meta.label, type: meta.type || 'value', public_key: meta.type && meta.type !== 'value' ? current?.commitments?.r?.[0] || null : null, generating: generationView(meta), status: meta.status, owner: meta.owner === account, me, version: meta.version, head: meta.head,
       custodians: Object.entries(meta.custodians).map(([id, c]) => ({ id, name: c.name, joined: !!c.account, role: c.role || 'approver' })),
-      checked_in_at: meta.checkins?.[me] || null,
+      checked_in_at: meta.checkins?.[me] || null, created_at: meta.created_at,
       anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account })),
       procedure: current?.procedure || null,
       description: current ? describeProcedure(current.procedure, names) : null,

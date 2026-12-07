@@ -54,7 +54,22 @@ function fakeNativeShell({ platform, hardware }) {
     addListener: (event, fn) => { listeners[event] = fn; },
   };
   window.njmTapNotice = (data) => listeners.notificationActionPerformed?.({ notification: { data } });
-  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { NjmKeys, FirebaseMessaging } };
+  // Notifications the app schedules on the phone, and the App plugin's link and resume events.
+  const local = new Map();
+  const LocalNotifications = {
+    checkPermissions: async () => ({ display: 'granted' }),
+    requestPermissions: async () => ({ display: 'granted' }),
+    getPending: async () => ({ notifications: [...local.values()] }),
+    cancel: async ({ notifications }) => notifications.forEach((n) => local.delete(n.id)),
+    schedule: async ({ notifications }) => notifications.forEach((n) => local.set(n.id, { ...n, schedule: { ...n.schedule, at: new Date(n.schedule.at).toISOString() } })),
+    addListener: (event, fn) => { listeners[event] = fn; },
+  };
+  window.njmScheduled = () => [...local.values()];
+  window.njmTapReminder = (extra) => listeners.localNotificationActionPerformed?.({ notification: { extra } });
+  const App = { addListener: (event, fn) => { listeners[event] = fn; } };
+  window.njmOpenUrl = (url) => listeners.appUrlOpen?.({ url });
+  window.njmResume = () => listeners.resume?.();
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { NjmKeys, FirebaseMessaging, LocalNotifications, App } };
 }
 
 /** Signs in a context as an account; a new account also chooses a name and makes a leaf key. */

@@ -10,9 +10,10 @@
  */
 import { anchorView } from './anchor-view.js';
 import { h, notice, show } from './dom.js';
-import { api, getConfig, getDevice } from './session.js';
+import { api, getConfig, getDevice, vaultOrigin } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
-import { hardwareKeys, onNativeNoticeOpened } from './native.js';
+import { hardwareKeys, nativePlatform, onAppLinkOpened, onNativeNoticeOpened, onResume } from './native.js';
+import { autoCheckIn, keepAlive, setAutoCheckIn } from './liveness.js';
 import { deleteAccountSection } from './account-view.js';
 import { secretView } from './secret-view.js';
 import { requestView } from './request-view.js';
@@ -22,6 +23,8 @@ import { balanceLine, balanceView, createQuote } from './balance-view.js';
 import { pinSection } from './roles-view.js';
 
 let me = null;
+/** Whether keepAlive has run since the app opened. */
+let opened = false;
 
 /** Runs an action, showing progress and errors in the notice line. */
 export async function act(label, fn) {
@@ -96,6 +99,8 @@ async function homeView() {
     await balanceLine(),
     me.may_create ? h('p', null, h('a.button', { href: '#/new' }, 'New secret')) : h('p.small', null, 'Not Just Me is invite-only for now. Once you accept an invitation from someone you know, you can create secrets of your own.'),
     noticesSection(me, act, route),
+    nativePlatform() ? h('label.check', null, h('input#auto-checkin', { type: 'checkbox', checked: autoCheckIn(), onchange: (e) => { setAutoCheckIn(e.target.checked); keepAlive(me).catch(() => {}); } }),
+      ' Check in for me whenever I open this app, for secrets with a dead man’s switch on me') : null,
     h('h2', null, 'Your authenticators'),
     h('ul.keys', null, me.keys.map((k) => h('li', null, `${k.label}: `, k.disabled_at ? `disabled on ${new Date(k.disabled_at).toLocaleDateString()}` : k.hardware ? 'in this device\u2019s secure hardware' : k.backup_eligible ? 'transferable via your platform account' : 'this device only',
       k.disabled_at ? null : [' ', h('button.danger', { 'aria-label': `Disable ${k.label}`, onclick: async () => {
@@ -150,6 +155,7 @@ export async function route() {
     document.querySelector('#who').textContent = me.name ? `${me.name}` : '';
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     if (!me.name || !me.keys.length) return setupView();
+    if (!opened) { opened = true; keepAlive(me).catch(() => {}); }
     if (parts[0] === 'new') return newView();
     if (parts[0]?.startsWith('balance')) return balanceView(act);
     if (parts[0] === 'anchor' && parts.length === 3) return anchorView(parts[1], parts[2]);
@@ -164,4 +170,7 @@ export async function route() {
 
 window.addEventListener('hashchange', route);
 onNativeNoticeOpened((hash) => { location.hash = hash; });
+onAppLinkOpened(vaultOrigin(), (hash) => { location.hash = hash; });
+// Coming back to the front re-checks the switches without redrawing, so nothing typed is lost.
+onResume(() => { if (me?.keys?.length) keepAlive(me).catch(() => {}); });
 route();

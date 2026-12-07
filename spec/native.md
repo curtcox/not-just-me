@@ -53,7 +53,7 @@ remove({ alias })              -> {}
 
 A key is registered with `hardware` set and `backup_eligible: false` (`POST /api/v1/me/keys`). Its
 `credential_id` is its alias on that device. The vault treats it as device-bound, so it can carry a
-non-transferable binding (R6). Until attestation (§5), `hardware` is the app's own claim.
+non-transferable binding (R6). Until attestation (§6), `hardware` is the app's own claim.
 
 ## 3. Push
 
@@ -75,8 +75,27 @@ SDK's passkeys and storage may not behave as in a browser. **Open:** a native si
 (for example, `ASWebAuthenticationSession` and Custom Tabs, or a native SDK). This needs a request
 to DBA (`docs/dba-requests/`), and decides how store reviewers sign in (docs/ops/store-review.md).
 
-## 5. Not yet
+## 5. Dead man's switches and links
+
+A browser can only remind a person by email or push link. In the apps (`frontend/js/app/liveness.js`):
+
+- **Reminders on the phone.** For each secret whose procedure watches the person (`liveness`), the
+  app schedules local notifications a week and a day before the switch could let others use the
+  secret (`@capacitor/local-notifications`). They arrive even when the vault cannot reach the phone,
+  and are rescheduled each time the app opens or returns to the front. Tapping one opens the secret.
+- **Checking in by opening the app**, if the person turns it on for that phone (home screen, off by
+  default). Opening the app then counts as "I'm well", at most every 12 hours per secret.
+  This is the background check-in the apps can offer now. A check-in with no person at all, from a
+  background task, would need the DBA device key outside the web view, which waits on §4.
+- **Universal links and App Links.** `https://notjustme.us/app/#/…` opens the app at that screen
+  (`@capacitor/app` `appUrlOpen`; the iOS entitlement `applinks:notjustme.us`, and an Android intent
+  filter with `autoVerify`). Only links to the pinned origin's `/app/` are followed, and only their
+  fragment, as for notices.
+- Android's `allowBackup` is off, so the app's storage (the DBA device credential) is not restored
+  onto another phone.
+
+## 6. Not yet
 
 - **Attestation:** App Attest and Play Integrity key attestation, so the vault checks `hardware`
   instead of trusting the claim.
-- **Anchors by Bluetooth or NFC** (place-anchor-ble), and **background check-ins** (liveness-bg).
+- **Anchors by Bluetooth or NFC** (place-anchor-ble).

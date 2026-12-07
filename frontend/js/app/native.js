@@ -73,15 +73,56 @@ export async function nativePushToken() {
 }
 
 /**
- * Opens the request a tapped notice is about. The URL comes from the vault's own message, and only
- * its fragment is used, so a notice can only move within the app.
+ * The fragment of an in-app URL, if it is one the app's own routes use; anything else is ignored, so
+ * a link or notice can only move within the app.
+ * @param {string} url
+ * @returns {string | null}
+ */
+export function appHash(url) {
+  const at = String(url || '').indexOf('#');
+  const hash = at < 0 ? '' : String(url).slice(at);
+  return /^#\/[\w/-]*$/.test(hash) ? hash : null;
+}
+
+/**
+ * Opens what a tapped notice is about: a push notice from the vault (spec/native.md §3) or a reminder
+ * the app scheduled itself (liveness.js).
  * @param {(hash: string) => void} go
  */
 export function onNativeNoticeOpened(go) {
-  const messaging = plugin('FirebaseMessaging');
-  messaging?.addListener?.('notificationActionPerformed', (event) => {
-    const url = String(event?.notification?.data?.url || '');
-    const hash = url.slice(url.indexOf('#'));
-    if (url.includes('#') && /^#\/[\w/-]*$/.test(hash)) go(hash);
+  plugin('FirebaseMessaging')?.addListener?.('notificationActionPerformed', (event) => {
+    const hash = appHash(event?.notification?.data?.url);
+    if (hash) go(hash);
+  });
+  plugin('LocalNotifications')?.addListener?.('localNotificationActionPerformed', (event) => {
+    const hash = appHash(event?.notification?.extra?.hash);
+    if (hash) go(hash);
   });
 }
+
+/**
+ * Universal links and App Links (STATUS PL6): https://notjustme.us/app/#/… opens in the app at the
+ * same screen. Only links to the pinned origin's /app/ are followed.
+ * @param {string} origin the vault's origin
+ * @param {(hash: string) => void} go
+ */
+export function onAppLinkOpened(origin, go) {
+  plugin('App')?.addListener?.('appUrlOpen', (event) => {
+    let url;
+    try { url = new URL(event?.url); } catch { return; }
+    if (url.origin !== origin || !url.pathname.startsWith('/app')) return;
+    const hash = appHash(url.href);
+    if (hash) go(hash);
+  });
+}
+
+/**
+ * Calls back each time the app returns to the front.
+ * @param {() => void} fn
+ */
+export function onResume(fn) {
+  plugin('App')?.addListener?.('resume', fn);
+}
+
+/** The phone's own scheduled notifications (@capacitor/local-notifications), in the apps only. */
+export const localNotifications = () => plugin('LocalNotifications');
