@@ -91,6 +91,16 @@ export class PersonRecord {
     return { id: entry.id };
   }
 
+  /**
+   * Erases everything this record holds about the person (STATUS M2): name, keys, notice
+   * registrations, PINs and balance. The caller checks first that no secret still needs them.
+   * Records of secrets they took part in stay with those secrets, for as long as P8 keeps them.
+   */
+  async erase() {
+    for (const key of (await this.storage.list()).keys()) await this.storage.delete(key);
+    return { erased: true };
+  }
+
   async removeSubscription(account, id) {
     const p = await this.profile(account);
     p.subscriptions = (p.subscriptions || []).filter((s) => s.id !== id);

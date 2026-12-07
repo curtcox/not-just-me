@@ -90,6 +90,25 @@ export const VAULT_HANDLERS = {
   },
   'me-pins': async ({ auth, body, deps }) => deps.person(auth.account).setPins(auth.account, body || {}, Date.now()),
   'secret-duress': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).setDuressAlert(auth.account, body?.alert),
+  // Deleting an account (STATUS M2, store rules) never strands a secret: it waits until the person
+  // has left every secret that is not destroyed, and confirms that any balance left is given up.
+  'me-delete': async ({ auth, body, deps }) => {
+    const person = deps.person(auth.account);
+    const involved = [];
+    for (const id of (await person.profile(auth.account)).secrets) {
+      let view = null;
+      try {
+        view = await deps.secret(id).view(auth.account);
+      } catch (error) {
+        if (error.status !== 404) throw error; // removed from it: no longer involved
+      }
+      if (view && view.status !== 'destroyed') involved.push({ id, label: view.label });
+    }
+    check(!involved.length, 409, 'still_involved', 'Leave or destroy each of your secrets first, so nobody loses them', { secrets: involved });
+    const { balance } = await person.billing(auth.account);
+    check(!balance || body?.forfeit_balance === true, 409, 'balance_remaining', 'Your balance would be lost; confirm to give it up', { balance });
+    return person.erase();
+  },
   'me-put': async ({ auth, body, deps }) => deps.person(auth.account).setName(auth.account, body?.name),
   'push-key': async ({ env }) => {
     const keys = await vapidKeys(env);

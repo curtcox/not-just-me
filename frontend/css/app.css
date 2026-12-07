@@ -31,3 +31,6 @@ input.link { font-size: 0.9rem; }
 
 /* Anchor mode: a code people read from across a room. */
 .code { font: 700 clamp(2.5rem, 12vw, 5rem) / 1.1 ui-monospace, monospace; letter-spacing: 0.08em; margin: 0.2em 0; }
+/* Headings name a person and a secret; on a phone they should fit in a line or two (M2). */
+main h1 { font-size: clamp(1.75rem, 7vw, 2.5rem); line-height: 1.2; }
+main h2 { font-size: clamp(1.2rem, 4.5vw, 1.5rem); }

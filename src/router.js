@@ -28,6 +28,7 @@ export const ROUTES = [
   { method: 'POST', path: `${V1}/stripe/webhook`, access: PUBLIC, handler: 'stripe-webhook', raw: true },
   { method: 'GET', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-get' },
   { method: 'PUT', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-put' },
+  { method: 'DELETE', path: `${V1}/me`, access: ACCESS.MANAGE, handler: 'me-delete' },
   { method: 'POST', path: `${V1}/me/keys`, access: ACCESS.PERSON, handler: 'me-keys' },
   { method: 'POST', path: `${V1}/me/keys/:key/disable`, access: ACCESS.PERSON, handler: 'me-key-disable' },
   { method: 'GET', path: `${V1}/push/key`, access: PUBLIC, handler: 'push-key' },

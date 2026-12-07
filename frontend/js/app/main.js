@@ -13,6 +13,7 @@ import { h, notice, show } from './dom.js';
 import { api, getConfig, getDevice } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
 import { hardwareKeys, onNativeNoticeOpened } from './native.js';
+import { deleteAccountSection } from './account-view.js';
 import { secretView } from './secret-view.js';
 import { requestView } from './request-view.js';
 import { noticesSection } from './notices.js';
@@ -104,6 +105,7 @@ async function homeView() {
       } }, 'Disable')]))),
     h('p.small', null, 'A new device can receive your pieces of a secret a week after it is added, once everyone involved has been told.'),
     pinSection(me),
+    deleteAccountSection(act, route),
   );
 }
 

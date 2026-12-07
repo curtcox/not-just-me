@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "lint": "eslint --ext .js,.mjs src scripts test-utils packages spec witness frontend/js frontend/tests playwright.config.js vitest.config.js --no-error-on-unmatched-pattern",
+    "lint": "eslint --ext .js,.mjs src scripts test-utils packages spec witness frontend/js frontend/tests playwright.config.js playwright.screenshots.config.js mobile vitest.config.js --no-error-on-unmatched-pattern",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:python": "python3 -m unittest discover -s impl/python -v",
@@ -20,7 +20,8 @@
     "prepare": "node scripts/install-git-hooks.mjs",
     "vectors:generate": "node scripts/generate-vectors.mjs",
     "vectors:check": "node scripts/generate-vectors.mjs --check",
-    "smoke:local": "node scripts/smoke-local.mjs"
+    "smoke:local": "node scripts/smoke-local.mjs",
+    "screenshots": "playwright test -c playwright.screenshots.config.js --trace off"
   },
   "author": "Curt Cox",
   "license": "MIT",

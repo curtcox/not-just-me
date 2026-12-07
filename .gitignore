@@ -8,3 +8,4 @@ _site/
 *.log
 .DS_Store
 frontend/lib/
+_screenshots/
