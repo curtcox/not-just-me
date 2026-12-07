@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALPHABET, CODE_LENGTH, MAX_AGE_MS, acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, normalizeCode, recordShown } from './presence.js';
+import { ALPHABET, CODE_LENGTH, MAX_AGE_MS, acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, normalizeCode, recordShown, nearbyLink, parseNearby } from './presence.js';
 
 const t0 = Date.parse('2026-12-07T16:00:00Z');
 
@@ -37,5 +37,23 @@ describe('presence codes at an anchor', () => {
     expect(mustBePresent({ who: 'requester' }, r)).toEqual(['me']);
     expect(mustBePresent({ who: 'each_approver' }, r)).toEqual(['wife', 'brother']);
     expect(mustBePresent({ who: 'everyone' }, r)).toEqual(['me', 'wife', 'brother']);
+  });
+});
+
+describe('nearby links, served by an anchor over NFC or Bluetooth', () => {
+  it('carry the current code for each open request, and read back', () => {
+    const link = nearbyLink({ origin: 'https://notjustme.us', via: 'nfc', secret: 'sec_1', anchor: 'parents', codes: [{ request: 'd1', code: 'ABCD2345' }, { request: 'd2', code: 'WXYZ6789' }] });
+    expect(link).toBe('https://notjustme.us/app/#/here/nfc/sec_1/parents/d1/ABCD2345/d2/WXYZ6789');
+    const parts = new URL(link).hash.split('/').slice(2);
+    expect(parseNearby(parts)).toEqual({ via: 'nfc', secret: 'sec_1', anchor: 'parents', codes: [{ request: 'd1', code: 'ABCD2345' }, { request: 'd2', code: 'WXYZ6789' }] });
+  });
+
+  it('refuse anything else', () => {
+    expect(parseNearby(['typed', 'sec_1', 'parents', 'd1', 'ABCD2345'])).toBeNull();
+    expect(parseNearby(['nfc', 'sec_1', 'parents', 'd1'])).toBeNull();
+    expect(parseNearby(['nfc', 'sec_1', 'parents'])).toBeNull();
+    expect(parseNearby(['nfc', 'sec 1', 'parents', 'd1', 'A'])).toBeNull();
+    expect(parseNearby(['ble', 's', 'a', ...Array(10).fill('x')])).toBeNull();
+    expect(() => nearbyLink({ origin: 'https://x', via: 'radio', secret: 's', anchor: 'a', codes: [] })).toThrow();
   });
 });

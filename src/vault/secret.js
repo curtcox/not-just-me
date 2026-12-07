@@ -352,7 +352,7 @@ export class SecretRecord {
     return {
       request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
       failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
-      answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, jti: s.payload.jti } : {}) })),
+      answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, via: s.payload.via || 'typed', jti: s.payload.jti } : {}) })),
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
       description: describeProcedure(version.procedure, names),
       proposal: proposalView(r.proposal, names),

@@ -107,6 +107,7 @@ export function checkStatement(payload, { digest, audience, now, seen }) {
     if (![lat, lon, acc].every(Number.isSafeInteger) || Math.abs(lat) > 90e6 || Math.abs(lon) > 180e6 || acc < 0 || acc > 100000) return { ok: false, reason: 'not a location' };
   }
   if (payload.typ === 'notjustme-presence/1' && !(typeof payload.code === 'string' && payload.code.length <= 32 && typeof payload.anchor === 'string' && payload.anchor.length <= 64)) return { ok: false, reason: 'not a presence code' };
+  if (payload.typ === 'notjustme-presence/1' && payload.via !== undefined && !['typed', 'nfc', 'ble'].includes(payload.via)) return { ok: false, reason: 'unknown way of reading the code' };
   if (seen?.has(payload.jti)) return { ok: false, reason: 'statement replayed' };
   return { ok: true };
 }

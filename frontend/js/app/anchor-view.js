@@ -7,9 +7,10 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
 import { rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
-import { ROTATE_MS, acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from '/lib/packages/core/presence.js';
+import { ROTATE_MS, acceptPresence, everyonePresent, mustBePresent, nearbyLink, newCode, newPresenceState, recordShown } from '/lib/packages/core/presence.js';
 import { h, show } from './dom.js';
-import { api, sendStatement } from './session.js';
+import { api, sendStatement, vaultOrigin } from './session.js';
+import { nearbyStatus, serveNearby } from './native.js';
 import { loadAnchorKey, saveAnchorKey } from './store.js';
 import { act } from './main.js';
 
@@ -50,14 +51,30 @@ export async function anchorView(secretId, anchor) {
   const released = new Set();
   const list = h('div#anchor-requests', { 'aria-live': 'polite' });
   navigator.wakeLock?.request('screen').catch(() => {});
-  show(h('h1', { tabindex: -1 }, place.name), h('p', null, `Anchor for ${info.label}. Keep this screen on. Type the code below on your own phone.`), list);
+  // In the apps, the anchor also serves its codes nearby: a tap (NFC) or Bluetooth (spec/anchors.md §2).
+  const nearby = (await nearbyStatus())?.serve;
+  let served = '';
+  const serve = async (links) => {
+    const key = JSON.stringify(links);
+    if (!nearby || key === served) return;
+    served = key;
+    await serveNearby(links);
+  };
+  show(h('h1', { tabindex: -1 }, place.name),
+    h('p', null, `Anchor for ${info.label}. Keep this screen on. Type the code below on your own phone${nearby ? ', tap your phone on this device, or read it by Bluetooth' : ''}.`), list);
 
   const tick = async () => {
-    if (!location.hash.startsWith(`#/anchor/${secretId}/${anchor}`)) return clearInterval(loop);
+    if (!location.hash.startsWith(`#/anchor/${secretId}/${anchor}`)) {
+      clearInterval(loop);
+      return serve(null);
+    }
     const now = Date.now();
     // The secret may have been locked, or re-keyed, since anchor mode started.
     const current = await api('GET', `/secrets/${secretId}`);
-    if (current.procedure?.place?.anchor !== anchor) return list.replaceChildren(h('p', null, 'No open requests.'));
+    if (current.procedure?.place?.anchor !== anchor) {
+      await serve(null);
+      return list.replaceChildren(h('p', null, 'No open requests.'));
+    }
     const { requests } = await api('GET', `/secrets/${secretId}/requests`);
     const open = requests.filter((r) => ['open', 'ready'].includes(r.state) && !released.has(r.digest));
     const rows = [];
@@ -88,6 +105,9 @@ export async function anchorView(secretId, anchor) {
       rows.push(h('li', null, h('p', null, `${names[r.requester]}: ${r.purpose}`), h('p.code', { dataset: { request: r.digest } }, shown.code.replace(/(.{4})/, '$1 ')),
         h('p.small', null, waiting.length ? `Waiting for ${waiting.join(', ')}` : 'Waiting for approvals')));
     }
+    const live = open.filter((r) => !released.has(r.digest)).map((r) => ({ request: r.digest, code: codes.get(r.digest).code }));
+    const link = (via) => nearbyLink({ origin: vaultOrigin(), via, secret: secretId, anchor, codes: live });
+    await serve(live.length ? { nfc: link('nfc'), ble: link('ble') } : null);
     list.replaceChildren(rows.length ? h('ul.cards', null, rows) : h('p', null, 'No open requests.'));
   };
   await tick();

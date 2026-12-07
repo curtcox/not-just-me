@@ -7,8 +7,10 @@
  *   #/s/<secret>             a secret
  *   #/s/<secret>/r/<digest>  a request
  *   #/balance                the prepaid balance
+ *   #/here/<via>/<secret>/<anchor>/<request>/<code>…  confirm being at an anchor (spec/anchors.md §2)
  */
 import { anchorView } from './anchor-view.js';
+import { nearbyView } from './nearby-view.js';
 import { h, notice, show } from './dom.js';
 import { api, getConfig, getDevice, vaultOrigin } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
@@ -159,6 +161,7 @@ export async function route() {
     if (parts[0] === 'new') return newView();
     if (parts[0]?.startsWith('balance')) return balanceView(act);
     if (parts[0] === 'anchor' && parts.length === 3) return anchorView(parts[1], parts[2]);
+    if (parts[0] === 'here') return nearbyView(parts.slice(1));
     if (parts[0] === 'join' && parts.length === 3) return joinView(parts[1], parts[2]);
     if (parts[0] === 's' && parts[2] === 'r' && parts[3]) return requestView(parts[1], parts[3], me);
     if (parts[0] === 's' && parts[1]) return secretView(parts[1], me);

@@ -84,3 +84,48 @@ export function everyonePresent(state, request, required) {
   const present = state.present.get(request) || new Set();
   return required.length > 0 && required.every((p) => present.has(p));
 }
+
+/**
+ * How a person got the code: typed from the screen, or read from the anchor by NFC or Bluetooth
+ * (spec/anchors.md §2). Recorded in the statement for custodians to see; the anchor checks the code
+ * the same way whichever it was.
+ */
+export const VIA = ['typed', 'nfc', 'ble'];
+/** The anchor's Bluetooth LE service and the characteristic that holds its nearby link (UTF-8). */
+export const NEARBY_SERVICE = 'b3f1c0de-6e6a-4d6d-9a5b-6e6a6d750001';
+export const NEARBY_LINK = 'b3f1c0de-6e6a-4d6d-9a5b-6e6a6d750002';
+/** At most this many requests in one nearby link. */
+export const MAX_NEARBY = 4;
+
+const ID = /^[\w-]{1,128}$/;
+
+/**
+ * The link an anchor serves by NFC or Bluetooth: its current code for each open request. Opening it
+ * on a phone, as a tapped tag does, shows the app's confirm screen (`#/here/…`).
+ * @param {{origin: string, via: 'nfc' | 'ble', secret: string, anchor: string, codes: {request: string, code: string}[]}} o
+ * @returns {string}
+ */
+export function nearbyLink({ origin, via, secret, anchor, codes }) {
+  if (!VIA.includes(via) || ![secret, anchor].every((x) => ID.test(x))) throw new Error('bad nearby link');
+  const parts = codes.slice(0, MAX_NEARBY).flatMap(({ request, code }) => {
+    if (!ID.test(request) || !ID.test(code)) throw new Error('bad nearby link');
+    return [request, code];
+  });
+  return `${origin}/app/#/here/${via}/${secret}/${anchor}/${parts.join('/')}`;
+}
+
+/**
+ * Reads a nearby link's route parts (after `#/here/`).
+ * @param {string[]} parts
+ * @returns {{via: string, secret: string, anchor: string, codes: {request: string, code: string}[]} | null}
+ */
+export function parseNearby(parts) {
+  const [via, secret, anchor, ...rest] = parts;
+  if (!VIA.includes(via) || via === 'typed' || !ID.test(secret || '') || !ID.test(anchor || '') || !rest.length || rest.length % 2 || rest.length > 2 * MAX_NEARBY) return null;
+  const codes = [];
+  for (let i = 0; i < rest.length; i += 2) {
+    if (!ID.test(rest[i]) || !ID.test(rest[i + 1])) return null;
+    codes.push({ request: rest[i], code: normalizeCode(rest[i + 1]) });
+  }
+  return { via, secret, anchor, codes };
+}

@@ -69,7 +69,19 @@ function fakeNativeShell({ platform, hardware }) {
   const App = { addListener: (event, fn) => { listeners[event] = fn; } };
   window.njmOpenUrl = (url) => listeners.appUrlOpen?.({ url });
   window.njmResume = () => listeners.resume?.();
-  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { NjmKeys, FirebaseMessaging, LocalNotifications, App } };
+  // An anchor's nearby links (NFC and Bluetooth), and what this phone reads by Bluetooth.
+  window.njmServed = null;
+  window.njmNearbyLink = null;
+  const NjmNearby = {
+    status: async () => ({ serve: true, nfc: platform === 'android', read: true }),
+    serve: async (links) => { window.njmServed = links; },
+    stop: async () => { window.njmServed = null; },
+    read: async () => {
+      if (!window.njmNearbyLink) throw new Error('No anchor found nearby');
+      return { link: window.njmNearbyLink };
+    },
+  };
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { NjmKeys, FirebaseMessaging, LocalNotifications, App, NjmNearby } };
 }
 
 /** Signs in a context as an account; a new account also chooses a name and makes a leaf key. */

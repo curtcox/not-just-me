@@ -143,3 +143,51 @@ export function onResume(fn) {
 
 /** The phone's own scheduled notifications (@capacitor/local-notifications), in the apps only. */
 export const localNotifications = () => plugin('LocalNotifications');
+
+/**
+ * Anchors served nearby (spec/anchors.md §2): the NjmNearby plugin. An anchor serves its nearby link
+ * by NFC (Android, as a tag phones can tap) and Bluetooth LE; a phone reads it by Bluetooth.
+ * @returns {Promise<{serve: boolean, nfc: boolean, read: boolean} | null>}
+ */
+export async function nearbyStatus() {
+  const nearby = plugin('NjmNearby');
+  if (!nearby) return null;
+  return nearby.status().catch(() => null);
+}
+
+/**
+ * Serves the anchor's current links, replacing any served before; with no links, stops.
+ * @param {{nfc: string, ble: string} | null} links
+ */
+export async function serveNearby(links) {
+  const nearby = plugin('NjmNearby');
+  if (!nearby) return;
+  await (links ? nearby.serve(links) : nearby.stop()).catch(() => {});
+}
+
+/**
+ * Reads the link of an anchor nearby by Bluetooth: in the apps through NjmNearby, in a browser
+ * through Web Bluetooth where it exists (Chrome on Android and desktop), which asks the person to
+ * choose the anchor.
+ * @param {{service: string, characteristic: string}} ids
+ * @returns {Promise<string>}
+ */
+export async function readNearby({ service, characteristic }) {
+  const nearby = plugin('NjmNearby');
+  if (nearby) return (await nearby.read({ timeout: 20000 })).link;
+  if (!navigator.bluetooth) throw new Error('This browser cannot use Bluetooth: type the code instead');
+  const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [service] }] });
+  const server = await device.gatt.connect();
+  try {
+    const value = await (await (await server.getPrimaryService(service)).getCharacteristic(characteristic)).readValue();
+    return new TextDecoder().decode(value);
+  } finally {
+    server.disconnect();
+  }
+}
+
+/** Whether this phone or browser can read an anchor by Bluetooth. */
+export async function canReadNearby() {
+  if (plugin('NjmNearby')) return !!(await nearbyStatus())?.read;
+  return !!(await navigator.bluetooth?.getAvailability?.().catch(() => false));
+}

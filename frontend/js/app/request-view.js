@@ -14,6 +14,8 @@ import { deleteRequestKey, loadRequestKey } from './store.js';
 import { act, route } from './main.js';
 import { commitMine, keyRequestBlock, partialsMine } from './key-view.js';
 import { duressBlock } from './roles-view.js';
+import { NEARBY_LINK, NEARBY_SERVICE } from '/lib/packages/core/presence.js';
+import { appHash, canReadNearby, readNearby } from './native.js';
 
 let timer = null;
 
@@ -84,7 +86,7 @@ function drillBlock(drill, names) {
 }
 
 /** Whether this person still has to show they are at a weak place. */
-function needsPlace(place, view, mine, strength = 'weak') {
+export function needsPlace(place, view, mine, strength = 'weak') {
   if (place?.strength !== strength || !['open', 'ready'].includes(view.state)) return false;
   return place.who === 'everyone' || (place.who === 'requester') === mine;
 }
@@ -97,17 +99,30 @@ async function shareLocation(secret, view) {
   route();
 }
 
+/** Reads the anchor by Bluetooth, where this phone or browser can; its link opens the confirm screen. */
+function nearbyButton() {
+  const button = h('button#read-nearby', { type: 'button', hidden: true, onclick: async () => {
+    const link = await act('Looking for the anchor', () => readNearby({ service: NEARBY_SERVICE, characteristic: NEARBY_LINK }));
+    const hash = appHash(link);
+    if (!hash?.startsWith('#/here/')) throw new Error('That device is not a Not Just Me anchor');
+    location.hash = hash;
+  } }, 'Read it from the anchor by Bluetooth');
+  canReadNearby().then((yes) => { button.hidden = !yes; });
+  return button;
+}
+
 function presenceForm(secret, view, info) {
   const { anchor } = info.procedure.place;
   const where = info.anchors.find((a) => a.id === anchor)?.name || anchor;
   const code = h('input#presence-code', { required: true, maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
   return h('form.place', { onsubmit: async (e) => {
     e.preventDefault();
-    await act('Sending the code', () => sendStatement(secret, view.digest, { typ: 'notjustme-presence/1', person: view.me, anchor, code: code.value }));
+    await act('Sending the code', () => sendStatement(secret, view.digest, { typ: 'notjustme-presence/1', person: view.me, anchor, code: code.value, via: 'typed' }));
     route();
   } },
   h('label', { for: 'presence-code' }, `Code shown on the anchor at ${where}`), code,
   h('button', { type: 'submit' }, 'Send code'),
+  nearbyButton(),
   h('p.small', null, 'This shows you were where the anchor could be seen, within the last minute.'));
 }
 
