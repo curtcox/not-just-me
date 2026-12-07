@@ -35,6 +35,33 @@ The anchor reads the request's statements from the vault. It counts a code only 
 The vault checks the signature and that the statement is in the person's own name. The anchor checks
 the code.
 
+### Nearby: NFC and Bluetooth (STATUS M1)
+
+In the native app, an anchor also serves its codes nearby, so nobody has to type them. It serves a
+**nearby link**, `https://notjustme.us/app/#/here/<via>/<secret>/<anchor>/<request>/<code>…`, with
+its current code for up to four open requests (`nearbyLink` in `presence.js`). The link changes
+whenever a code does.
+
+- **NFC** (Android anchors): the anchor emulates an NFC Forum Type 4 tag whose NDEF message is the
+  link, using host card emulation (`NearbyTagService`). A phone that taps it opens the link as it
+  would from a sticker: iPhones and Android phones read such tags in the background, so the reading
+  side needs no code. An iPhone cannot emulate a tag, so an iPhone anchor serves by Bluetooth only.
+- **Bluetooth LE** (Android and iPhone anchors): a connectable advertisement for service
+  `b3f1c0de-6e6a-4d6d-9a5b-6e6a6d750001`, whose characteristic `…0002` holds the link in UTF-8. A
+  phone reads it with the `NjmNearby` plugin, or Chrome with Web Bluetooth, from the request screen
+  ("Read it from the anchor by Bluetooth").
+
+The link opens the confirm screen (`frontend/js/app/nearby-view.js`). It names the place and each
+request that needs the person to be seen there, and sends the code only when they press "I am at …".
+The presence statement then carries `via: 'nfc'` or `'ble'` (`'typed'` otherwise). The anchor checks
+it like a typed code.
+
+**What this adds, and what it does not.** A tap needs the phone within a few centimetres, and
+Bluetooth within tens of metres, of the anchor. But the link is only the code the screen shows, so
+a relay (someone at the place passing the link on) defeats both, as it defeats typed codes. `via`
+records how the person said they read the code; nothing proves it. Round-trip timing that could
+bound distance is left for later.
+
 ## 3. Release
 
 When everyone `who` names has been seen (`mustBePresent`), the anchor re-wraps its share to the
@@ -51,5 +78,5 @@ was in the room. Someone there could read the code to them over the phone. The a
   share, but only to the requester's ephemeral key. The other conditions still hold.
 - Anyone who takes the anchor and can sign in as its owner holds the place share. That is one share
   among several.
-- Later work: Bluetooth round-trip timing where browsers allow it, QR codes, and keeping the anchor
-  key behind a platform authenticator.
+- Later work: round-trip timing that bounds distance, QR codes, and keeping the anchor key behind a
+  platform authenticator.

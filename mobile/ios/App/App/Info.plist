@@ -20,6 +20,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Bluetooth finds the Not Just Me anchor kept at a place, and lets this device be one.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID confirms it is you before this phone uses your Not Just Me key.</string>
 	<key>LSRequiresIPhoneOS</key>

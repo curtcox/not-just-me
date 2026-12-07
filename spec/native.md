@@ -105,7 +105,7 @@ the URL's fragment is used, so a notice can move only within the app.
 The web app signs in with DBA's browser SDK, loaded from devicebasedauth.org. In a WebView, that
 SDK's passkeys and storage may not behave as in a browser. **Open:** a native sign-in path from DBA
 (for example, `ASWebAuthenticationSession` and Custom Tabs, or a native SDK). This needs a request
-to DBA (`docs/dba-requests/`), and decides how store reviewers sign in (docs/ops/store-review.md).
+to DBA ([`docs/dba-requests/native-sign-in.md`](../docs/dba-requests/native-sign-in.md)), and decides how store reviewers sign in (docs/ops/store-review.md).
 
 ## 5. Dead man's switches and links
 
@@ -126,6 +126,19 @@ A browser can only remind a person by email or push link. In the apps (`frontend
 - Android's `allowBackup` is off, so the app's storage (the DBA device credential) is not restored
   onto another phone.
 
-## 6. Not yet
+## 6. Anchors nearby
 
-- **Anchors by Bluetooth or NFC** (place-anchor-ble).
+The `NjmNearby` plugin (`mobile/android/…/nearby/`, `mobile/ios/App/App/NjmNearbyPlugin.swift`)
+lets an anchor serve its codes by NFC (Android) and Bluetooth LE, and a phone read them by
+Bluetooth (spec/anchors.md §2):
+
+```
+status()                 -> { serve: boolean, nfc: boolean, read: boolean }
+serve({ nfc, ble })      -> {}          the links to serve, replacing any before
+stop()                   -> {}
+read({ timeout })        -> { link }    the nearest anchor's link
+```
+
+Bluetooth needs Android 12 (`BLUETOOTH_SCAN` with `neverForLocation`, `BLUETOOTH_CONNECT`,
+`BLUETOOTH_ADVERTISE`) or iOS's `NSBluetoothAlwaysUsageDescription`. An iPhone anchor serves only
+while the app is in front, as an anchor's screen is anyway.

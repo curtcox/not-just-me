@@ -148,8 +148,18 @@ function joinView(secret, code) {
   );
 }
 
-/** Shows the screen for the current hash. */
+/**
+ * Shows the screen for the current hash. A screen that was still loading when the hash changed may
+ * draw over the newer one, so if the hash moved meanwhile, route again: the last to finish shows
+ * the current hash.
+ */
 export async function route() {
+  const hash = location.hash;
+  await showRoute();
+  if (location.hash !== hash) await route();
+}
+
+async function showRoute() {
   try {
     const device = await getDevice();
     if (!(await device.ready())) return signInView();

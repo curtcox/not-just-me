@@ -18,6 +18,11 @@ tracking, advertising or analytics, and nothing is sold.
 | FCM registration token | Identifiers, Device ID | Device or other IDs | Notices | Yes |
 | Balance and its entries | Purchases, Purchase History | Financial info, Purchase history | Charging for secrets and notices | Yes. Balance is bought on the web, never in the app |
 
+Bluetooth and NFC are used only to pass an anchor's on-screen codes between devices at a place
+(spec/anchors.md §2), never to find where someone is: Android's Bluetooth scan is declared
+`neverForLocation`. Nothing they carry is stored apart from the presence statement the person
+confirms.
+
 Not collected: contacts, photos, health, browsing history, search history, diagnostics or crash
 data, and audio. Secrets themselves never reach the vault in readable form (D2), and documents are
 encrypted before upload. Neither counts as data the app collects, since nobody but their
