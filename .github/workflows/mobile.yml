@@ -1,0 +1,70 @@
+name: Mobile shells
+# Builds the Capacitor shells (STATUS M1, spec/native.md §1) unsigned, to show they compile. No store
+# upload happens here: releases wait on the web gate (D7). Android builds on changes to the app;
+# iOS needs macOS minutes, so it runs only when started by hand.
+on:
+  push:
+    paths: ['mobile/**', 'frontend/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: Also build the iOS shell (macOS)
+        type: boolean
+        default: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      # SHA-256 object IDs: see ci.yml.
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      # The Capacitor CLI needs Node 24; the rest of the repository runs on 22 and above.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm ci
+        working-directory: mobile
+      - run: node mobile/bundle.mjs
+      - run: npx cap sync android
+        working-directory: mobile
+      - run: ./gradlew --no-daemon assembleDebug
+        working-directory: mobile/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 7
+
+  ios:
+    if: github.event_name == 'workflow_dispatch' && inputs.ios
+    runs-on: macos-15
+    steps:
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm ci
+        working-directory: mobile
+      - run: node mobile/bundle.mjs
+      - run: npx cap sync ios
+        working-directory: mobile
+      - run: >
+          xcodebuild -project App/App.xcodeproj -scheme App -configuration Debug
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build
+        working-directory: mobile/ios

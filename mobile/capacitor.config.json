@@ -1,0 +1,10 @@
+{
+  "appId": "us.notjustme.app",
+  "appName": "Not Just Me",
+  "webDir": "www",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "ios": { "limitsNavigationsToAppBoundDomains": false, "webContentsDebuggingEnabled": false },
+  "plugins": {
+    "FirebaseMessaging": { "presentationOptions": ["alert", "sound"] }
+  }
+}

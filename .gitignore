@@ -9,3 +9,8 @@ _site/
 .DS_Store
 frontend/lib/
 _screenshots/
+mobile/node_modules/
+mobile/www/
+mobile/android/app/src/main/assets/public/
+mobile/android/app/src/main/assets/capacitor.config.json
+mobile/android/app/src/main/assets/capacitor.plugins.json

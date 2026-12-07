@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Not Just Me</string>
+    <string name="title_activity_main">Not Just Me</string>
+    <string name="package_name">us.notjustme.app</string>
+    <string name="custom_url_scheme">us.notjustme.app</string>
+</resources>

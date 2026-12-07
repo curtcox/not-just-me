@@ -12,6 +12,9 @@ They add only what a browser cannot do. Nothing ships to the stores before the w
   The API already allows any origin and never uses cookies; authority comes only from the DBA
   credential and its proof of possession (STATUS K1).
 - Universal links and App Links open `https://notjustme.us/app/…` in the app (STATUS PL6).
+- `mobile/` holds the Capacitor projects (`android/`, `ios/`, `capacitor.config.json`). To build:
+  `node mobile/bundle.mjs`, then in `mobile/`, `npm ci` and `npx cap sync` (the Capacitor CLI
+  needs Node 24), then Android Studio or Xcode. `.github/workflows/mobile.yml` builds both, unsigned.
 - The apps do not sell balance. Balance is managed on the web (master plan phase 8).
 
 ## 2. Leaf keys in hardware
@@ -22,8 +25,8 @@ opened (spec/keys.md §2). In the apps it is made by the `NjmKeys` plugin:
 | | iOS | Android |
 |---|---|---|
 | Where | Secure Enclave | StrongBox, or the TEE where there is none |
-| Key | P-256, `kSecAttrTokenIDSecureEnclave` | P-256, `PURPOSE_AGREE_KEY`, `setIsStrongBoxBacked` |
-| Use needs | `.biometryCurrentSet` or the device passcode | `setUserAuthenticationRequired`, biometric or credential |
+| Key | P-256, CryptoKit `SecureEnclave.P256.KeyAgreement` | P-256, `PURPOSE_AGREE_KEY`, `setIsStrongBoxBacked` (Android 12+) |
+| Use needs | `.biometryCurrentSet` or the device passcode, one prompt per `agree` | `setUserAuthenticationRequired`, biometric or credential, one prompt then 30 s |
 | Gone when | biometrics are re-enrolled, or the app is deleted | the same (`setInvalidatedByBiometricEnrollment`) |
 | Backed up | never | never |
 
@@ -32,6 +35,12 @@ HPKE's decapsulation needs (RFC 9180 §4.1). `packages/core` accepts a recipient
 and that step (`hpke.js` `recipientOf`). Before opening a share, the app lists the share's
 encapsulated keys (`keys.js` `encapsulations`), plus any sealed signing nonces, and asks the plugin
 for all of them at once, behind one biometric prompt. The answers can open only those values.
+
+The plugin lives in the app projects, not as a package: `mobile/ios/App/App/NjmKeysPlugin.swift`
+(registered by `AppViewController`) and
+`mobile/android/app/src/main/java/us/notjustme/keys/NjmKeysPlugin.java` (registered in
+`MainActivity`). Where no hardware key can be made, `status()` says so and the app uses a passkey's
+PRF as on the web.
 
 Plugin interface (JSON over the Capacitor bridge, hex strings):
 

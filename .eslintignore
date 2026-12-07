@@ -2,3 +2,7 @@ node_modules/
 .wrangler/
 _site/
 build-reports/
+mobile/node_modules/
+mobile/www/
+mobile/android/
+mobile/ios/
