@@ -117,10 +117,10 @@ this repository; rules not yet checked are listed separately. Remove an entry wh
   Stripe's fee is absorbed, and fixed costs are not published. Plan: add a top-up fee that covers
   card cost plus fixed costs, and publish the fixed costs.
 - **§4.1.4** Documents are charged once and kept "for as long as its key exists". Secrets whose
-  `paid_until` has passed stay stored unpaid until next used. Plan: owner to decide between
-  time-based rent and a bounded retention per payment.
-- **§4.1.1** Balances live in the service's own CustodianDO, not in tally. Plan: owner to decide on
-  moving them to tally.
+  `paid_until` has passed stay stored unpaid until next used. Plan: charge storage as rent by
+  time, paid ahead per period as HashBin's retention is (§4.1.4, §4.2.3a).
+- **§4.1.1** Balances live in the service's own CustodianDO, not in tally. Plan: migrate them to
+  tally, as the owner scheduled on 2026-12-09, following tally's `docs/ADDING_A_SERVICE.md`.
 - **§3.1.1** No documented self-serve export exists, and the statement keeps only the last 200
   entries (`MAX_ENTRIES = 200`). Plan: add an export endpoint and keep or archive the full ledger.
 - **§4.1.7** The Stripe webhook handles only `checkout.session.*`, so refunds and disputes are never
