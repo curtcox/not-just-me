@@ -1,5 +1,5 @@
 name: Mobile shells
-# Builds the Capacitor shells (STATUS M1, spec/native.md §1) unsigned, to show they compile. No store
+# Builds the Capacitor shells (task M1, spec/native.md §1) unsigned, to show they compile. No store
 # upload happens here: releases wait on the web gate (D7). Android builds on changes to the app;
 # iOS needs macOS minutes, so it runs only when started by hand.
 on:

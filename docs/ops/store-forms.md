@@ -1,4 +1,4 @@
-# Store forms (STATUS M2)
+# Store forms (task M2)
 
 The answers App Store Connect and Play Console ask for, drawn from what the code does. Check each
 against the privacy page (`frontend/privacy.html`) and the code before submitting: if they

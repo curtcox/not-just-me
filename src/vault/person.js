@@ -10,7 +10,7 @@ import { pinMethods } from './duress.js';
 
 const MAX_KEYS = 16;
 const HEX_POINT = /^04[0-9a-f]{128}$/;
-/** Where a native app's leaf key lives (STATUS M1). Claimed by the app until attestation checks it. */
+/** Where a native app's leaf key lives (task M1). Claimed by the app until attestation checks it. */
 export const HARDWARE = ['secure-enclave', 'strongbox', 'tee'];
 const LABEL = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
@@ -95,7 +95,7 @@ export class PersonRecord {
   }
 
   /**
-   * Erases everything this record holds about the person (STATUS M2): name, keys, notice
+   * Erases everything this record holds about the person (task M2): name, keys, notice
    * registrations, PINs and balance. The caller checks first that no secret still needs them.
    * Records of secrets they took part in stay with those secrets, for as long as P8 keeps them.
    */

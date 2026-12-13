@@ -1,5 +1,5 @@
 /**
- * Anchor mode (STATUS W2): an old phone or tablet kept at a place. Pairing gives it its own key for
+ * Anchor mode (task W2): an old phone or tablet kept at a place. Pairing gives it its own key for
  * one secret; in anchor mode it shows a short code for each open request, changed every 15 seconds,
  * and releases the place share once everyone who must be there has typed a fresh code on their own
  * phone (packages/core/src/presence.js).

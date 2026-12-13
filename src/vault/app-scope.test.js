@@ -1,4 +1,4 @@
-// STATUS K1 and K3: an app's DBA credential, limited to chosen secrets through devicebasedauth.org's frame,
+// task K1 and K3: an app's DBA credential, limited to chosen secrets through devicebasedauth.org's frame,
 // may only ask for drills on those secrets and follow or cancel them. Preflight lets the frame call at all.
 import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '@noble/hashes/utils.js';

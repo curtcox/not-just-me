@@ -1,4 +1,4 @@
-// Leaf keys in hardware (STATUS M1): a Secure Enclave or StrongBox key never exports its private
+// Leaf keys in hardware (task M1): a Secure Enclave or StrongBox key never exports its private
 // half, and can only do the Diffie-Hellman step. Every share a software key opens, a recipient made
 // of that step alone opens too, and a wrong step opens nothing.
 import { describe, expect, it } from 'vitest';

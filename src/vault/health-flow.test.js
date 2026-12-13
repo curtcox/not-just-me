@@ -1,4 +1,4 @@
-// Drills and path health (STATUS L4, R9.8): a drill asks each holder to prove it can open its
+// Drills and path health (task L4, R9.8): a drill asks each holder to prove it can open its
 // share, so a dead path is found before the secret is needed (phase 4 exit). Dependency warnings
 // name the people without whom nobody could open the secret (T5).
 import { describe, expect, it } from 'vitest';

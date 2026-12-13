@@ -4,7 +4,7 @@
  *
  *   node scripts/build-status-site.mjs [--out _site] [--reports build-reports]
  *
- * Inputs: STATUS.md, status/decisions.md, status/features.json, todo/master_plan.md,
+ * Inputs: TASKS.md, status/decisions.md, status/features.json, todo/master_plan.md,
  * docs/requirements.md, and, when present, build-reports/checks.json (scripts/collect-checks.mjs),
  * build-reports/live.json (scripts/live-check.mjs) and build-reports/gallery/*.png (Playwright).
  * It never reads production data: only repository files, CI results and public health endpoints.
@@ -33,7 +33,7 @@ export const REPO_URL = 'https://github.com/curtcox/not-just-me';
 
 /** Repository markdown files rendered as pages: path -> page. */
 export const MARKDOWN_PAGES = {
-  'STATUS.md': 'status.html',
+  'TASKS.md': 'status.html',
   'todo/master_plan.md': 'plan.html',
   'status/decisions.md': 'decisions.html',
   'docs/requirements.md': 'requirements.html',
@@ -152,7 +152,7 @@ function overviewPage(data) {
 
 /** @param {any} data */
 function statusPage(data) {
-  return `${phaseTable(data.phases)}${renderMarkdown(data.markdown['STATUS.md'], 'STATUS.md')}`;
+  return `${phaseTable(data.phases)}${renderMarkdown(data.markdown['TASKS.md'], 'TASKS.md')}`;
 }
 
 /** @param {any} data */
@@ -219,7 +219,7 @@ function readJson(path) {
  */
 export function loadData({ root, reports }) {
   const markdown = Object.fromEntries(Object.keys(MARKDOWN_PAGES).map((path) => [path, readFileSync(join(root, path), 'utf8')]));
-  const phases = parseStatus(markdown['STATUS.md']);
+  const phases = parseStatus(markdown['TASKS.md']);
   const features = JSON.parse(readFileSync(join(root, 'status/features.json'), 'utf8'));
   const history = readJson(join(reports, 'live.json'))?.history || [];
   const galleryDir = join(reports, 'gallery');

@@ -1,4 +1,4 @@
-// The native apps' hardware leaf keys (STATUS M1, spec/native.md §2), with a stand-in for the shell:
+// The native apps' hardware leaf keys (task M1, spec/native.md §2), with a stand-in for the shell:
 // two custodians keep their keys in "hardware" that only answers the Diffie-Hellman step, and their
 // shares still open a secret with the owner, who uses a passkey on the web.
 import { test, expect } from '@playwright/test';

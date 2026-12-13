@@ -1,4 +1,4 @@
-// Procedure changes end to end (STATUS L1, D10, P4): every weakening path is delayed, announced and
+// Procedure changes end to end (task L1, D10, P4): every weakening path is delayed, announced and
 // can be vetoed; removing an approver cannot be vetoed by that approver alone; strengthening needs
 // no wait. Real DBA credentials from a fake issuer, records over memory storage.
 import { describe, expect, it } from 'vitest';

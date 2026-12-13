@@ -1,4 +1,4 @@
-// The phase 2 exit test (STATUS V4), and the time witness in the app (W1). Three people in three browser contexts. The owner creates a
+// The phase 2 exit test (task V4), and the time witness in the app (W1). Three people in three browser contexts. The owner creates a
 // secret, invites two custodians and locks it with "at least 2 of us"; the owner asks to reveal it,
 // the other two approve, and the owner reveals it. Each context has a virtual WebAuthn authenticator
 // with PRF, and signs in with a test device from the fake DBA issuer.

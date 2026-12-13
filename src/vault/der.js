@@ -1,5 +1,5 @@
 /**
- * Just enough DER and X.509 to check attestation certificates (STATUS M1, spec/native.md §2): reads
+ * Just enough DER and X.509 to check attestation certificates (task M1, spec/native.md §2): reads
  * tag-length-value nodes, certificates and their extensions, and verifies one certificate's signature
  * with its issuer's key through WebCrypto (ECDSA P-256 and P-384, RSA PKCS#1 v1.5).
  */

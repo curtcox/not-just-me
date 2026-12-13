@@ -1,4 +1,4 @@
-// The native shells' bundle runs (STATUS M1, spec/native.md §1): served from another origin, as
+// The native shells' bundle runs (task M1, spec/native.md §1): served from another origin, as
 // Capacitor serves it, it sends every call to the pinned vault origin under its own policy.
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';

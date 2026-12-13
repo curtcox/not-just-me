@@ -1,6 +1,6 @@
 # Keys used in place
 
-**Draft** (STATUS U1–U4). A key that is *used in place* (D4) is never revealed: it decrypts or signs
+**Draft** (task U1–U4). A key that is *used in place* (D4) is never revealed: it decrypts or signs
 under its procedure, and nobody (no person, device, server or company) ever holds the whole key.
 
 Implemented by:

@@ -1,5 +1,5 @@
 /**
- * The balance's API handlers (STATUS PL1): the public price list, a person's balance and recent
+ * The balance's API handlers (task PL1): the public price list, a person's balance and recent
  * entries, a Stripe Checkout session to add to it, and Stripe's webhook, which credits a paid session
  * once. Merged into VAULT_HANDLERS (src/vault/service.js).
  */

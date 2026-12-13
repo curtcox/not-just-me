@@ -1,5 +1,5 @@
 /**
- * Prepaid balance (STATUS PL1, R10.7, P7, decision P10). Amounts are integer micro-dollars
+ * Prepaid balance (task PL1, R10.7, P7, decision P10). Amounts are integer micro-dollars
  * (1 USD = 1,000,000), as in devicebasedauth.org. Costs are paid in advance from the payer's balance;
  * a lack of balance only refuses things that cost money (new secrets, documents, paid notices) and
  * never lets a request through, blocks an approval, or destroys a secret (P7).

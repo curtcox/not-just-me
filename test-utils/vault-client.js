@@ -118,7 +118,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return statement(who, id, digest, { typ: 'notjustme-contribution/1', holder: `person:${view.me}`, contributions });
   }
 
-  /** In a drill, a holder proves it can open each of its shares (STATUS L4). */
+  /** In a drill, a holder proves it can open each of its shares (task L4). */
   async function prove(who, id, digest, view, { secretKey = who.leaf.secretKey } = {}) {
     const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
     const group = (await who.call('GET', `/api/v1/secrets/${id}`)).body.type === 'signing-key' ? 'ed25519' : 'p256';

@@ -14,7 +14,7 @@
     "test:e2e": "playwright test",
     "test:python": "python3 -m unittest discover -s impl/python -v",
     "check:file-sizes": "node scripts/check-file-sizes.mjs",
-    "status": "grep -E '\u2b1c|\ud83d\udfe8|\u26d4' STATUS.md",
+    "status": "tasklines next --limit 0",
     "status-site": "node scripts/build-status-site.mjs",
     "live-check": "node scripts/live-check.mjs",
     "prepare": "node scripts/install-git-hooks.mjs",
@@ -30,6 +30,7 @@
     "@playwright/test": "1.57.0",
     "eslint": "8.57.1",
     "marked": "18.4.0",
+    "todo": "github:curtcox/todo#v0.1.0",
     "vite": "8.3.8",
     "vitest": "5.0.3",
     "wrangler": "4.153.0"

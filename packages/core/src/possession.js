@@ -1,5 +1,5 @@
 /**
- * Proof that a holder can open its share, without showing it (STATUS L4, R9.8). A drill asks every
+ * Proof that a holder can open its share, without showing it (task L4, R9.8). A drill asks every
  * holder for one, so a path that no longer works (a lost key, a share that does not open) is found
  * before the secret is needed.
  *

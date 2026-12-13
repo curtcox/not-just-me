@@ -112,7 +112,7 @@ export function importSeed(seed) {
   return { scalar: scalar % L, publicKey: pointBytes };
 }
 
-// ---- Signing through the vault as coordinator (STATUS U2, spec/inplace.md §3) -------------------
+// ---- Signing through the vault as coordinator (task U2, spec/inplace.md §3) -------------------
 
 const NONCE_INFO = utf8ToBytes('notjustme-nonces/1');
 const nonceAad = ({ secret, digest, path }) => utf8ToBytes(JSON.stringify(['notjustme-nonces/1', secret, digest, path]));

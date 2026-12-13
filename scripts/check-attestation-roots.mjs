@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Compares the attestation roots in src/vault/attestation-roots.js with what Google and Apple
- * publish (STATUS M1, spec/native.md §2). Exits 1 if they differ, printing each published root's
+ * publish (task M1, spec/native.md §2). Exits 1 if they differ, printing each published root's
  * subject, dates and SHA-256 fingerprint, and the line to put in the file. With --write it rewrites
  * the file; review the diff before committing it.
  *

@@ -1,5 +1,5 @@
 """A second, independent implementation of Not Just Me's request evaluator, request lifecycle and
-audit-chain checker (R8.7, STATUS PL4).
+audit-chain checker (R8.7, task PL4).
 
 It is written from the specification (spec/procedure.md, spec/requests.md, packages/core's
 documented rules), shares no code with packages/core, and uses only the Python standard library. It

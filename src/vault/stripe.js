@@ -1,5 +1,5 @@
 /**
- * Stripe, for topping up a prepaid balance (STATUS PL1): Checkout sessions, and the webhook that
+ * Stripe, for topping up a prepaid balance (task PL1): Checkout sessions, and the webhook that
  * credits a paid one. Card details never reach the vault: Stripe's own page takes them.
  *
  * Secrets: STRIPE_SECRET_KEY (a restricted key with Checkout Sessions: write) and

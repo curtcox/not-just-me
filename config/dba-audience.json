@@ -1,5 +1,5 @@
 {
-  "$comment": "The DBA audiences for notjustme.us (STATUS F5), registered with scripts/register-audience.mjs. DBA requires each audience to have its own namespace, so staging uses notjustme-staging. Approving and managing require gates and never pass on timeout (fail_open: false), the vault's floor under every approver's own gates (docs/requirements.md §2.3).",
+  "$comment": "The DBA audiences for notjustme.us (task F5), registered with scripts/register-audience.mjs. DBA requires each audience to have its own namespace, so staging uses notjustme-staging. Approving and managing require gates and never pass on timeout (fail_open: false), the vault's floor under every approver's own gates (docs/requirements.md §2.3).",
   "production": {
     "name": "notjustme.us",
     "namespace": "notjustme",

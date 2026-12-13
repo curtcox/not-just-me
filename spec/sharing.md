@@ -1,6 +1,6 @@
 # Secret sharing over a procedure (`notjustme-sharing/1`)
 
-**Draft** (STATUS S6). Implemented by `packages/core/src/sharing.js`.
+**Draft** (task S6). Implemented by `packages/core/src/sharing.js`.
 
 ## 1. Field
 
@@ -53,7 +53,7 @@ every implementation picks the same leaves and weights from the same set (the ve
 - **One holder counts once** is enforced earlier, by procedure validation (`spec/procedure.md` §2).
   Without it, a holder at two leaves could satisfy two children.
 
-## 6. Re-sharing (STATUS L2)
+## 6. Re-sharing (task L2)
 
 A change of procedure (spec/changes.md §2) moves the data key to the new procedure without anyone
 rebuilding it, when neither procedure has a time witness or an anchor. Implemented by

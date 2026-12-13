@@ -157,7 +157,7 @@ function evaluateVectors() {
   });
 }
 
-/** More cases, so that a second implementation is checked on every condition (R8.7, STATUS PL4). */
+/** More cases, so that a second implementation is checked on every condition (R8.7, task PL4). */
 function moreEvaluateCases(evidence) {
   const two = { threshold: 2, of: people('me', 'wife', 'brother') };
   const plain = { ...evidence, place: undefined };

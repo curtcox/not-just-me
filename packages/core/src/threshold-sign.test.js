@@ -77,7 +77,7 @@ describe('threshold Ed25519 signing over a procedure (spike S3)', () => {
   });
 });
 
-describe('signing keys dealt verifiably (STATUS U2, U3)', () => {
+describe('signing keys dealt verifiably (task U2, U3)', () => {
   it('signs with shares of an imported Ed25519 key, checking signers against the commitments', async () => {
     const { commitmentsToJson, dealVerifiable, GROUPS } = await import('./vss.js');
     const { importSeed, verifyingSharesFrom } = await import('./threshold-sign.js');

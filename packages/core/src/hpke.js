@@ -81,7 +81,7 @@ export function seal(recipientPublicKey, plaintext, { info = EMPTY, aad = EMPTY,
 }
 
 /**
- * A recipient whose private key may live in hardware (STATUS M1): its public key, and the
+ * A recipient whose private key may live in hardware (task M1): its public key, and the
  * Diffie-Hellman step alone, which returns the shared point's x-coordinate (32 bytes) for a
  * sender's encapsulated key. Secure Enclave and StrongBox keys can do this step but never export
  * the private key. A plain secret key is turned into one here.

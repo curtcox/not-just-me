@@ -1,6 +1,6 @@
 /**
  * The procedure builder with its plain-language preview (R2.7). It locks a secret's first version,
- * and, filled in from the procedure in force, proposes a change to it (STATUS L1).
+ * and, filled in from the procedure in force, proposes a change to it (task L1).
  */
 import { describeProcedure, validateProcedure } from '/lib/packages/core/procedure.js';
 import { classifyChange, requiredWaitDays } from '/lib/packages/core/changes.js';
@@ -79,7 +79,7 @@ function placeControls(update, anchors, initial) {
   };
 }
 
-/** A dead man's switch: only after someone has not checked in for a while (STATUS W3). */
+/** A dead man's switch: only after someone has not checked in for a while (task W3). */
 function livenessControls(custodians, initial) {
   const on = h('input#live-on', { type: 'checkbox', checked: !!initial });
   const person = h('select#live-person', { 'aria-label': 'Who must have gone quiet' }, custodians.map((c) => h('option', { value: c.id, selected: initial?.person === c.id }, c.name)));

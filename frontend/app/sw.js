@@ -1,4 +1,4 @@
-// Shows Not Just Me notices (STATUS V3). Messages arrive encrypted to this browser; they hold only a
+// Shows Not Just Me notices (task V3). Messages arrive encrypted to this browser; they hold only a
 // short line and the request's address in the app.
 self.addEventListener('push', (event) => {
   let message = { title: 'Not Just Me', body: 'Something needs your attention', url: '/app/' };

@@ -1,6 +1,6 @@
 /**
- * Notices on this device by Web Push (STATUS V3): a service worker shows them, and the vault sends
- * them encrypted to this browser. In the native apps, by FCM instead (STATUS M1, spec/native.md §3).
+ * Notices on this device by Web Push (task V3): a service worker shows them, and the vault sends
+ * them encrypted to this browser. In the native apps, by FCM instead (task M1, spec/native.md §3).
  */
 import { h } from './dom.js';
 import { api, vaultOrigin } from './session.js';

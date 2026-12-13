@@ -1,5 +1,5 @@
 /**
- * Web Push notices to custodians' browsers (STATUS V3, R10.2), ported from devicebasedauth.org
+ * Web Push notices to custodians' browsers (task V3, R10.2), ported from devicebasedauth.org
  * (src/services/push.js at commit 2c4237c). Messages are encrypted to the browser (RFC 8291,
  * aes128gcm per RFC 8188), so the push service sees only their size and timing, and signed with the
  * vault's VAPID key (RFC 8292, the Worker secret PUSH_VAPID_KEY). Each person may register a few

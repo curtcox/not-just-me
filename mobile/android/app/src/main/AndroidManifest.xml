@@ -22,7 +22,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- App Links (STATUS PL6): notjustme.us/app/ opens here, verified by /.well-known/assetlinks.json. -->
+            <!-- App Links (task PL6): notjustme.us/app/ opens here, verified by /.well-known/assetlinks.json. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

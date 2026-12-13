@@ -1,5 +1,5 @@
 /**
- * The public pages on notjustme.us (STATUS PL2) say what the code does: prices, top-up limits,
+ * The public pages on notjustme.us (task PL2) say what the code does: prices, top-up limits,
  * change waits and duress hold come from the same constants the vault uses.
  */
 import { readFileSync } from 'node:fs';

@@ -1,7 +1,7 @@
 # Request to DBA: device-signed statements over a caller's digest (G6)
 
 Draft for device-based-auth's `status/backlog.md` and a `todo/` plan. It is filed by the owner, who
-works on both repositories (STATUS F5). The gap G6 is defined in
+works on both repositories (task F5). The gap G6 is defined in
 [`docs/requirements.md`](../requirements.md) §5.
 
 ## Need

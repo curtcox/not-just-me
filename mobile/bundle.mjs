@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bundles the web app into the native shells (STATUS M1, spec/native.md §1): copies frontend/ (after
+ * Bundles the web app into the native shells (task M1, spec/native.md §1): copies frontend/ (after
  * scripts/build-frontend.mjs) into mobile/www, which Capacitor serves inside the app, and pins the
  * vault's origin. The app page gets
  *   - <meta name="njm-origin">, which vaultOrigin() sends every API call to, and

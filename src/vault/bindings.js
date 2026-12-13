@@ -1,5 +1,5 @@
 /**
- * Bindings (STATUS L3, R6, D8). A share for a person-level leaf goes to every key the person has, so
+ * Bindings (task L3, R6, D8). A share for a person-level leaf goes to every key the person has, so
  * it is *transferable*: a new key receives it from the next version, once the key's announcement
  * has waited TRANSFER_DELAY_MS (R6.5). A leaf bound to a key label (`person:x#phone`) is
  * *non-transferable* when that key is device-bound: labels are never reused, even after a key is

@@ -19,7 +19,7 @@ ENVIRONMENT = "production"
 # The family launch is invite-only (D5): FOUNDERS (a GitHub variable, passed with --var) and anyone
 # who has accepted an invitation may create secrets.
 SIGNUP = "invite"
-# Prepaid balance (STATUS PL1, src/vault/billing.js): off during the family launch, which the owner
+# Prepaid balance (task PL1, src/vault/billing.js): off during the family launch, which the owner
 # funds (P7). Set BILLING = "on" for the public launch, once Stripe is set up (docs/ops/setup.md §4).
 # STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are Worker secrets; SPONSORED is a GitHub variable.
 

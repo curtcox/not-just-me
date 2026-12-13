@@ -1,5 +1,5 @@
 /**
- * Dead man's switches in the native apps (STATUS M1, spec/native.md §5). For each secret whose
+ * Dead man's switches in the native apps (task M1, spec/native.md §5). For each secret whose
  * procedure watches this person (`liveness`), the app
  *   - schedules reminders on the phone itself, a week and a day before the switch could let the secret
  *     be used, which arrive even when the vault cannot reach the phone, and

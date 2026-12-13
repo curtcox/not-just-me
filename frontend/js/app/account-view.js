@@ -1,5 +1,5 @@
 /**
- * Deleting your account (STATUS M2): from the home screen, on the web and in the apps. The vault
+ * Deleting your account (task M2): from the home screen, on the web and in the apps. The vault
  * refuses while any secret you are in still needs you, so nobody loses a secret this way, and asks
  * again before giving up a balance.
  */

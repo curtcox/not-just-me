@@ -1,5 +1,5 @@
 /**
- * Keys used in place (STATUS U1–U4, spec/inplace.md): generating a key together, documents kept
+ * Keys used in place (task U1–U4, spec/inplace.md): generating a key together, documents kept
  * under a decryption key, and signing with a signing key. Nobody's browser ever holds the whole key.
  */
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';

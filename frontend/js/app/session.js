@@ -137,7 +137,7 @@ export async function api(method, path, { body, nonce, headers = {} } = {}) {
  * @param {string} secret
  * @param {string} digest
  * @param {Record<string, any>} fields typ and its members
- * @param {{pin?: string}} [options] the approval PIN, once the person has set PINs (STATUS PL3)
+ * @param {{pin?: string}} [options] the approval PIN, once the person has set PINs (task PL3)
  */
 export async function sendStatement(secret, digest, fields, { pin } = {}) {
   const cfg = await getConfig();

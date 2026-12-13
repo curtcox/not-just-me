@@ -1,4 +1,4 @@
-// Prepaid balance (STATUS PL1): price floors, Stripe signatures, and the rule that a lack of balance
+// Prepaid balance (task PL1): price floors, Stripe signatures, and the rule that a lack of balance
 // only refuses what costs money (P7).
 import { describe, expect, it } from 'vitest';
 import { hmac } from '@noble/hashes/hmac.js';

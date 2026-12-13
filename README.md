@@ -14,7 +14,7 @@ Android apps.
 | | |
 |-|-|
 | Plan | [todo/master_plan.md](todo/master_plan.md) |
-| Status | [STATUS.md](STATUS.md) |
+| Status | [TASKS.md](TASKS.md) |
 | Decisions | [status/decisions.md](status/decisions.md) |
 | Requirements | [docs/requirements.md](docs/requirements.md) |
 | Build and status site | https://curtcox.github.io/not-just-me/ |

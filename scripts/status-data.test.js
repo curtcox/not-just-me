@@ -17,18 +17,17 @@ import {
   webGate,
 } from './status-data.mjs';
 
-const STATUS = `# Status
+const STATUS = `# Work
 ## Phase 0: foundations
-| ID | Item | State |
-|----|------|-------|
-| F1 | Lint | ✅ |
-| F2 | CI | 🟨 |
+- [x] Lint ^F1
+  A note, not a row.
+- [/] CI ^F2 who:curt
+  - [ ] A part, not a row ^F2a
 ## Other heading
-| X1 | not a phase row | ⬜ |
+- [ ] not a phase row ^X1
 ## Phase 1: spec
-| ID | Item | State |
-|----|------|-------|
-| S1 | Spike | ⛔ |
+- [ ] Spike ^S1 after:F2
+- [-] Dropped ^S9
 `;
 
 describe('parseStatus', () => {
@@ -36,12 +35,12 @@ describe('parseStatus', () => {
     const phases = parseStatus(STATUS);
     expect(phases.map((p) => [p.number, p.title, p.rows.map((r) => `${r.id}${r.state}`)])).toEqual([
       [0, 'foundations', ['F1✅', 'F2🟨']],
-      [1, 'spec', ['S1⛔']],
+      [1, 'spec', ['S1⬜']],
     ]);
   });
 
-  it('parses the real STATUS.md into phases 0–8 with rows', () => {
-    const phases = parseStatus(readFileSync('STATUS.md', 'utf8'));
+  it('parses the real TASKS.md into phases 0–8 with rows', () => {
+    const phases = parseStatus(readFileSync('TASKS.md', 'utf8'));
     expect(phases.map((p) => p.number)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(phases.every((p) => p.rows.length > 0)).toBe(true);
     expect(phases.flatMap((p) => p.rows.map((r) => r.id))).toContain('PL8');
@@ -97,7 +96,7 @@ describe('webGate', () => {
   });
 
   it('is unmet on the real repository today, item by item', () => {
-    const phases = parseStatus(readFileSync('STATUS.md', 'utf8'));
+    const phases = parseStatus(readFileSync('TASKS.md', 'utf8'));
     const matrix = JSON.parse(readFileSync('status/features.json', 'utf8'));
     const gate = webGate({ phases, features: matrix, history: [], decisions: readFileSync('status/decisions.md', 'utf8'), drills: readFileSync('docs/ops/family-drill.md', 'utf8') });
     expect(gate).toHaveLength(6);
@@ -137,15 +136,15 @@ describe('reports', () => {
 });
 
 describe('rendering helpers', () => {
-  const pages = { 'STATUS.md': 'status.html', 'status/decisions.md': 'decisions.html' };
+  const pages = { 'TASKS.md': 'status.html', 'status/decisions.md': 'decisions.html' };
   const repo = 'https://github.com/o/r';
 
   it('rewrites links to rendered pages or GitHub, leaving absolute links alone', () => {
-    expect(rewriteLink('../STATUS.md', 'todo/master_plan.md', pages, repo)).toBe('status.html');
+    expect(rewriteLink('../TASKS.md', 'todo/master_plan.md', pages, repo)).toBe('status.html');
     expect(rewriteLink('../status/decisions.md#decided', 'docs/requirements.md', pages, repo)).toBe('decisions.html#decided');
     expect(rewriteLink('spec/frame.md', 'AGENTS.md', pages, repo)).toBe('https://github.com/o/r/blob/main/spec/frame.md');
-    expect(rewriteLink('https://notjustme.us', 'STATUS.md', pages, repo)).toBe('https://notjustme.us');
-    expect(rewriteLink('#x', 'STATUS.md', pages, repo)).toBe('#x');
+    expect(rewriteLink('https://notjustme.us', 'TASKS.md', pages, repo)).toBe('https://notjustme.us');
+    expect(rewriteLink('#x', 'TASKS.md', pages, repo)).toBe('#x');
   });
 
   it('makes GitHub-style anchors and escapes HTML', () => {

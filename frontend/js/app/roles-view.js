@@ -1,5 +1,5 @@
 /**
- * Duress answers and role hand-off in the app (STATUS PL3, spec/requests.md §8, spec/changes.md §5):
+ * Duress answers and role hand-off in the app (task PL3, spec/requests.md §8, spec/changes.md §5):
  * setting the two approval PINs, choosing who hears about a duress answer on a secret, the alert an
  * alerted custodian sees on a request, and handing a role to another custodian for a while.
  */

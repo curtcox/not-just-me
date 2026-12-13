@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Registers (or updates) the notjustme.us audience at devicebasedauth.org (STATUS F5).
+ * Registers (or updates) the notjustme.us audience at devicebasedauth.org (task F5).
  *
  *   DBA_API_KEY=dbak_… node scripts/register-audience.mjs --env production [--dry-run] [--update]
  *

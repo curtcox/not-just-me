@@ -4,7 +4,7 @@
  * the public key. Using a share asks the same authenticator again: the private key exists only in
  * memory while the share is unwrapped and re-wrapped.
  *
- * In the native apps the leaf key is made in the Secure Enclave or StrongBox instead (STATUS M1,
+ * In the native apps the leaf key is made in the Secure Enclave or StrongBox instead (task M1,
  * spec/native.md §2): its private half never exists outside the hardware.
  */
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';

@@ -1,4 +1,4 @@
-// Duress answers and role hand-off (STATUS PL3, P6, T8, T15), end to end through the router.
+// Duress answers and role hand-off (task PL3, P6, T8, T15), end to end through the router.
 import { describe, expect, it } from 'vitest';
 import { world } from '../../test-utils/vault-world.js';
 import { replacePerson } from '../../packages/core/src/procedure.js';

@@ -1,6 +1,6 @@
 # Owner setup for phase 0
 
-Steps only the owner can do: they need accounts, payment or credentials. Each names the STATUS row it
+Steps only the owner can do: they need accounts, payment or credentials. Each names the task it
 finishes. Nothing here puts a secret in the repository. Cloudflare tokens and the DBA API key go into
 GitHub environment secrets or your own shell.
 
@@ -42,7 +42,7 @@ GitHub environment secrets or your own shell.
    openssl rand -hex 32 | npx wrangler secret put VAULT_HPKE_SECRET
    ```
 
-6. Give each Worker a **VAPID key** for Web Push notices (STATUS V3): a private P-256 key as a JWK.
+6. Give each Worker a **VAPID key** for Web Push notices (task V3): a private P-256 key as a JWK.
    Without it the app works, but nobody hears about requests.
 
    ```bash
@@ -51,7 +51,7 @@ GitHub environment secrets or your own shell.
 
    Repeat without `--env staging` for production, with a new key.
 
-7. Create the **document buckets** (STATUS U4, spec/inplace.md §5) in account A, which hold only
+7. Create the **document buckets** (task U4, spec/inplace.md §5) in account A, which hold only
    documents' ciphertext. Add *Workers R2 Storage: Edit* to the account A token, then:
 
    ```bash
@@ -68,7 +68,7 @@ GitHub environment secrets or your own shell.
 9. Run **Deploy production** on `main` and approve it. It refuses unless staging already serves the
    same commit. The holding page is then live at https://notjustme.us.
 
-10. **The time witness** (STATUS W1) runs in account B on `workers.dev`:
+10. **The time witness** (task W1) runs in account B on `workers.dev`:
    - In GitHub, create environments `witness-staging` and `witness-production` (the latter with
      **required reviewers: you**), each with secret `CLOUDFLARE_WITNESS_API_TOKEN` (the account B
      token). Set the variable `CLOUDFLARE_WITNESS_ACCOUNT_ID` to the account B id.
@@ -179,5 +179,5 @@ attest as `appattestdevelop`. The vault refuses those unless the Worker has
 ## When everything is done
 
 The status site's Environments table shows production and staging up, with the deployed commit.
-Mark F3, F4 and F5 ✅ in STATUS.md. From then on, changes to production follow
+Tick F3, F4 and F5 in TASKS.md. From then on, changes to production follow
 [`runbooks.md`](runbooks.md), and the family drill is [`family-drill.md`](family-drill.md).

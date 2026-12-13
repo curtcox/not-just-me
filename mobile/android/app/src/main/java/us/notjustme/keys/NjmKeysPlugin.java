@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
 import javax.crypto.KeyAgreement;
 
 /**
- * Leaf keys in StrongBox, or the TEE where there is none (STATUS M1, spec/native.md §2). A key is a
+ * Leaf keys in StrongBox, or the TEE where there is none (task M1, spec/native.md §2). A key is a
  * P-256 key-agreement key in the Android Keystore, usable for 30 seconds after the person's strong
  * biometrics or device credential, invalidated if biometrics are re-enrolled, and never exported.
  * The app gets its public key and the Diffie-Hellman step, never the private key.

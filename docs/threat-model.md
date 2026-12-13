@@ -1,6 +1,6 @@
 # Threat model
 
-STATUS S7. This expands master plan §4. Requirement, tension and decision IDs are defined in
+task S7. This expands master plan §4. Requirement, tension and decision IDs are defined in
 [`requirements.md`](requirements.md) and [`../status/decisions.md`](../status/decisions.md). The
 owner reviews this document before phase 1 closes. It changes whenever a design choice moves a row.
 

@@ -1,4 +1,4 @@
-// Rotation and destruction (STATUS L4, R1.6, R1.7): a new value under the same procedure once
+// Rotation and destruction (task L4, R1.6, R1.7): a new value under the same procedure once
 // approved as a use; destruction only after an announced 7-day wait anyone can veto, and final.
 import { describe, expect, it } from 'vitest';
 import { world } from '../../test-utils/vault-world.js';

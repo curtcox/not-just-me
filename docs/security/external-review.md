@@ -1,4 +1,4 @@
-# External security review (STATUS PL5)
+# External security review (task PL5)
 
 The public launch waits for an independent review of the design and code. The owner chooses and
 engages the reviewer. This page is what to give them, what to ask, and how to record the result.
@@ -58,7 +58,7 @@ Out of scope: devicebasedauth.org itself (its verifier is vendored, unchanged, i
 ## Recording the result
 
 Add each finding to `review-log.md` with the next `N` number, marked "(external)", with its
-severity in this log's terms. Mark PL5 done in STATUS.md once every high and critical finding is
+severity in this log's terms. Tick PL5 in TASKS.md once every high and critical finding is
 fixed, each with a commit and a test, and link the reviewer's report (or a summary, if the report is
 private) from here.
 

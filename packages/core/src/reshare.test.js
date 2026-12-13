@@ -69,7 +69,7 @@ describe('re-sharing without reconstruction', () => {
   });
 });
 
-describe('distributed key generation (STATUS U3)', () => {
+describe('distributed key generation (task U3)', () => {
   it('sums parts from every contributor into a key nobody held, shared over the procedure', async () => {
     const { generatePart, checkGenerated, combineGenerated } = await import('./reshare.js');
     const { generateKeyPair } = await import('./hpke.js');

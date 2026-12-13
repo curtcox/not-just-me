@@ -1,6 +1,6 @@
 # Procedure format (`notjustme-procedure/1`)
 
-**Draft** (STATUS S6). Implemented by `packages/core/src/procedure.js`. Vectors:
+**Draft** (task S6). Implemented by `packages/core/src/procedure.js`. Vectors:
 `spec/vectors/procedure.json`.
 
 A **procedure** says what it takes to use a secret. It has two parts:

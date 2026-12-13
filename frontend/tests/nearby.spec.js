@@ -1,4 +1,4 @@
-// Anchors nearby (STATUS M1, spec/anchors.md §2): an anchor in the app serves its codes as a link by
+// Anchors nearby (task M1, spec/anchors.md §2): an anchor in the app serves its codes as a link by
 // NFC and Bluetooth. A tapped phone opens the link like any other, and the person confirms they are
 // there; a phone can also read it by Bluetooth. The anchor checks the code as if it were typed.
 import { test, expect } from '@playwright/test';

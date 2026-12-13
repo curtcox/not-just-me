@@ -34,11 +34,11 @@ async function peopleKeys(deps, accounts) {
 }
 
 /**
- * Whether an account may create secrets (D5, STATUS FL1). With SIGNUP=invite, the family launch is
+ * Whether an account may create secrets (D5, task FL1). With SIGNUP=invite, the family launch is
  * invite-only: the accounts in FOUNDERS (comma-separated DBA account ids), and anyone who has
  * accepted an invitation, may create secrets. Anyone may accept an invitation. SIGNUP=closed stops
  * all new secrets during an incident (docs/ops/runbooks.md §5); existing ones keep working.
- * SIGNUP=open lets anyone create secrets (STATUS PL7), but only while BILLING=on: an open service
+ * SIGNUP=open lets anyone create secrets (task PL7), but only while BILLING=on: an open service
  * that charges nothing would let strangers spend the owner's money, so without billing it stays
  * invite-only.
  * @param {Record<string, any>} env
@@ -91,7 +91,7 @@ export const VAULT_HANDLERS = {
   },
   'me-pins': async ({ auth, body, deps }) => deps.person(auth.account).setPins(auth.account, body || {}, Date.now()),
   'secret-duress': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).setDuressAlert(auth.account, body?.alert),
-  // Deleting an account (STATUS M2, store rules) never strands a secret: it waits until the person
+  // Deleting an account (task M2, store rules) never strands a secret: it waits until the person
   // has left every secret that is not destroyed, and confirms that any balance left is given up.
   'me-delete': async ({ auth, body, deps }) => {
     const person = deps.person(auth.account);
@@ -116,7 +116,7 @@ export const VAULT_HANDLERS = {
     check(keys, 503, 'not_configured', 'Notices by Web Push are not configured');
     return { public_key: keys.publicKey };
   },
-  // A browser registers its Web Push subscription; a native app its FCM token (STATUS M1).
+  // A browser registers its Web Push subscription; a native app its FCM token (task M1).
   'me-push-add': async ({ auth, body, deps, env }) => deps.person(auth.account).addSubscription(auth.account, body?.native ? cleanNativeToken(body.native) : cleanSubscription(body?.subscription, env), auth.device),
   'me-push-remove': async ({ auth, params, deps }) => deps.person(auth.account).removeSubscription(auth.account, params.sid),
   // A new key is announced on every secret its owner belongs to (R6.5); a disabled one stops at once (R6.7).
@@ -222,7 +222,7 @@ export const VAULT_HANDLERS = {
   'request-list': async ({ auth, params, deps }) => ({ requests: await deps.secret(secretId(params)).listRequests(auth.account) }),
   'request-open': async ({ auth, params, body, deps, env, defer }) => {
     // An app (secret-scoped credential) may open drills only: nothing is released to it, and approvers cannot
-    // yet see which app asks (STATUS K2) or approve a reveal into another origin (K5).
+    // yet see which app asks (task K2) or approve a reveal into another origin (K5).
     check(!auth.scoped || body?.kind === 'drill', 403, 'app_drill_only', 'An app may only ask for a drill');
     const view = await deps.secret(secretId(params)).open(auth.account, auth.device, body || {});
     defer(notify(env, deps, params.id, view.digest, 'opened'));

@@ -1,5 +1,5 @@
 /**
- * Presence at a place, witnessed by an anchor device (STATUS W2). The anchor (an old phone or tablet
+ * Presence at a place, witnessed by an anchor device (task W2). The anchor (an old phone or tablet
  * kept at the place) shows a short code for each open request, changed every few seconds. The person
  * who must be there types it on their own phone, which signs it as a `notjustme-presence/1`
  * statement. The anchor releases its place share only when every person the procedure names has sent

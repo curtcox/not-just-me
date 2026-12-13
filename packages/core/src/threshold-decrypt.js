@@ -1,5 +1,5 @@
 /**
- * Threshold decryption (STATUS U1, spec/inplace.md §2). A decryption key is a secret whose data key
+ * Threshold decryption (task U1, spec/inplace.md §2). A decryption key is a secret whose data key
  * is used in place as a P-256 private key: its public key is the dealing's root commitment s·G
  * (spec/keys.md §6), so anyone can encrypt to it, and nobody ever holds s.
  *

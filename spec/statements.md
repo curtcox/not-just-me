@@ -1,6 +1,6 @@
 # Requests and statements
 
-**Draft** (STATUS S6). Implemented by `packages/core/src/statements.js`. Vectors:
+**Draft** (task S6). Implemented by `packages/core/src/statements.js`. Vectors:
 `spec/vectors/statements.json`.
 
 ## 1. Request

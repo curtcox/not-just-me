@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 /**
- * The anchor as an NFC tag (STATUS M1, spec/anchors.md §2): an NFC Forum Type 4 Tag, emulated with
+ * The anchor as an NFC tag (task M1, spec/anchors.md §2): an NFC Forum Type 4 Tag, emulated with
  * host card emulation, whose NDEF message is one URI record, the anchor's current nearby link. Any
  * phone that taps it opens the link, as it would from a sticker. While the anchor serves nothing, the
  * tag has no NDEF file.

@@ -1,5 +1,5 @@
 /**
- * Hardware attestation challenges (STATUS M1, spec/native.md §2). The app and the vault compute the
+ * Hardware attestation challenges (task M1, spec/native.md §2). The app and the vault compute the
  * same values, so the app needs no round trip before making a key.
  *
  * - Android key attestation takes the challenge when the key is generated, before its public key

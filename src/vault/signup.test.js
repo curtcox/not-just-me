@@ -1,4 +1,4 @@
-// The family launch is invite-only (D5, STATUS FL1): founders and anyone who has accepted an
+// The family launch is invite-only (D5, task FL1): founders and anyone who has accepted an
 // invitation may create secrets; anyone may accept one.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';

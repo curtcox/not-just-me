@@ -1,5 +1,5 @@
 /**
- * Notices to the native apps (STATUS M1, spec/native.md §3) through Firebase Cloud Messaging's HTTP
+ * Notices to the native apps (task M1, spec/native.md §3) through Firebase Cloud Messaging's HTTP
  * v1 API, which delivers to Android directly and to iOS through APNs. APNs itself needs HTTP/2,
  * which a Worker's outbound fetch does not offer, so iOS goes through FCM too.
  *

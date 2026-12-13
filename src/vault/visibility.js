@@ -1,5 +1,5 @@
 /**
- * Visibility separate from approval (STATUS L5, R10.3, R10.4). An **observer** sees the secret's
+ * Visibility separate from approval (task L5, R10.3, R10.4). An **observer** sees the secret's
  * procedure, requests and audit chain, but cannot ask, answer, veto or be named in a procedure. The
  * owner can stop anyone the procedure does not name from seeing the secret, at once; removing someone
  * the procedure names is a procedure change (spec/changes.md §2) first.

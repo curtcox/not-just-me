@@ -1,4 +1,4 @@
-// Notices to the native apps through FCM's HTTP v1 API (STATUS M1, spec/native.md §3), against a
+// Notices to the native apps through FCM's HTTP v1 API (task M1, spec/native.md §3), against a
 // fake Google that checks the service account's signed token request.
 import { describe, expect, it } from 'vitest';
 import { fakeDba } from '../../test-utils/fake-dba.js';

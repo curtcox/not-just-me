@@ -1,4 +1,4 @@
-// Deleting an account (STATUS M2, required by both app stores): it never strands a secret, and a
+// Deleting an account (task M2, required by both app stores): it never strands a secret, and a
 // balance is given up only when the person confirms it.
 import { describe, expect, it } from 'vitest';
 import { world } from '../../test-utils/vault-world.js';

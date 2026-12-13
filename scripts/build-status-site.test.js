@@ -41,7 +41,7 @@ describe('status site', () => {
   });
 
   it('renders markdown with anchors and site-relative links', () => {
-    const html = renderMarkdown('## 9. Web gate\n\nSee [status](../STATUS.md) and [spec](../spec/x.md).', 'todo/master_plan.md');
+    const html = renderMarkdown('## 9. Web gate\n\nSee [status](../TASKS.md) and [spec](../spec/x.md).', 'todo/master_plan.md');
     expect(html).toContain('<h2 id="9-web-gate">');
     expect(html).toContain('href="status.html"');
     expect(html).toContain('href="https://github.com/curtcox/not-just-me/blob/main/spec/x.md"');

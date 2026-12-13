@@ -1,5 +1,5 @@
 /**
- * Path health and dependency warnings (STATUS L4, R9.8, T5). A drill asks each holder to prove it can
+ * Path health and dependency warnings (task L4, R9.8, T5). A drill asks each holder to prove it can
  * open its share (packages/core/src/possession.js); the vault keeps when each person last did. From
  * that it says whether the people proven so far could still open the secret, and who it depends on.
  * The vault, the time witness and anchors are checked by their own pings, so they count as working.

@@ -1,4 +1,4 @@
-"""Checks the Python implementation against the conformance vectors (R8.7, STATUS PL4).
+"""Checks the Python implementation against the conformance vectors (R8.7, task PL4).
 
     python3 -m unittest discover impl/python
 """

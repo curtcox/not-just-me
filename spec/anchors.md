@@ -1,6 +1,6 @@
 # Anchors: places witnessed by a device kept there
 
-**Draft** (STATUS W2). Built in phase 3.
+**Draft** (task W2). Built in phase 3.
 
 An **anchor** is an old phone or tablet that stays at a place, such as the parents' house. A procedure
 with `place: { strength: "witnessed", anchor, who }` gives the anchor one share. It releases that share
@@ -35,7 +35,7 @@ The anchor reads the request's statements from the vault. It counts a code only 
 The vault checks the signature and that the statement is in the person's own name. The anchor checks
 the code.
 
-### Nearby: NFC and Bluetooth (STATUS M1)
+### Nearby: NFC and Bluetooth (task M1)
 
 In the native app, an anchor also serves its codes nearby, so nobody has to type them. It serves a
 **nearby link**, `https://notjustme.us/app/#/here/<via>/<secret>/<anchor>/<request>/<code>…`, with

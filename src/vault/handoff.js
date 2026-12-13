@@ -1,5 +1,5 @@
 /**
- * Role hand-off (STATUS PL3, R3.11, T15; spec/changes.md §5). An approver hands their role to
+ * Role hand-off (task PL3, R3.11, T15; spec/changes.md §5). An approver hands their role to
  * another custodian for a while, for example during a holiday. It is a change request that replaces
  * them with that custodian everywhere in the procedure, so the new holder gets shares by re-sharing
  * and the old holder's shares are retired. Because it is a change:

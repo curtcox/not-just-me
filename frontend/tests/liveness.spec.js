@@ -1,4 +1,4 @@
-// Dead man's switches in the native apps (STATUS M1, spec/native.md §5): reminders scheduled on the
+// Dead man's switches in the native apps (task M1, spec/native.md §5): reminders scheduled on the
 // phone before the switch could fire, a check-in each time the app opens once turned on, and links to
 // notjustme.us/app/ opening at the same screen.
 import { test, expect } from '@playwright/test';

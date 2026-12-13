@@ -1,6 +1,6 @@
 # Leaf keys and wrapped shares
 
-**Draft** (STATUS S6). Implemented by `packages/core/src/hpke.js` and `packages/core/src/keys.js`.
+**Draft** (task S6). Implemented by `packages/core/src/hpke.js` and `packages/core/src/keys.js`.
 
 ## 1. HPKE suite
 
@@ -73,7 +73,7 @@ Implemented by `packages/core/src/vault-crypto.js`.
 ## 6. Verifiable dealing
 
 Without these checks a dealer, and above all a requester re-keying after a reveal, could deal bad
-shares or a different value and nobody would notice until the secret was needed (STATUS L1). The
+shares or a different value and nobody would notice until the secret was needed (task L1). The
 dealer cannot be trusted to deal correctly, but every dealing can be checked.
 
 **Commitments.** The dealer shares `K` with `dealVerifiable` (`packages/core/src/vss.js`) and
@@ -101,7 +101,7 @@ with `HMAC(F', value') = fingerprint`, which they cannot find. A swap is therefo
 next recovery at the latest; the earlier version's ciphertext and shares remain stored. Since `F`
 is random and secret, the fingerprint says nothing about a short value such as a PIN.
 
-## 7. Bindings (STATUS L3, R6, D8)
+## 7. Bindings (task L3, R6, D8)
 
 Implemented by `src/vault/bindings.js`.
 

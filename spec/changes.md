@@ -1,6 +1,6 @@
 # Change classification (R7.6)
 
-**Draft** (STATUS S6). Implemented by `packages/core/src/changes.js`. This table is published to
+**Draft** (task S6). Implemented by `packages/core/src/changes.js`. This table is published to
 custodians (phase 7: on notjustme.us).
 
 Every edit to a procedure is compared with the version it replaces, and classified:
@@ -99,7 +99,7 @@ When neither procedure has a time witness or an anchor, the change is **re-share
 them into version `n + 1`, and nobody sees the value. Otherwise applying the change shows the value
 to the proposer's browser, as a reveal would.
 
-## 5. Role hand-off (R3.11, T15, STATUS PL3)
+## 5. Role hand-off (R3.11, T15, task PL3)
 
 Implemented in `src/vault/handoff.js`, with `replacePerson` in `packages/core/src/procedure.js`.
 Tested in `src/vault/duress-flow.test.js`.

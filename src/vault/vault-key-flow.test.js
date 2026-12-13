@@ -1,4 +1,4 @@
-// Rotating the vault's own key (docs/ops/runbooks.md §4, STATUS FL2): with the old key kept as
+// Rotating the vault's own key (docs/ops/runbooks.md §4, task FL2): with the old key kept as
 // VAULT_HPKE_SECRET_PREVIOUS, secrets keep working, and each one's share moves to the new key the next
 // time the vault uses it. Without the old key, a share still under it cannot be opened.
 import { describe, expect, it } from 'vitest';

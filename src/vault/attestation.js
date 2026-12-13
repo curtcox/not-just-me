@@ -1,5 +1,5 @@
 /**
- * Checks that a hardware leaf key really is in hardware (STATUS M1, spec/native.md §2), instead of
+ * Checks that a hardware leaf key really is in hardware (task M1, spec/native.md §2), instead of
  * trusting the app's claim:
  *   - Android key attestation: the key's certificate chain from AndroidKeyStore, up to Google's roots,
  *     whose KeyDescription says where the key lives (TEE or StrongBox), that it is for key agreement,

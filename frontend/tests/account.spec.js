@@ -1,4 +1,4 @@
-// Deleting an account from the app (STATUS M2): refused while a secret still needs the person, and
+// Deleting an account from the app (task M2): refused while a secret still needs the person, and
 // done at once, with sign-out, when none does.
 import { test, expect } from '@playwright/test';
 import { createAndInvite, person } from './helpers.js';

@@ -168,7 +168,7 @@ export class SecretRecord {
   }
 
   /**
-   * Pairs an anchor: a device the owner keeps at a place (STATUS W2). The device signs in as the
+   * Pairs an anchor: a device the owner keeps at a place (task W2). The device signs in as the
    * owner, registers a key labelled `anchor-<id>`, and names itself here. It then receives the
    * place's share, and only it can release it.
    * @param {string} account the owner
@@ -191,7 +191,7 @@ export class SecretRecord {
   }
 
   /**
-   * A custodian says they are alive and well (STATUS W3). It resets any dead man's switch that
+   * A custodian says they are alive and well (task W3). It resets any dead man's switch that
    * watches them, including for requests already open.
    * @param {string} account
    */
@@ -319,7 +319,7 @@ export class SecretRecord {
   async stateOf(meta, r) {
     const v = await this.version(r.request.procedure_version);
     const uses = meta.uses.map((u) => u.at);
-    // A check-in, or the secret's creation, is a sign of life (STATUS W3).
+    // A check-in, or the secret's creation, is a sign of life (task W3).
     const last_seen = Object.fromEntries(Object.keys(meta.custodians).map((p) => [p, meta.checkins?.[p] || meta.created_at]));
     const anchored = Object.values(r.releases).some((x) => x.holder === `place:${v.procedure.place?.anchor}`);
     const judged = judging(v.procedure, r, r.statements.map((s) => s.payload));

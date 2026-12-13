@@ -1,6 +1,6 @@
 # Internal security review log
 
-The owner's own review before the family launch (STATUS FL2). The external review is PL5. Its
+The owner's own review before the family launch (task FL2). The external review is PL5. Its
 reviewers start from this log and from [`../threat-model.md`](../threat-model.md).
 
 **Phase 6 exit:** no open item rated high.
@@ -138,7 +138,7 @@ their authenticator. Online guessing is limited to five tries per 15 minutes.
 
 ### N16. Notices to the native apps are readable by Google and Apple
 
-**Low · accepted** (STATUS M1, src/vault/native-push.js). Web Push notices are encrypted to the
+**Low · accepted** (task M1, src/vault/native-push.js). Web Push notices are encrypted to the
 browser. Notices to the apps go through FCM (and APNs for iOS) as ordinary notifications, so Google
 and Apple can read their text: who asks, and which secret's label. Never a purpose, a value or a
 link that works without signing in. Encrypting them would need a notification service extension on

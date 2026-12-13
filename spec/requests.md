@@ -1,6 +1,6 @@
 # Request lifecycle
 
-**Draft** (STATUS S6). Implemented by `packages/core/src/requests.js`, which calls the evaluator
+**Draft** (task S6). Implemented by `packages/core/src/requests.js`, which calls the evaluator
 (`packages/core/src/evaluate.js`). Vectors: `spec/vectors/requests.json`.
 
 A request's state is a **pure function** of four inputs:
@@ -70,7 +70,7 @@ When a request is `ready`:
 Each share is bound to this request's digest, so a share released for one request cannot be used
 for another.
 
-## 5. Drills and path health (R9.8, STATUS L4)
+## 5. Drills and path health (R9.8, task L4)
 
 A drill is judged like a use but reveals nothing. Instead of releasing shares, each holder sends a
 `notjustme-possession/1` statement `{ holder, proofs: { "<leaf path>": { r, z } } }`: a Schnorr proof
@@ -88,7 +88,7 @@ The secret's view carries its **health**: when each person last proved their sha
 people proven so far could open it (the vault, the time witness and anchors counted as working),
 and **depends_on**, the people without whom nobody could open it (T5).
 
-## 6. Rotation, destruction and retention (R1.6, R1.7, P8, STATUS L4)
+## 6. Rotation, destruction and retention (R1.6, R1.7, P8, task L4)
 
 - **Rotate** (`kind: "rotate"`) is judged as a use. Nothing is released for it (`no_release`,
   `not_a_use`). Once it is ready, its requester deals a new value under the same procedure as the next
@@ -107,10 +107,10 @@ Rotating or destroying a secret kept by a time witness is refused for now (`witn
 
 **Succession** (R9.5, R9.6) is set in advance with the pieces above. Inheritance is an alternative path
 such as `any: [usual rule, all(successor, liveness of the owner after N days)]` (a dead man's
-switch, STATUS W3). A substitute after a wait is a removal change: 30 days, decided by the others
+switch, task W3). A substitute after a wait is a removal change: 30 days, decided by the others
 (spec/changes.md §2).
 
-## 7. Who can see a secret (R10.3, R10.4, STATUS L5)
+## 7. Who can see a secret (R10.3, R10.4, task L5)
 
 Seeing a secret is separate from approving. A custodian has a `role`:
 
@@ -125,7 +125,7 @@ The owner stops someone seeing the secret at once with `POST /secrets/:id/custod
 longer names; removing someone it names is a removal change first (`named_in_procedure`). The owner
 cannot remove themselves. Retention after destruction is §6.
 
-## 8. Duress answers (R3.12, P6, T8, STATUS PL3)
+## 8. Duress answers (R3.12, P6, T8, task PL3)
 
 Implemented in `src/vault/duress.js`; tested in `src/vault/duress-flow.test.js` and
 `frontend/tests/roles.spec.js`.

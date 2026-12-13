@@ -13,7 +13,7 @@ const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-
 /** Route access levels besides `public`: any signed-in device, or one of the audience's actions. */
 /**
  * The resources this credential's grants in our namespace are limited to, or null when some grant
- * covers every resource (no `resources`, or `*`). A limited credential is an app's (STATUS K3): DBA
+ * covers every resource (no `resources`, or `*`). A limited credential is an app's (task K3): DBA
  * lets the owner narrow `notjustme:request` to chosen secrets, `secret:<id>`.
  * @param {any} payload
  * @param {string} namespace

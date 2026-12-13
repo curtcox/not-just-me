@@ -1,4 +1,4 @@
-// Screenshots for the stores (STATUS M2): a family's secret, a request to approve and the secure
+// Screenshots for the stores (task M2): a family's secret, a request to approve and the secure
 // hardware setup, on an iPhone (6.9"), an iPad (13") and an Android phone. Not part of the test run.
 import { test, expect } from '@playwright/test';
 import { createAndInvite, person } from '../../frontend/tests/helpers.js';

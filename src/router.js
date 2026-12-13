@@ -69,7 +69,7 @@ export const ROUTES = [
 const MAX_BODY = 64 * 1024;
 /**
  * The only routes a secret-scoped credential (an app's, through DBA's frame) may use: asking for a drill on a
- * granted secret and following or cancelling it (STATUS K3). Approving, custodian steps, releasing and every
+ * granted secret and following or cancelling it (task K3). Approving, custodian steps, releasing and every
  * account route stay with the person's own devices.
  */
 export const APP_HANDLERS = new Set(['request-list', 'request-open', 'request-get', 'request-cancel']);
@@ -101,7 +101,7 @@ const HANDLERS = {
   // {"account": "<DBA account id>"} here (DBA src/api/audiences.js). The id is not a secret.
   'dba-domain': (env) =>
     env.DBA_ACCOUNT ? json({ account: env.DBA_ACCOUNT }) : json({ error: 'DBA_ACCOUNT is not configured', code: 'not_configured' }, 404),
-  // Universal links and App Links (STATUS PL6): the native apps open notjustme.us/app/ links. Both
+  // Universal links and App Links (task PL6): the native apps open notjustme.us/app/ links. Both
   // files stay 404 until the apps exist and their ids are set (docs/ops/store-review.md).
   'apple-app-links': (env) => {
     const ids = listed(env.APPLE_APP_IDS);
@@ -180,7 +180,7 @@ export async function readBody(request, max = MAX_BODY, { raw = false } = {}) {
   }
 }
 
-/** Request headers a cross-origin caller may send: DBA's frame signs with these (STATUS K1). */
+/** Request headers a cross-origin caller may send: DBA's frame signs with these (task K1). */
 export const CORS_HEADERS = ['authorization', 'dpop', 'dba-confirmation', 'content-type', 'idempotency-key', 'x-njm-pin'];
 
 /**

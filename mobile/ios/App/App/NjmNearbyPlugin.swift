@@ -1,4 +1,4 @@
-// Anchors nearby (STATUS M1, spec/anchors.md §2). An anchor serves its nearby link as a Bluetooth LE
+// Anchors nearby (task M1, spec/anchors.md §2). An anchor serves its nearby link as a Bluetooth LE
 // characteristic while the app is in front; a phone finds the nearest anchor and reads it. An iPhone
 // cannot act as an NFC tag, so an iPhone anchor serves by Bluetooth only; iPhones read NFC anchors
 // (Android tablets) with no code here, since the tag is a link that opens the app.

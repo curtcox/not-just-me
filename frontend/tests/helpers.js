@@ -18,7 +18,7 @@ export async function refresh(page) {
 }
 
 /**
- * A stand-in for the native shell (STATUS M1): Capacitor reports a native platform, and NjmKeys keeps
+ * A stand-in for the native shell (task M1): Capacitor reports a native platform, and NjmKeys keeps
  * each key as a non-extractable WebCrypto ECDH key, which, like the Secure Enclave, can do the
  * Diffie-Hellman step but never give up its private half. `window.njmAgreeCalls` counts prompts.
  */

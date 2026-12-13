@@ -1,4 +1,4 @@
-# The native apps (STATUS M1)
+# The native apps (task M1)
 
 Draft. The iOS and Android apps are Capacitor shells around the same web app (master plan phase 8).
 They add only what a browser cannot do. Nothing ships to the stores before the web gate passes (D7).
@@ -10,8 +10,8 @@ They add only what a browser cannot do. Nothing ships to the stores before the w
 - The bundle **pins the vault's origin**: it writes `<meta name="njm-origin" content="https://notjustme.us">`
   into the app page, and `vaultOrigin()` (frontend/js/app/session.js) sends every API call there.
   The API already allows any origin and never uses cookies; authority comes only from the DBA
-  credential and its proof of possession (STATUS K1).
-- Universal links and App Links open `https://notjustme.us/app/…` in the app (STATUS PL6).
+  credential and its proof of possession (task K1).
+- Universal links and App Links open `https://notjustme.us/app/…` in the app (task PL6).
 - `mobile/` holds the Capacitor projects (`android/`, `ios/`, `capacitor.config.json`). To build:
   `node mobile/bundle.mjs`, then in `mobile/`, `npm ci` and `npx cap sync` (the Capacitor CLI
   needs Node 24), then Android Studio or Xcode. `.github/workflows/mobile.yml` builds both, unsigned.

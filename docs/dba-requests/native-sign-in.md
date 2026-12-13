@@ -6,7 +6,7 @@ G6 was ([`g6-device-statements.md`](g6-device-statements.md)). The need is descr
 
 ## Need
 
-The Not Just Me apps for iOS and Android are Capacitor shells around the web app (STATUS M1). The
+The Not Just Me apps for iOS and Android are Capacitor shells around the web app (task M1). The
 web app signs in with DBA's browser SDK, loaded from devicebasedauth.org. Inside a native web view:
 
 - **Passkeys** for the `devicebasedauth.org` relying party are not offered to a web view unless the

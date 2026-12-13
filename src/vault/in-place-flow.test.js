@@ -1,4 +1,4 @@
-// Keys used in place (STATUS U1–U4, spec/inplace.md). Phase 5 exit: a document and a signing key are
+// Keys used in place (task U1–U4, spec/inplace.md). Phase 5 exit: a document and a signing key are
 // each used under a three-party procedure, and no single component ever logs or holds the whole key.
 // The tests instrument everything the vault sees (requests, responses, storage, R2, logs) and look
 // for the key there.

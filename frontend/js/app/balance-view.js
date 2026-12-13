@@ -1,5 +1,5 @@
 /**
- * The prepaid balance (STATUS PL1): what is left, what it was spent on, and adding to it through
+ * The prepaid balance (task PL1): what is left, what it was spent on, and adding to it through
  * Stripe's own payment page, on the web only. Amounts are micro-dollars from the API, shown as dollars.
  */
 import { h, show } from './dom.js';

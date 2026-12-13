@@ -1,6 +1,6 @@
 # Runbooks
 
-What the owner does when something has to change or has gone wrong in production (STATUS FL2). First
+What the owner does when something has to change or has gone wrong in production (task FL2). First
 setup is in [`setup.md`](setup.md). Every step here is one the owner takes: no workflow changes
 production on its own (master plan §7).
 

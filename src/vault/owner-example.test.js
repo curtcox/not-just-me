@@ -1,4 +1,4 @@
-// The phase 3 exit procedure (STATUS W4), end to end through the vault, the time witness and an
+// The phase 3 exit procedure (task W4), end to end through the vault, the time witness and an
 // anchor, with refusals that name the failed requirement (R2.8): any two of three people, weekdays
 // 9:00–17:00 in Chicago kept by the witness, and the requester seen at the parents' house.
 import { describe, expect, it } from 'vitest';

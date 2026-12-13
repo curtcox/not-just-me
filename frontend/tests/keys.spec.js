@@ -1,4 +1,4 @@
-// Keys used in place in the app (STATUS U1–U4, spec/inplace.md): three people make a key together,
+// Keys used in place in the app (task U1–U4, spec/inplace.md): three people make a key together,
 // keep a document under it and open it with two approvals; and sign a message with a signing key.
 // The phase 5 exit, in the browser.
 import { test, expect } from '@playwright/test';

@@ -1,4 +1,4 @@
-# App store preparation on the web side (STATUS PL6)
+# App store preparation on the web side (task PL6)
 
 The iOS and Android apps (phase 8) open notjustme.us links in the app, and app review needs an
 account to try. Both are set up from the web side before any store submission. Nothing here ships

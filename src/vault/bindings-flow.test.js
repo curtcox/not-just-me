@@ -1,4 +1,4 @@
-// Bindings (STATUS L3, R6, D8): a lost device is disabled at once; a new device receives shares only
+// Bindings (task L3, R6, D8): a lost device is disabled at once; a new device receives shares only
 // after an announced delay; a procedure that only device-bound keys can open needs everyone's consent.
 import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '@noble/hashes/utils.js';

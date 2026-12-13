@@ -54,7 +54,7 @@ function builder(secret, witness) {
   h('button.primary', { type: 'submit' }, 'Lock it'));
 }
 
-/** Propose a change to the procedure in force (STATUS L1). It is a request like any other. */
+/** Propose a change to the procedure in force (task L1). It is a request like any other. */
 function changeForm(secret, witness) {
   const form = procedureForm(secret, witness, secret.procedure);
   const purpose = h('input#change-purpose', { required: true, maxlength: 500, placeholder: 'Add my brother' });

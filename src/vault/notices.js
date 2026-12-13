@@ -1,8 +1,8 @@
 /**
- * Notices about requests (STATUS V3, R10.2), sent after the event by Web Push to each target's
+ * Notices about requests (task V3, R10.2), sent after the event by Web Push to each target's
  * registered browsers. What a notice says stays short, because lock screens show it: who asks and
  * which secret, never the purpose or anything secret. Results go into the secret's audit chain.
- * Email arrives once the owner chooses a provider (STATUS V3).
+ * Email arrives once the owner chooses a provider (task V3).
  */
 import { broadcast, noticeText } from './push.js';
 import { charged, ensureFunded, PRICES } from './billing.js';

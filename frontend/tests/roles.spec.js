@@ -1,4 +1,4 @@
-// Duress answers in the app (STATUS PL3, spec/requests.md §8): an approval with the duress PIN looks
+// Duress answers in the app (task PL3, spec/requests.md §8): an approval with the duress PIN looks
 // ordinary to the requester, and only the alerted custodian sees it and can stop it.
 import { test, expect } from '@playwright/test';
 import { createAndInvite, person, refresh } from './helpers.js';

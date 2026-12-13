@@ -1,6 +1,6 @@
 /**
  * Re-sharing a secret's data key over a new procedure without anyone rebuilding it (spec/sharing.md
- * §5, STATUS L2), from the S2 spike (packages/core/src/vss.js).
+ * §5, task L2), from the S2 spike (packages/core/src/vss.js).
  *
  * Each holder l of the old tree deals its own share sₗ over the new tree, with Feldman commitments
  * whose root must equal the old commitment to sₗ. Once a set Q of contributions satisfies the old
@@ -98,7 +98,7 @@ export function combine({ before, contributions, group: name = 'p256' }) {
 }
 
 /**
- * Distributed key generation (STATUS U3, spec/inplace.md §4): each contributor deals a random value
+ * Distributed key generation (task U3, spec/inplace.md §4): each contributor deals a random value
  * over the procedure as a re-sharing contribution would, and the key is the sum of the values. No
  * device ever holds the key: only all contributors together could rebuild it outside the procedure.
  * @param {{secret: string, from: string, procedure: any, keys: any, group?: string}} input from: the contributor, e.g. "gen:me"

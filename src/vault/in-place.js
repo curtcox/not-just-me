@@ -1,5 +1,5 @@
 /**
- * Keys used in place (STATUS U1–U4, spec/inplace.md): decryption keys and signing keys that are never
+ * Keys used in place (task U1–U4, spec/inplace.md): decryption keys and signing keys that are never
  * revealed, their distributed generation, the vault's part as signing coordinator, and documents
  * encrypted to a decryption key. Methods of SecretRecord.
  */

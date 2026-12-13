@@ -35,7 +35,7 @@ bound to one device or synced (master plan §3.4, §6)?
    fallback in master plan §6 is dropped for leaves: it is exactly the evictable storage this
    avoids. The fallback may still serve as a *requester's* ephemeral key.
 
-## Still to check on real devices (STATUS S1 stays 🟨 until then)
+## Still to check on real devices (task S1 stays 🟨 until then)
 
 The virtual authenticator shows the protocol works in Chromium, not that every real authenticator
 supports PRF. To record in this file, on real hardware:

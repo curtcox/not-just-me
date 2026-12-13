@@ -1,6 +1,6 @@
 # Time witness protocol
 
-**Draft** (STATUS S6). §1–3 and §6 are built (STATUS W1); §4 arrives with phase 4 and §5 later. The witness runs in a separate Cloudflare account (P5),
+**Draft** (task S6). §1–3 and §6 are built (task W1); §4 arrives with phase 4 and §5 later. The witness runs in a separate Cloudflare account (P5),
 so one compromised account cannot release two shares.
 
 The witness holds **one share** of each secret whose procedure has a `time` condition. It releases

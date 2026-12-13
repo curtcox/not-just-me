@@ -1,4 +1,4 @@
-// Leaf keys in the Secure Enclave (STATUS M1, spec/native.md §2). A key is a P-256 key-agreement key
+// Leaf keys in the Secure Enclave (task M1, spec/native.md §2). A key is a P-256 key-agreement key
 // made inside the Secure Enclave, usable only with the person's current biometrics (or the device
 // passcode where there are none), and never backed up. The app gets its public key and the
 // Diffie-Hellman step, never the private key. The Keychain holds only the Enclave's encrypted handle,

@@ -1,4 +1,4 @@
-// The native shells' bundle (STATUS M1, spec/native.md §1): the web app's files, the vault's origin
+// The native shells' bundle (task M1, spec/native.md §1): the web app's files, the vault's origin
 // pinned, and the web app's own policy, never the browser tests.
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

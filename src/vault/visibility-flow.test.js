@@ -1,4 +1,4 @@
-// Visibility separate from approval (STATUS L5, R10.3): an observer sees the secret and its requests
+// Visibility separate from approval (task L5, R10.3): an observer sees the secret and its requests
 // but cannot ask, approve or be named; the owner stops them seeing it at once.
 import { describe, expect, it } from 'vitest';
 import { world } from '../../test-utils/vault-world.js';

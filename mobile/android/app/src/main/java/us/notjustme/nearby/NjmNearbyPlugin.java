@@ -42,7 +42,7 @@ import java.util.Collections;
 import java.util.UUID;
 
 /**
- * Anchors nearby (STATUS M1, spec/anchors.md §2). An anchor serves its nearby link as a Bluetooth LE
+ * Anchors nearby (task M1, spec/anchors.md §2). An anchor serves its nearby link as a Bluetooth LE
  * characteristic and as an emulated NFC tag (NearbyTagService); a phone reads the characteristic.
  * The link only carries codes the anchor shows on screen anyway. Needs Android 12, as the hardware
  * keys do, so the Bluetooth permissions are the runtime ones that never imply location.

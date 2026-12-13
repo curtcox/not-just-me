@@ -1,5 +1,5 @@
 /**
- * The roots attestation chains must reach (STATUS M1, spec/native.md §2). Kept in the code, so
+ * The roots attestation chains must reach (task M1, spec/native.md §2). Kept in the code, so
  * changing them is a reviewed commit; scripts/check-attestation-roots.mjs compares them with what
  * Google and Apple publish.
  */

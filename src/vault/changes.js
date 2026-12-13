@@ -2,7 +2,7 @@
  * Procedure changes in the vault (spec/changes.md §2, D10, P4). A change is a request of kind
  * `change` that names the proposed procedure by digest. It is judged under the version as it stands,
  * with the wait and vetoes `changeRules` gives. Once it is released, its proposer deals the new
- * version under the proposed procedure. Where it can, the change is re-shared instead (STATUS L2):
+ * version under the proposed procedure. Where it can, the change is re-shared instead (task L2):
  * holders contribute their shares dealt over the new procedure and nobody sees the value. Otherwise
  * (a time witness or an anchor takes part) the proposer recovers the value and deals it again.
  */

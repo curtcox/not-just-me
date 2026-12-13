@@ -1,7 +1,7 @@
 # The family drill
 
 The phase 6 exit asks for a real drill: the family uses notjustme.us in production with secrets that
-do not matter, and the result is written down here (STATUS FL3). It tests the people and their
+do not matter, and the result is written down here (task FL3). It tests the people and their
 devices as much as the code. Plan about an hour together, plus a weekday for the time window.
 
 **Use only low-value secrets.** For example, a made-up PIN, the Wi-Fi password of a guest network,
@@ -57,7 +57,7 @@ small text file and open it with a decrypt request. Then a signing key, signing 
 ## 5. Record
 
 Copy the template below to the end of this file, fill it in, and commit it. Then add anything that
-went wrong to the security review log (`docs/security/review-log.md`) or as a STATUS row, and mark
+went wrong to the security review log (`docs/security/review-log.md`) or as a task in TASKS.md, and mark
 FL3 done if nothing is high severity.
 
 ```markdown
@@ -72,7 +72,7 @@ FL3 done if nothing is high severity.
 - Audit chain head: <seq:hash>, matched on every device: yes/no
 - Keys (optional): <what was tried>
 - What confused people: <…>
-- Findings: <N numbers in the review log, STATUS rows>
+- Findings: <N numbers in the review log, tasks>
 ```
 
 ## Public-user drills

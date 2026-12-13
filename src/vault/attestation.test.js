@@ -1,4 +1,4 @@
-// Hardware attestation (STATUS M1, spec/native.md §2): a leaf key's claim to be in hardware is
+// Hardware attestation (task M1, spec/native.md §2): a leaf key's claim to be in hardware is
 // checked against Android key attestation or App Attest, and every way such a check can fail is
 // refused with its reason.
 import { describe, expect, it, beforeAll } from 'vitest';

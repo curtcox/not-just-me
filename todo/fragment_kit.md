@@ -1,8 +1,8 @@
-# Requests from the Fragment Kit (STATUS K1–K5)
+# Requests from the Fragment Kit (task K1–K5)
 
 Requested 2026-12-06 by the Fragment Kit (`Tools-for-pages-with-state-in-URL-fragments`:
 `todo/p2pmfa_notjustme_plan.md`, asks V-1…V-5; contract draft in its `docs/contracts.md`,
-"Services, Slice C"). **K1 and K3 are built (2026-12-06), not deployed; see STATUS.** K2 waits on DBA (FK5), K4 on DBA B20 FK3, K5 on an owner decision. The kit's owner accepted its decisions N1–N5 on
+"Services, Slice C"). **K1 and K3 are built (2026-12-06), not deployed; see TASKS.md.** K2 waits on DBA (FK5), K4 on DBA B20 FK3, K5 on an owner decision. The kit's owner accepted its decisions N1–N5 on
 2026-12-06. These requests fit D1–D4 and change none of them; anything that would is called
 out. Written to be picked up cold.
 

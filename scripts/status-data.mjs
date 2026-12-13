@@ -5,9 +5,12 @@
 
 export const STATES = { '⬜': 'not started', '🟨': 'in progress', '✅': 'done', '⛔': 'blocked' };
 
+/** Tasklines boxes and the states they show as. A dropped task (`[-]`) is not a row. */
+const BOXES = { ' ': '⬜', '/': '🟨', x: '✅', X: '✅' };
+
 /**
- * Phases and rows from STATUS.md: each `## Phase N: name` heading followed by a table whose rows
- * are `| ID | Item | State |`.
+ * Phases and rows from TASKS.md (Tasklines): each `## Phase N: name` heading followed by top-level
+ * tasks `- [ ] Item ^ID fields`. Parts (indented tasks) and notes are not rows.
  * @param {string} markdown
  * @returns {{number: number, title: string, rows: {id: string, item: string, state: string}[]}[]}
  */
@@ -22,11 +25,9 @@ export function parseStatus(markdown) {
       continue;
     }
     if (/^##\s/.test(line)) current = null;
-    if (!current || !line.startsWith('|')) continue;
-    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
-    if (cells.length < 3 || cells[0] === 'ID' || /^-+$/.test(cells[0])) continue;
-    const state = Object.keys(STATES).find((symbol) => cells[2].includes(symbol));
-    if (state) current.rows.push({ id: cells[0], item: cells[1], state });
+    if (!current) continue;
+    const task = /^- \[(.)\] (.*?) \^([A-Za-z0-9_.-]+)(?:\s|$)/.exec(line);
+    if (task && BOXES[task[1]]) current.rows.push({ id: task[3], item: task[2], state: BOXES[task[1]] });
   }
   return phases;
 }

@@ -1,5 +1,5 @@
 /**
- * The native apps' bridge (STATUS M1, spec/native.md). In the iOS and Android shells the same app
+ * The native apps' bridge (task M1, spec/native.md). In the iOS and Android shells the same app
  * runs inside Capacitor, which adds plugins; in a browser none of this exists and every function
  * here says so, so the web app is unchanged.
  *
@@ -118,7 +118,7 @@ export function onNativeNoticeOpened(go) {
 }
 
 /**
- * Universal links and App Links (STATUS PL6): https://notjustme.us/app/#/… opens in the app at the
+ * Universal links and App Links (task PL6): https://notjustme.us/app/#/… opens in the app at the
  * same screen. Only links to the pinned origin's /app/ are followed.
  * @param {string} origin the vault's origin
  * @param {(hash: string) => void} go

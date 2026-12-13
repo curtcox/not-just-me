@@ -1,5 +1,5 @@
 /**
- * Duress answers (STATUS PL3, R3.12, P6, T8; spec/requests.md §8). A person may set two approval
+ * Duress answers (task PL3, R3.12, P6, T8; spec/requests.md §8). A person may set two approval
  * PINs: their ordinary one and a duress one. Once set, every approval asks for a PIN. The duress PIN
  * gives an approval that looks like any other to everyone, including whoever is forcing them, but:
  *

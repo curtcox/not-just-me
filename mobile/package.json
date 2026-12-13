@@ -1,7 +1,7 @@
 {
   "name": "not-just-me-mobile",
   "private": true,
-  "description": "The iOS and Android shells around the web app (STATUS M1, spec/native.md)",
+  "description": "The iOS and Android shells around the web app (task M1, spec/native.md)",
   "type": "module",
   "scripts": {
     "bundle": "node bundle.mjs",
