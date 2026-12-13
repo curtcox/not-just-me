@@ -159,17 +159,13 @@ Messaging; iOS notices go on to APNs (spec/native.md §3).
 ## 6. Attestation roots, for checking the apps' hardware keys (M1)
 
 The vault checks Android key attestation against Google's roots and App Attest against Apple's
-(spec/native.md §2). Both live in `src/vault/attestation-roots.js`. Google's are filled in. Apple's
-App Attestation root could not be fetched where this was built, so until it is, iOS keys show as
-"as the app reports":
+(spec/native.md §2). Both live in `src/vault/attestation-roots.js`, and both are filled in.
+Apple's App Attestation Root CA was added on 2026-12-12: valid 2020-03-18 to 2045-03-15, SHA-256
+`1cb9823ba28ba6ad2d33a006941de2ae4f513ef1d4e831b9f7e0fa7b6242c932`.
 
-```bash
-node scripts/check-attestation-roots.mjs --write
-```
-
-Check the printed subject ("Apple App Attestation Root CA") and dates, and that the fingerprint
-matches the one on Apple's certificate authority page, then commit the change. The mobile workflow
-runs the same check every week, and fails if either company changes its roots.
+The mobile workflow runs `node scripts/check-attestation-roots.mjs` every week, and fails if either
+company changes its roots. To take a change, run it with `--write`, check the printed subjects,
+dates and fingerprints, and commit the result.
 
 App Attest also needs `APPLE_APP_IDS` (store-review.md), and Android's check uses
 `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256` when they are set. Builds signed for development

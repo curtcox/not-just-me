@@ -201,7 +201,8 @@ terms and privacy pages, the external security review
 
 - [/] Capacitor shells and native plugins ^M1
   Full row: [todo/status_notes.md](todo/status_notes.md).
-  - [ ] Run the plugins on real devices; add Apple's App Attest root (docs/ops/setup.md §6) needs:ops who:curt
+  - [ ] Run the plugins on real devices needs:ops who:curt
+    Apple's App Attest root was added on 2026-12-12 (docs/ops/setup.md §6).
   - [ ] Check-ins with no person present and a native sign-in path, waiting on DBA (spec/native.md §4) after:dba-native
 - [/] Store accounts, privacy forms, account deletion, export compliance, screenshots ^M2 needs:ops who:curt
   **Account deletion** on the web and in the apps (`DELETE /api/v1/me`, home screen): it waits until the person has left or destroyed every live secret, so nobody loses one, and asks before giving up a balance (`src/vault/account-delete.test.js`, `frontend/tests/account.spec.js`).
