@@ -270,7 +270,7 @@ parts: `^loss-budget` (PL7).
 - [ ] Replace the 2× price rule with the 15% floor on kept revenue plus a ceiling warning; justify or lower the SKUs above 50% ^sku-ceiling needs:decide who:curt
   §4.2.2. `secret_year` about 86%, `notice` about 99.7%, `document_mb` about 68%; the floor test is in `src/vault/billing.test.js`.
   - [ ] Floor and ceiling checks in place of the 2× rule
-- [ ] Generate prices from a costs file with SubEtha's generator; publish margins and labels ^generated-prices
+- [/] Generate prices from a costs file with SubEtha's generator; publish margins and labels ^generated-prices who:claude
   §4.2.3, §4.1.6, §4.2.4. Prices are hand-set in `src/vault/billing.js` (decision P10); `k` is not applied; `/api/v1/prices` shows no costs, margins, operator or platform.
 - [ ] A top-up fee that covers card cost plus fixed costs; publish the fixed costs ^topup-fee needs:decide who:curt
   §4.2.2a. The full `amount_total` is credited today (`src/vault/stripe.js`).
