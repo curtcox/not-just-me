@@ -33,6 +33,7 @@ terms and privacy pages, the external security review
   Audience definitions, a validated registration script and the G6 request text are ready.
   **Left (owner)**: API key, register both audiences, file G6 in DBA (setup §3)
   2026-12-15: G6 filed in DBA as ^g6-statements (todo/g6_device_statements.md). Left (owner): Cloudflare first deploys (F4; notjustme.us does not answer yet), API key, register both audiences
+  2026-12-15: DBA built G6 (device statements; deployed with DBA 456b347, SDK v1.8.0); moving approvals to them is ^g6-adopt
 
 ## Phase 1: spec, threat model, crypto core, spikes
 
@@ -64,6 +65,7 @@ terms and privacy pages, the external security review
   Routes are in `src/router.js`, the records in `src/vault/`.
   Approvals are signed through the DPoP nonce until G6.
   **Left (owner)**: `VAULT_HPKE_SECRET` per environment ([setup §2.5](docs/ops/setup.md))
+  - [ ] Sign approvals as DBA device statements (dba-statement+jwt, DBA ^g6-statements, SDK v1.8.0) instead of the DPoP-nonce fallback; re-vendor dba-verify ^g6-adopt
 - [/] Web app: sign-in, authenticators, secrets, invitations, procedure builder, request, approve, reveal, re-key ^V2
   At `/app/`, with no framework: DBA sign-in (browser SDK, or a test device locally), WebAuthn PRF leaf keys, invitations by link, an all / at-least-N / any-one builder with a live plain-language preview, requests with matching numbers, one-screen approval, reveal with immediate re-key, drills.
   **Left**: try it with the real DBA SDK once F5 is done; usability pass on phones
