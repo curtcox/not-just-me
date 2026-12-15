@@ -34,7 +34,8 @@ it. A secret that cannot open is worse than an outage.
 **Durable Object migrations.** A change to `[[migrations]]` in `wrangler.toml` cannot be rolled back
 by redeploying. Only *add* classes. Never rename or delete one that has ever held a secret. Deploy a
 migration on its own, with no other change, so that a rollback of the next deploy does not involve
-it.
+it. Migration `v2` adds `ReminderDO`, the one registry behind check-in reminders, with the hourly
+Cron Trigger in `[triggers]`; a first deploy takes `v1` and `v2` together.
 
 **The witness** deploys the same way, with **Deploy time witness**: staging first, then production
 (which needs approval). Deploy it apart from the vault. Both speak `witness-protocol.js`, so a change

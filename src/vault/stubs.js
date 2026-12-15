@@ -29,5 +29,7 @@ export function stubs(env) {
     witness: witnessClient(env),
     documents: env.DOCUMENTS,
     stripe: stripeClient(env),
+    // One registry for every check-in reminder (src/vault/reminders.js).
+    ...(env.REMINDERS ? { reminders: () => record(env.REMINDERS.get(env.REMINDERS.idFromName('reminders'))) } : {}),
   };
 }

@@ -19,6 +19,7 @@ import { TYPES, groupOf, pad, people } from './util.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
 import { applying } from './applying.js';
 import { checkSeals, needsSeals, placeAfter, placeView, placing } from './places.js';
+import { remindering } from './reminders.js';
 import { releasing } from './releasing.js';
 import { KINDS_BY_TYPE, generationView, inPlace, inPlaceMethods, keptByWitness, signingView } from './in-place.js';
 import { binding, checkFinalLoss, receivingKeys } from './bindings.js';
@@ -467,4 +468,4 @@ export class SecretRecord {
 }
 
 // Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying, placing, binding, visibility, releasing, inPlaceMethods, fundingMethods, duressMethods);
+Object.assign(SecretRecord.prototype, applying, placing, remindering, binding, visibility, releasing, inPlaceMethods, fundingMethods, duressMethods);

@@ -8,7 +8,7 @@ import { broadcast, noticeText } from './push.js';
 import { charged, ensureFunded, PRICES } from './billing.js';
 
 /** Pays for `count` notices from the owner's balance; false when it cannot (PL1). */
-async function paidFor(env, deps, secret, count, now) {
+export async function paidFor(env, deps, secret, count, now) {
   if (!count) return true;
   if (!(await ensureFunded(env, deps, secret, now))) return false;
   const { payer } = await deps.secret(secret).funding();

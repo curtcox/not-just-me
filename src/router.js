@@ -9,6 +9,7 @@ import { ACCESS, authorize, verifierFor } from './auth.js';
 import { VaultError } from './vault/errors.js';
 import { VAULT_HANDLERS } from './vault/service.js';
 import { stubs } from './vault/stubs.js';
+import { syncReminder } from './vault/reminders.js';
 
 export const PUBLIC = 'public';
 const V1 = '/api/v1';
@@ -232,7 +233,14 @@ export async function handle(request, env, overrides = {}) {
     }
     const deps = overrides.deps || stubs(env);
     const body = await readBody(request, route.max_body, { raw: route.raw });
-    return json(await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, headers: request.headers, deps, env, defer: (p) => overrides.ctx?.waitUntil(p) }));
+    const result = await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, headers: request.headers, deps, env, defer: (p) => overrides.ctx?.waitUntil(p) });
+    // Any change to a secret may start, move or end its dead man's switch (task W3).
+    if (request.method !== 'GET' && route.path.includes('/:id')) {
+      const sync = syncReminder(deps, params.id);
+      if (overrides.ctx) overrides.ctx.waitUntil(sync);
+      else await sync;
+    }
+    return json(result);
   } catch (error) {
     if (error instanceof VaultError) return json({ error: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) }, error.status);
     console.error(JSON.stringify({ level: 'error', route: route.handler, message: error.message }));

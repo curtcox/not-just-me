@@ -109,7 +109,9 @@ to DBA ([`docs/dba-requests/native-sign-in.md`](../docs/dba-requests/native-sign
 
 ## 5. Dead man's switches and links
 
-A browser can only remind a person by email or push link. In the apps (`frontend/js/app/liveness.js`):
+The vault reminds the watched person by push, in browsers and the apps alike, a week and a day before
+the switch fires (`src/vault/reminders.js`, sent by an hourly Cron Trigger). In the apps
+(`frontend/js/app/liveness.js`):
 
 - **Reminders on the phone.** For each secret whose procedure watches the person (`liveness`), the
   app schedules local notifications a week and a day before the switch could let others use the

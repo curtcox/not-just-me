@@ -8,6 +8,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { dbaSettings } from '../auth.js';
 import { VaultError } from './errors.js';
 import { PersonRecord } from './person.js';
+import { ReminderRecord } from './reminders.js';
 import { SecretRecord } from './secret.js';
 import { vaultKey } from './vault-key.js';
 import { witnessClient } from './witness-client.js';
@@ -27,6 +28,14 @@ export class SecretDO extends DurableObject {
   async call(method, args) {
     const record = new SecretRecord(this.ctx.storage, { now: () => Date.now(), audience: dbaSettings(this.env).audience, vault: vaultKey(this.env), witness: witnessClient(this.env) });
     return envelope(record, method, args);
+  }
+}
+
+/** The one registry of dead man's switches to remind about (src/vault/reminders.js). */
+export class ReminderDO extends DurableObject {
+  /** @param {string} method @param {unknown[]} args */
+  async call(method, args) {
+    return envelope(new ReminderRecord(this.ctx.storage), method, args);
   }
 }
 

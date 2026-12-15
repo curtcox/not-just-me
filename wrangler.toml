@@ -33,6 +33,15 @@ class_name = "SecretDO"
 name = "CUSTODIANS"
 class_name = "CustodianDO"
 
+# One registry of dead man's switches, for check-in reminders (src/vault/reminders.js, task W3).
+[[durable_objects.bindings]]
+name = "REMINDERS"
+class_name = "ReminderDO"
+
+# Hourly: sends check-in reminders that are due (src/index.js `scheduled`).
+[triggers]
+crons = ["17 * * * *"]
+
 # Documents' ciphertext (spec/inplace.md §5). The vault never sees a document's plaintext or key.
 [[r2_buckets]]
 binding = "DOCUMENTS"
@@ -41,6 +50,10 @@ bucket_name = "notjustme-documents"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SecretDO", "CustodianDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["ReminderDO"]
 
 [env.staging]
 name = "not-just-me-staging"
@@ -58,6 +71,13 @@ class_name = "SecretDO"
 [[env.staging.durable_objects.bindings]]
 name = "CUSTODIANS"
 class_name = "CustodianDO"
+
+[[env.staging.durable_objects.bindings]]
+name = "REMINDERS"
+class_name = "ReminderDO"
+
+[env.staging.triggers]
+crons = ["17 * * * *"]
 
 [[env.staging.r2_buckets]]
 binding = "DOCUMENTS"
@@ -83,6 +103,10 @@ class_name = "SecretDO"
 [[env.local.durable_objects.bindings]]
 name = "CUSTODIANS"
 class_name = "CustodianDO"
+
+[[env.local.durable_objects.bindings]]
+name = "REMINDERS"
+class_name = "ReminderDO"
 
 [[env.local.r2_buckets]]
 binding = "DOCUMENTS"

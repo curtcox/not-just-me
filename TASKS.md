@@ -104,7 +104,9 @@ terms and privacy pages, the external security review
   `liveness: { person, after_days }` in procedures ([spec/procedure.md](spec/procedure.md) §3): the vault releases only after that custodian's silence, and a check-in (`POST /api/v1/secrets/:id/checkin`, or "I'm well" in the app) stops it, also for open requests.
   The watched person's push notice of a new request is the check-in link.
   The change classifier and plain-language description know it.
-  **Left**: check-in reminders before the switch fires (needs scheduled work: Cron Triggers), and email links once there is a provider
+  Check-in reminders by push a week and a day before the switch fires: an hourly Cron Trigger over one `ReminderDO` registry that the router refreshes after every change to a secret (`src/vault/reminders.js`, migration v2).
+  **Left**: email check-in links once there is a provider
+  - [ ] Email check-in reminders and links after:V3-provider
 - [/] The owner's example procedure end-to-end on staging ^W4 needs:ops after:F4,F5 who:curt
   Passes locally: any two of three, weekdays 9–5 in Chicago kept by the witness, and the parents' house by anchor, with refusals naming time, people and place before it reveals (`src/vault/owner-example.test.js`).
   **Left (owner)**: staging and the witness deployed (F4, F5, [setup §2.9](docs/ops/setup.md)), then the same run there

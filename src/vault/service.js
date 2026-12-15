@@ -24,6 +24,7 @@ const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, l
  * @property {ReturnType<typeof import('./witness-client.js').witnessClient>} witness the time witnesses
  * @property {any} [documents] the R2 bucket for documents' ciphertext (env.DOCUMENTS)
  * @property {ReturnType<typeof import('./stripe.js').stripeClient>} [stripe] payments (PL1)
+ * @property {() => import('./reminders.js').ReminderRecord} [reminders] the check-in reminder registry (W3)
  */
 
 /** Each joined custodian's registered public keys, by person id. */
