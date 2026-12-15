@@ -275,7 +275,7 @@ parts: `^loss-budget` (PL7).
   §4.2.2a. The full `amount_total` is credited today (`src/vault/stripe.js`).
 - [ ] Charge storage as rent by time, paid ahead per period ^storage-rent needs:decide who:curt
   §4.1.4, §4.2.3a. Documents are charged once; secrets past `paid_until` stay stored unpaid until next used.
-- [ ] Move balances to tally, following tally's `docs/ADDING_A_SERVICE.md` ^tally-balances
+- [/] Move balances to tally, following tally's `docs/ADDING_A_SERVICE.md` ^tally-balances who:claude
   §4.1.1. Balances live in CustodianDO. Scheduled by the owner on 2026-12-09.
 - [x] Self-serve export, and keep or archive the full ledger ^ledger-export who:claude done:2026-12-15
   §3.1.1. The statement keeps only the last 200 entries (`MAX_ENTRIES = 200`).
