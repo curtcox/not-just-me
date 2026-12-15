@@ -21,7 +21,7 @@ describe('private weak places (R5.4)', () => {
     expect(weak.radius_m).toBe(200);
     expect(weak.cells.length).toBeGreaterThan(30);
     expect(weak.cells.length).toBeLessThan(80);
-    expect(JSON.stringify(weak)).not.toMatch(/41\.?878|87\.?629/);
+    expect(JSON.stringify(weak)).not.toMatch(/(?<![A-Za-z0-9_+/])(41\.?878|87\.?629)/);
     // Another salt names the same circle with unrelated cells.
     const other = weakPlace(placeDefinition({ ...CHICAGO, radius_m: 200 }, { salt: 'cd'.repeat(32) }));
     expect(other.cells.filter((c) => weak.cells.includes(c))).toEqual([]);

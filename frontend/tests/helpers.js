@@ -2,7 +2,7 @@
  * Helpers shared by the app's Playwright tests: people in their own browser contexts, each with a
  * virtual WebAuthn authenticator with PRF and a test device from the fake DBA issuer.
  */
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 const DBA = 'http://127.0.0.1:8791';
 const run = Date.now().toString(36);
@@ -84,7 +84,10 @@ function fakeNativeShell({ platform, hardware }) {
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { NjmKeys, FirebaseMessaging, LocalNotifications, App, NjmNearby } };
 }
 
-/** Signs in a context as an account; a new account also chooses a name and makes a leaf key. */
+/**
+ * Signs in a context as an account; a new account also chooses a name and makes a leaf key. Accounts
+ * belong to the test that names them, so two tests can use the same short name.
+ */
 export async function person(browser, account, name, options = {}, { existing = false, native } = {}) {
   const context = await browser.newContext(options);
   if (native) await context.addInitScript(fakeNativeShell, native);
@@ -100,7 +103,7 @@ export async function person(browser, account, name, options = {}, { existing = 
   await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, defaultBackupEligibility: true, defaultBackupState: true },
   });
-  await page.getByLabel('Test account').fill(`${account}_${run}`);
+  await page.getByLabel('Test account').fill(`${account}_${test.info().testId.slice(-8)}_${run}`);
   await page.getByRole('button', { name: 'Sign in' }).click();
   // Signed in: the next screen asks for a name, or greets. If neither comes, say what the app said.
   const next = page.getByLabel('Name', { exact: true }).or(page.getByRole('heading', { name: `Hello, ${name}` }));

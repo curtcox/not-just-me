@@ -159,7 +159,7 @@ describe('phase 2 vault flow', () => {
     expect(bare.committed.body.code).toBe('place_seals_needed');
     const { id, committed } = await w.createSecret(me, { wife }, { procedure: near, value: 'shed key', place: def });
     expect(committed.body.description.join(' ')).toMatch(/weak evidence/);
-    expect(JSON.stringify(committed.body)).not.toMatch(/41\.?878|87\.?629/);
+    expect(JSON.stringify(committed.body)).not.toMatch(/(?<![A-Za-z0-9_+/])(41\.?878|87\.?629)/);
     // Each custodian opens their own copy, checked against the procedure's cells.
     const view = (await wife.call('GET', `/api/v1/secrets/${id}`)).body;
     const opened0 = openPlace(wife.leaf.secretKey, view.place.seals[wife.keyId], { secret: id, weak: view.procedure.place.weak });

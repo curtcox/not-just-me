@@ -17,7 +17,7 @@ import { nearbyStatus, serveNearby } from './native.js';
 import { loadAnchorKey, saveAnchorKey } from './store.js';
 import { act } from './main.js';
 
-let loop = null;
+let running = 0; // the anchor screen that is polling, if any
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** A QR code of a link, as SVG with the standard quiet zone; a phone's camera opens the link. */
@@ -60,7 +60,7 @@ export function pairForm(secret) {
 
 /** Anchor mode for one secret and place. */
 export async function anchorView(secretId, anchor) {
-  clearInterval(loop);
+  const mine = ++running;
   const secretKey = await loadAnchorKey(secretId, anchor);
   const info = await api('GET', `/secrets/${secretId}`);
   const place = info.anchors.find((a) => a.id === anchor);
@@ -69,7 +69,7 @@ export async function anchorView(secretId, anchor) {
   const state = newPresenceState();
   const codes = new Map(); // request digest -> {code, at}
   const seen = new Set();
-  const released = new Set();
+  const released = new Map(); // request digest -> what was done, shown while the request is open
   const list = h('div#anchor-requests', { 'aria-live': 'polite' });
   // The QR code holds the same link as NFC and Bluetooth do, so any phone's camera can open it.
   const qr = h('figure#anchor-qr', { hidden: true }, h('figcaption.small', null, 'Or scan this with your phone\'s camera.'));
@@ -95,11 +95,8 @@ export async function anchorView(secretId, anchor) {
     qr.querySelector('svg')?.remove();
     qr.prepend(qrImage(link));
   };
+  const here = () => mine === running && location.hash.startsWith(`#/anchor/${secretId}/${anchor}`);
   const tick = async () => {
-    if (!location.hash.startsWith(`#/anchor/${secretId}/${anchor}`)) {
-      clearInterval(loop);
-      return serve(null);
-    }
     const now = Date.now();
     // The secret may have been locked, or re-keyed, since anchor mode started.
     const current = await api('GET', `/secrets/${secretId}`);
@@ -109,9 +106,13 @@ export async function anchorView(secretId, anchor) {
       return list.replaceChildren(h('p', null, 'No open requests.'));
     }
     const { requests } = await api('GET', `/secrets/${secretId}/requests`);
-    const open = requests.filter((r) => ['open', 'ready'].includes(r.state) && !released.has(r.digest));
+    const open = requests.filter((r) => ['open', 'ready'].includes(r.state));
     const rows = [];
     for (const r of open) {
+      if (released.has(r.digest)) {
+        rows.push(h('li', null, released.get(r.digest)));
+        continue;
+      }
       let shown = codes.get(r.digest);
       if (!shown || now - shown.at >= ROTATE_MS) {
         shown = { code: newCode(), at: now };
@@ -131,8 +132,8 @@ export async function anchorView(secretId, anchor) {
         const version = view.request.procedure_version;
         const contributions = placeShares.map((share) => contribute({ secret: secretId, version: version + 1, from: share.path, share: openShare(secretKey, share, { secret: secretId, version }), procedure: view.proposal.procedure, keys }));
         await sendStatement(secretId, r.digest, { typ: 'notjustme-contribution/1', holder: `place:${anchor}`, contributions });
-        released.add(r.digest);
-        rows.push(h('li', null, `${names[r.requester]}: ${r.purpose} — seen here, passed on`));
+        released.set(r.digest, `${names[r.requester]}: ${r.purpose} — seen here, passed on`);
+        rows.push(h('li', null, released.get(r.digest)));
         continue;
       }
       if (!view.reshare && everyonePresent(state, r.digest, required) && !view.released_by.includes(`place:${anchor}`)) {
@@ -141,8 +142,8 @@ export async function anchorView(secretId, anchor) {
           wrapped[share.path] = rewrapForRequest({ secret: secretId, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: r.digest, commitments: view.commitments });
         }
         await sendStatement(secretId, r.digest, { typ: 'notjustme-release/1', holder: `place:${anchor}`, wrapped });
-        released.add(r.digest);
-        rows.push(h('li', null, `${names[r.requester]}: ${r.purpose} — seen here, released`));
+        released.set(r.digest, `${names[r.requester]}: ${r.purpose} — seen here, released`);
+        rows.push(h('li', null, released.get(r.digest)));
         continue;
       }
       const waiting = required.filter((p) => !state.present.get(r.digest)?.has(p)).map((p) => names[p] || p);
@@ -155,6 +156,13 @@ export async function anchorView(secretId, anchor) {
     showQr(live.length ? link('qr') : null);
     list.replaceChildren(rows.length ? h('ul.cards', null, rows) : h('p', null, 'No open requests.'));
   };
+  // Each round starts after the last one ends: overlapping rounds could release twice, and overwrite
+  // what the other one showed.
+  const poll = () => setTimeout(async () => {
+    if (here()) await tick().catch((e) => list.prepend(h('p.warn', null, e.message)));
+    if (here()) return poll();
+    if (mine === running) await serve(null);
+  }, 3000);
   await tick();
-  loop = setInterval(() => tick().catch((e) => list.prepend(h('p.warn', null, e.message))), 3000);
+  poll();
 }

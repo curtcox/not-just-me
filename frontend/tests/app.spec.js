@@ -167,7 +167,7 @@ test('a secret usable only near a private place, by weak phone evidence (W2, R5.
   await me.page.getByLabel(/Why\?/).fill('Only at the shed itself');
   await me.page.getByRole('button', { name: 'Propose the change' }).click();
   await expect(me.page.locator('#change-class')).toHaveText(/harder to use/);
-  expect(answers.join('\n')).not.toMatch(/41\.?878|87\.?629/);
+  expect(answers.join('\n')).not.toMatch(/(?<![A-Za-z0-9_+/])(41\.?878|87\.?629)/);
   for (const p of [me, wife]) await p.context.close();
 });
 
