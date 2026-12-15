@@ -119,4 +119,11 @@ Implemented by `src/vault/bindings.js`.
   versions (R6.7).
 - **Final loss (D8).** If only non-transferable leaves can satisfy a procedure, a version under it is
   refused (`final_loss_consent`) until every person it names has consented to that procedure's digest
-  (`POST /secrets/:id/consent { procedure }`, `custodian.consented_final_loss`).
+  (`POST /secrets/:id/consent { procedure }`, `custodian.consented_final_loss`). The vault keeps the
+  last four procedures someone consented to, and the secret's view lists those not in force as
+  `final_loss: [{digest, procedure, consented, missing}]`, so each person named can read what they
+  are agreeing to and agree from their own device.
+- **In the app.** The builder lets the owner choose, per person, any of their keys, only the key with
+  one label (marked when it stays on its device), or all of their labelled keys together. When the
+  vault answers `final_loss_consent`, the app asks the person here to agree, records it, and names
+  who else must agree; the value stays in the form until the version is locked.

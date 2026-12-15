@@ -98,9 +98,14 @@ describe('bindings', () => {
     await w.approve(w.p.brother, w.id, change.body.digest);
     await w.later(30 * DAY + 60e3);
     expect((await w.reshare(w.p.me, w.id, change)).body).toMatchObject({ code: 'final_loss_consent', error: expect.stringMatching(/waiting for me, brother/) });
-    for (const who of ['me', 'brother']) expect((await w.p[who].call('POST', `/api/v1/secrets/${w.id}/consent`, { body: { procedure: bound } })).status).toBe(200);
+    expect((await w.p.me.call('POST', `/api/v1/secrets/${w.id}/consent`, { body: { procedure: bound } })).status).toBe(200);
+    // Brother sees what Me agreed to and that only his agreement is missing.
+    const asked = (await w.p.brother.call('GET', `/api/v1/secrets/${w.id}`)).body.final_loss;
+    expect(asked).toEqual([expect.objectContaining({ procedure: bound, consented: ['me'], missing: ['brother'] })]);
+    expect((await w.p.brother.call('POST', `/api/v1/secrets/${w.id}/consent`, { body: { procedure: bound } })).status).toBe(200);
     const applied = await w.reshare(w.p.me, w.id, change);
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
     expect(applied.body.procedure).toEqual(bound);
+    expect((await w.p.me.call('GET', `/api/v1/secrets/${w.id}`)).body.final_loss).toEqual([]);
   });
 });

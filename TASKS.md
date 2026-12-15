@@ -121,10 +121,11 @@ terms and privacy pages, the external security review
 - [/] Re-sharing for structural changes ^L2
   Changes without a time witness or an anchor are re-shared (spec/sharing.md §6): approvers contribute their shares dealt over the proposal as they approve, the vault combines a qualifying set, keeps the ciphertext, and retires earlier versions' shares, so nobody sees the value.
   Left: contributions from the time witness and anchors, so those changes need not be recovered
-- [/] Bindings: transferable and non-transferable, transfer, final-loss consent, device disable ^L3
+- [x] Bindings: transferable and non-transferable, transfer, final-loss consent, device disable ^L3 done:2026-12-15
   spec/keys.md §7: disabling a key is instant on every secret; a new key receives shares 7 days after it is announced; label-bound leaves on device-bound keys cannot move; procedures only device-bound keys can open need everyone's consent (D8).
   Removing a person is now always weakening (D10), which the classifier missed when the rest got stricter.
   Left: building label-bound (factor) leaves and consenting in the app
+  Builder chooses each person's keys (any, one label, all); the app asks for final-loss consent and lists procedures awaiting it (native.spec.js L3 test, bindings-flow test)
 - [x] Rotation, destruction, succession, drills, path health, dependency warnings ^L4
   Drills, path health and dependency warnings (spec/requests.md §5): holders prove they can open their shares with Schnorr proofs against the commitments; a drill reports who proved it and whether they could open the secret.
   Rotation, destruction (7 announced days with vetoes, then everything deleted) and retention (records purged 2 years later, digests kept) in spec/requests.md §6, in the app too.

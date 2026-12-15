@@ -22,7 +22,7 @@ import { checkSeals, needsSeals, placeAfter, placeView, placing } from './places
 import { remindering } from './reminders.js';
 import { releasing } from './releasing.js';
 import { KINDS_BY_TYPE, generationView, inPlace, inPlaceMethods, keptByWitness, signingView } from './in-place.js';
-import { binding, checkFinalLoss, receivingKeys } from './bindings.js';
+import { binding, checkFinalLoss, finalLossView, receivingKeys } from './bindings.js';
 import { actorOf, ROLES, visibility } from './visibility.js';
 import { checkPossession, pathHealth } from './health.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
@@ -91,7 +91,7 @@ export class SecretRecord {
       description: current ? describeProcedure(current.procedure, names) : null,
       my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}` && !meta.disabled_keys?.includes(s.key_id)) : [],
       health: current ? pathHealth(meta, current) : null,
-      handoff: meta.handoff || null, my_duress_alert: await this.duressAlertOf(me), place: placeView(meta),
+      handoff: meta.handoff || null, my_duress_alert: await this.duressAlertOf(me), place: placeView(meta), final_loss: finalLossView(meta, current?.procedure),
     };
   }
 

@@ -17,6 +17,7 @@ import { duressBlock } from './roles-view.js';
 import { NEARBY_LINK, NEARBY_SERVICE } from '/lib/packages/core/presence.js';
 import { appHash, canReadNearby, readNearby } from './native.js';
 import { cellOf, placeOf } from './place.js';
+import { withConsent } from './consent.js';
 
 let timer = null;
 
@@ -142,7 +143,7 @@ async function applyChange(secret, view, me) {
     await act('Applying the change', async () => {
       const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
       if (!mine.every((s) => view.contributed_by.includes(s.path))) await contributeMine(secret, view, me);
-      await api('POST', `/secrets/${secret}/requests/${view.digest}/reshare`);
+      await withConsent(await api('GET', `/secrets/${secret}`), view.proposal.procedure, () => api('POST', `/secrets/${secret}/requests/${view.digest}/reshare`));
     });
     return route();
   }
@@ -153,7 +154,8 @@ async function applyChange(secret, view, me) {
     if (!view.released_by.includes(`person:${view.me}`)) await releaseMine(secret, view, me);
     const r = await api('POST', `/secrets/${secret}/requests/${view.digest}/release`);
     const { value, fingerprintKey } = recover({ ...r, secret, ephemeralSecretKey: ephemeral });
-    await commitVersion(`/secrets/${secret}/requests/${view.digest}/change`, { secret, version: r.version + 1, procedure: view.proposal.procedure, value, person: view.me, fingerprintKey });
+    const info = await api('GET', `/secrets/${secret}`);
+    await withConsent(info, view.proposal.procedure, () => commitVersion(`/secrets/${secret}/requests/${view.digest}/change`, { secret, version: r.version + 1, procedure: view.proposal.procedure, value, person: view.me, fingerprintKey }));
     value.fill(0);
   });
   await deleteRequestKey(view.digest);

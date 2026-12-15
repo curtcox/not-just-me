@@ -63,6 +63,23 @@ export function checkFinalLoss(meta, procedure, peopleKeys) {
   check(!missing.length, 409, 'final_loss_consent', `Only device-bound keys can open this, so losing them loses the secret for good. Everyone named must agree first; waiting for ${missing.join(', ')}`, { missing });
 }
 
+/** At most this many procedures wait for final-loss consent at once; older ones are dropped. */
+const MAX_ASKED = 4;
+
+/**
+ * Procedures waiting for everyone's final-loss consent (D8), so each person they name can read what
+ * they are agreeing to and agree from their own device. A procedure in force is no longer waiting.
+ * @param {any} meta
+ * @param {any} current the procedure in force, if any
+ */
+export function finalLossView(meta, current) {
+  const inForce = current ? digestOf(current) : null;
+  return Object.entries(meta.final_loss_asked || {}).filter(([digest]) => digest !== inForce).map(([digest, procedure]) => {
+    const consented = Object.keys(meta.final_loss?.[digest] || {});
+    return { digest, procedure, consented, missing: people(procedure).filter((p) => !consented.includes(p)) };
+  });
+}
+
 /** Methods of SecretRecord for keys and bindings. */
 /** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
 export const binding = {
@@ -77,6 +94,9 @@ export const binding = {
     check(procedure && typeof procedure === 'object', 400, 'bad_procedure', 'Send the procedure you agree to');
     const digest = digestOf(procedure);
     meta.final_loss = { ...meta.final_loss, [digest]: { ...meta.final_loss?.[digest], [me]: new Date(this.context.now()).toISOString() } };
+    // Kept so the others can see what they are asked to agree to (finalLossView).
+    const asked = Object.entries({ ...meta.final_loss_asked, [digest]: procedure });
+    meta.final_loss_asked = Object.fromEntries(asked.slice(-MAX_ASKED));
     await this.log(meta, 'custodian.consented_final_loss', { person: me, procedure: digest });
     await this.storage.put('meta', meta);
     return this.view(account);

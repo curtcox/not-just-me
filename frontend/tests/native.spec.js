@@ -45,3 +45,32 @@ test('custodians with keys in secure hardware approve a reveal (M1)', async ({ b
   await expect(me.page.locator('#revealed')).toHaveText('7-7-31');
   for (const p of [me, wife, brother]) await p.context.close();
 });
+
+test('a share bound to a phone needs everyone to agree it could be lost for good (L3, D8)', async ({ browser }) => {
+  test.setTimeout(120000);
+  const me = await person(browser, 'acct_lme', 'Lou');
+  const brother = await person(browser, 'acct_lbro', 'Max', {}, { native: { platform: 'android', hardware: 'strongbox' } });
+  await createAndInvite(me, 'Deed box', [['brother', brother, 'Max']]);
+  // Max must use the key that stays on his phone; Lou's passkey can be restored, his cannot.
+  await me.page.getByLabel('Which of brother’s keys').selectOption({ label: 'only with “phone” (stays on that device)' });
+  await expect(me.page.locator('.preview')).toContainText('Max (using phone)');
+  await me.page.getByLabel(/The secret/).fill('DB-42');
+  me.page.once('dialog', (d) => { expect(d.message()).toContain('gone for good'); d.accept(); });
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.locator('#notice')).toContainText('Waiting for Max to agree');
+  await expect(me.page.getByLabel(/The secret/)).toHaveValue('DB-42');
+
+  // Max reads what he is agreeing to on his own device, and agrees; then Lou locks it.
+  await refresh(brother.page);
+  await expect(brother.page.locator('#final-loss')).toContainText('Lou agreed so far');
+  await expect(brother.page.locator('#final-loss')).toContainText('Max (using phone)');
+  await brother.page.getByRole('button', { name: 'I agree' }).click();
+  await expect(brother.page.locator('#final-loss')).toHaveCount(0);
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.getByRole('heading', { name: 'What it takes to use it' })).toBeVisible();
+  await expect(me.page.locator('#final-loss')).toHaveCount(0);
+  // A change starts from the procedure in force, Max's key choice included.
+  await me.page.getByText('Change what it takes').click();
+  await expect(me.page.getByLabel('Which of brother’s keys')).toHaveValue('label:phone');
+  for (const p of [me, brother]) await p.context.close();
+});

@@ -14,6 +14,7 @@ import { healPlace, placeOf, sealsFor } from './place.js';
 import { generationBlock, keyBuilder, keySections } from './key-view.js';
 import { activitySection } from './activity-view.js';
 import { duressChooser, handoffBlock } from './roles-view.js';
+import { consentBlock, keyLabels, withConsent } from './consent.js';
 
 const STATES = { open: 'waiting for approvals', ready: 'approved', released: 'revealed', rehearsed: 'drill done', denied: 'denied', vetoed: 'vetoed', expired: 'expired', cancelled: 'cancelled' };
 
@@ -37,8 +38,8 @@ function inviteForm(secret, { observer = false } = {}) {
   h('button', { type: 'submit' }, 'Create invitation'), out);
 }
 
-function builder(secret, witness) {
-  const form = procedureForm(secret, witness);
+function builder(secret, witness, labels) {
+  const form = procedureForm(secret, witness, undefined, { labels });
   const value = h('textarea#value', { required: true, rows: 3, maxlength: 4000, autocomplete: 'off', spellcheck: 'false' });
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
@@ -46,8 +47,9 @@ function builder(secret, witness) {
       const definition = form.placeDefinition();
       const placeSeals = definition ? await sealsFor(secret.id, definition) : undefined;
       const bytes = new TextEncoder().encode(value.value);
+      const procedure = form.current();
+      await withConsent(secret, procedure, () => commitVersion(`/secrets/${secret.id}/versions`, { secret: secret.id, version: 1, procedure, value: bytes, person: secret.me, placeSeals }));
       value.value = '';
-      await commitVersion(`/secrets/${secret.id}/versions`, { secret: secret.id, version: 1, procedure: form.current(), value: bytes, person: secret.me, placeSeals });
     });
     route();
   } },
@@ -58,8 +60,8 @@ function builder(secret, witness) {
 }
 
 /** Propose a change to the procedure in force (task L1). It is a request like any other. */
-function changeForm(secret, witness, me) {
-  const form = procedureForm(secret, witness, secret.procedure, { openPlace: () => placeOf(secret, me) });
+function changeForm(secret, witness, me, labels) {
+  const form = procedureForm(secret, witness, secret.procedure, { openPlace: () => placeOf(secret, me), labels });
   const purpose = h('input#change-purpose', { required: true, maxlength: 500, placeholder: 'Add my brother' });
   const details = h('details.change', null, h('summary', null, 'Change what it takes'),
     h('form', { onsubmit: async (e) => {
@@ -140,10 +142,10 @@ export async function secretView(id, me) {
   if (secret.status === 'draft') {
     const key = secret.type !== 'value';
     // A key used in place cannot be kept by the time witness or an anchor yet (spec/inplace.md §1).
-    const setup = key ? [inviteForm(secret), keyBuilder(secret, procedureForm(secret, null))] : [inviteForm(secret), pairForm(secret), builder(secret, (await getConfig()).witnesses?.[0]?.id)];
+    const setup = key ? [inviteForm(secret), keyBuilder(secret, procedureForm(secret, null))] : [inviteForm(secret), pairForm(secret), builder(secret, (await getConfig()).witnesses?.[0]?.id, await keyLabels(secret.id).catch(() => ({})))];
     return show(
       h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Setting up'),
-      h('h2', null, 'Custodians'), people,
+      h('h2', null, 'Custodians'), people, consentBlock(secret),
       secret.generating ? generationBlock(secret) : secret.owner ? setup : h('p', null, 'The owner is still choosing who must approve.'),
     );
   }
@@ -154,7 +156,7 @@ export async function secretView(id, me) {
   return show(
     h('h1', { tabindex: -1 }, secret.label),
     h('h2', null, 'What it takes to use it'), h('ul.preview', null, secret.description.map((line) => h('li', null, line))),
-    h('h2', null, 'Custodians'), people,
+    h('h2', null, 'Custodians'), people, consentBlock(secret),
     secret.owner ? h('details', null, h('summary', null, 'Let someone see activity'), inviteForm(secret, { observer: true })) : null,
     secret.type !== 'value' ? await keySections(secret) : null,
     checkInBlock(secret),
@@ -162,7 +164,7 @@ export async function secretView(id, me) {
     askForm(secret),
     handoffBlock(secret, requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state))),
     duressChooser(secret),
-    secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, secret.type === 'value' ? (await getConfig()).witnesses?.[0]?.id : null, me) : null,
+    secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, secret.type === 'value' ? (await getConfig()).witnesses?.[0]?.id : null, me, await keyLabels(secret.id).catch(() => ({}))) : null,
     h('h2', null, 'Requests'),
     requests.length
       ? h('ul.cards', null, requests.map((r) => h('li', null,
