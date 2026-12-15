@@ -270,4 +270,5 @@ parts: `^loss-budget` (PL7).
   §3.1.1. The statement keeps only the last 200 entries (`MAX_ENTRIES = 200`).
 - [ ] Handle refund and dispute events; reconcile against invoices regularly ^refunds-disputes
   §4.1.7. The Stripe webhook handles only `checkout.session.*`.
-- [ ] Fix the race between mobile/bundle.test.js and the test that rebuilds frontend/lib (ENOENT on frontend/lib/packages/core/witness-protocol.js about one run in three) ^bundle-test-race
+- [x] Fix the race between mobile/bundle.test.js and the test that rebuilds frontend/lib (ENOENT on frontend/lib/packages/core/witness-protocol.js about one run in three) ^bundle-test-race done:2026-12-15
+  build-frontend.test.js builds into a temporary directory (build({ out })), so it no longer empties frontend/lib while mobile/bundle.test.js copies it; 8 full runs clean. Not reproduced on the commit before ^g6-adopt in 6 runs, so whether it predates that change is unknown
