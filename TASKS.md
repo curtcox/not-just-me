@@ -277,8 +277,9 @@ parts: `^loss-budget` (PL7).
   §4.1.4, §4.2.3a. Documents are charged once; secrets past `paid_until` stay stored unpaid until next used.
 - [ ] Move balances to tally, following tally's `docs/ADDING_A_SERVICE.md` ^tally-balances
   §4.1.1. Balances live in CustodianDO. Scheduled by the owner on 2026-12-09.
-- [ ] Self-serve export, and keep or archive the full ledger ^ledger-export
+- [x] Self-serve export, and keep or archive the full ledger ^ledger-export who:claude done:2026-12-15
   §3.1.1. The statement keeps only the last 200 entries (`MAX_ENTRIES = 200`).
+  GET /me/export, /me/export/secrets/:id and /me/billing/ledger (every entry kept, 1,000 a page); Download your data on the home screen; format in docs/export.md; src/vault/export.test.js, billing.test.js and account.spec.js. Not deployed
 - [ ] Handle refund and dispute events; reconcile against invoices regularly ^refunds-disputes
   §4.1.7. The Stripe webhook handles only `checkout.session.*`.
 - [x] Fix the race between mobile/bundle.test.js and the test that rebuilds frontend/lib (ENOENT on frontend/lib/packages/core/witness-protocol.js about one run in three) ^bundle-test-race done:2026-12-15

@@ -16,7 +16,7 @@ import { api, getConfig, getDevice, vaultOrigin } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
 import { hardwareKeys, nativePlatform, onAppLinkOpened, onNativeNoticeOpened, onResume } from './native.js';
 import { autoCheckIn, keepAlive, setAutoCheckIn } from './liveness.js';
-import { deleteAccountSection } from './account-view.js';
+import { deleteAccountSection, exportSection } from './account-view.js';
 import { secretView } from './secret-view.js';
 import { requestView } from './request-view.js';
 import { noticesSection } from './notices.js';
@@ -112,6 +112,7 @@ async function homeView() {
       } }, 'Disable')]))),
     h('p.small', null, 'A new device can receive your pieces of a secret a week after it is added, once everyone involved has been told.'),
     pinSection(me),
+    exportSection(act),
     deleteAccountSection(act, route),
   );
 }

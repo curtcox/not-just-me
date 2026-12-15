@@ -9,6 +9,7 @@ import { check } from './errors.js';
 import { notify } from './notices.js';
 import { cleanSubscription, vapidKeys } from './push.js';
 import { BILLING_HANDLERS } from './billing-service.js';
+import { EXPORT_HANDLERS } from './export.js';
 import { cleanNativeToken } from './native-push.js';
 import { charged, documentPrice, PRICES, yearAfter } from './billing.js';
 
@@ -274,4 +275,5 @@ export const VAULT_HANDLERS = {
     return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), await signedVersion(auth, body, env));
   },
   ...BILLING_HANDLERS,
+  ...EXPORT_HANDLERS,
 };

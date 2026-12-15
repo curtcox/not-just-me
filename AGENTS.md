@@ -151,8 +151,6 @@ this repository; rules not yet checked are listed separately. Remove an entry wh
   time, paid ahead per period as HashBin's retention is (§4.1.4, §4.2.3a). Task: `^storage-rent`.
 - **§4.1.1** Balances live in the service's own CustodianDO, not in tally. Plan: migrate them to
   tally, as the owner scheduled on 2026-12-09, following tally's `docs/ADDING_A_SERVICE.md`. Task: `^tally-balances`.
-- **§3.1.1** No documented self-serve export exists, and the statement keeps only the last 200
-  entries (`MAX_ENTRIES = 200`). Plan: add an export endpoint and keep or archive the full ledger. Task: `^ledger-export`.
 - **§4.1.7** The Stripe webhook handles only `checkout.session.*`, so refunds and disputes are never
   deducted, and nothing is reconciled against invoices. Plan: handle refund and dispute events and
   reconcile regularly. Task: `^refunds-disputes`.

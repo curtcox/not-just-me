@@ -182,4 +182,26 @@ describe('prepaid balance', () => {
     expect(await w.balance(gran)).toMatchObject({ charged: false, balance: 0 });
     expect((await w.call(gran.device, 'POST', '/api/v1/me/billing/checkout', { body: { amount: 5_000_000 } })).body.code).toBe('not_charged');
   });
+
+  it('keeps every entry, and exports them all a page at a time (^ledger-export, PRINCIPLES §3.1.1)', async () => {
+    const w = await world();
+    const me = await w.person('acct_me', 'Me');
+    const person = w.deps.person('acct_me');
+    // A balance from before the ledger: only its recent entries were kept.
+    await person.storage.put('billing', { balance: 30, entries: [{ at: '2026-01-01T00:00:00.000Z', kind: 'top_up', ref: 'old', amount: 30, balance: 30 }] });
+    expect((await w.call(me.device, 'GET', '/api/v1/me/billing/ledger')).body).toMatchObject({ unit: 'micro-dollars', entries: [{ seq: 1, ref: 'old' }], next_after: null });
+    for (let i = 0; i < 1100; i += 1) await person.credit('acct_me', { amount: 1, kind: 'top_up', ref: `r${i}` }, Date.now());
+    await person.charge('acct_me', { amount: 5, kind: 'notice', ref: 'n' }, Date.now());
+    // The statement shows recent entries; the ledger keeps all 1102, the old one first.
+    expect((await w.balance(me)).entries).toHaveLength(50);
+    const first = (await w.call(me.device, 'GET', '/api/v1/me/billing/ledger')).body;
+    expect(first.entries).toHaveLength(1000);
+    expect(first.entries[0]).toMatchObject({ seq: 1, ref: 'old', balance: 30 });
+    expect(first.next_after).toBe(1000);
+    const second = (await w.call(me.device, 'GET', `/api/v1/me/billing/ledger?after=${first.next_after}`)).body;
+    expect(second.entries.map((e) => e.seq)).toEqual(Array.from({ length: 102 }, (_, i) => 1001 + i));
+    expect(second.entries.at(-1)).toMatchObject({ kind: 'notice', amount: -5, balance: 30 + 1100 - 5 });
+    expect(second.next_after).toBeNull();
+    expect((await w.call(me.device, 'GET', '/api/v1/me/billing/ledger?after=-1')).body.code).toBe('bad_after');
+  });
 });

@@ -1,7 +1,7 @@
 /**
  * The balance's API handlers (task PL1): the public price list, a person's balance and recent
- * entries, a Stripe Checkout session to add to it, and Stripe's webhook, which credits a paid session
- * once. Merged into VAULT_HANDLERS (src/vault/service.js).
+ * entries, every entry for export (docs/export.md), a Stripe Checkout session to add to it, and
+ * Stripe's webhook, which credits a paid session once. Merged into VAULT_HANDLERS (src/vault/service.js).
  */
 import { check } from './errors.js';
 import { charged, priceList } from './billing.js';
@@ -15,6 +15,14 @@ export const BILLING_HANDLERS = {
   'me-billing': async ({ auth, deps, env }) => {
     const b = await deps.person(auth.account).billing(auth.account);
     return { ...priceList(env), charged: charged(env, auth.account), balance: b.balance, entries: b.entries.slice(-50).reverse(), payments: stripe(deps, env).configured() };
+  },
+
+  // Every entry, oldest first, a page at a time: `?after=<seq>`; `next_after` is null on the last page.
+  'me-billing-ledger': async ({ auth, query, deps }) => {
+    const after = Number(query?.get('after') || 0);
+    check(Number.isSafeInteger(after) && after >= 0, 400, 'bad_after', 'after is a sequence number');
+    const page = await deps.person(auth.account).ledger(auth.account, { after });
+    return { account: auth.account, currency: 'usd', unit: 'micro-dollars', exported_at: new Date().toISOString(), ...page };
   },
 
   'me-billing-checkout': async ({ auth, body, deps, env }) => {

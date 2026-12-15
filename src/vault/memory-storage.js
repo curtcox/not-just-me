@@ -22,8 +22,8 @@ export class MemoryStorage {
   }
 
   /** @param {{prefix?: string}} [options] */
-  async list({ prefix = '' } = {}) {
-    const keys = [...this.data.keys()].filter((k) => k.startsWith(prefix)).sort();
+  async list({ prefix = '', startAfter, limit } = {}) {
+    const keys = [...this.data.keys()].filter((k) => k.startsWith(prefix) && (startAfter === undefined || k > startAfter)).sort().slice(0, limit ?? Infinity);
     return new Map(keys.map((k) => [k, structuredClone(this.data.get(k))]));
   }
 }

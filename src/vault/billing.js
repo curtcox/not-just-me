@@ -84,7 +84,11 @@ export function priceList(env) {
   return { currency: 'usd', unit: 'micro-dollars', billing: billingOn(env) ? 'on' : 'off', prices: PRICES, top_up: TOP_UP };
 }
 
+/** Entries kept with the balance for the statement; every entry is also kept on its own (the ledger). */
 const MAX_ENTRIES = 200;
+/** The most ledger entries one export page holds. */
+export const LEDGER_PAGE = 1000;
+const ledgerKey = (seq) => `ledger:${String(seq).padStart(12, '0')}`;
 const YEAR_MS = 365 * 24 * 3600 * 1000;
 
 /** One year after `from` (ms), as ISO. */
@@ -100,6 +104,41 @@ export const billingMethods = {
   },
 
   /**
+   * Adds an entry to the full ledger, numbered from 1, and to the recent entries kept with the
+   * balance. A balance from before the ledger had only its recent entries: they become its start.
+   * @param {any} b the balance record, put back by the caller
+   * @param {{at: string, kind: string, ref: string, amount: number, balance: number}} entry
+   */
+  async addEntry(b, entry) {
+    if (b.seq === undefined) {
+      b.seq = 0;
+      for (const old of b.entries) await this.storage.put(ledgerKey((b.seq += 1)), { seq: b.seq, ...old });
+    }
+    b.seq += 1;
+    await this.storage.put(ledgerKey(b.seq), { seq: b.seq, ...entry });
+    b.entries = [...b.entries, entry].slice(-MAX_ENTRIES);
+  },
+
+  /**
+   * Every entry of the balance, oldest first, a page at a time (self-serve export, PRINCIPLES §3.1.1).
+   * @param {string} _account
+   * @param {{after?: number, limit?: number}} [page] entries after sequence number `after`
+   */
+  async ledger(_account, { after = 0, limit = LEDGER_PAGE } = {}) {
+    const b = await this.billing();
+    const n = Math.min(Math.max(1, Math.floor(limit) || LEDGER_PAGE), LEDGER_PAGE);
+    const start = Math.max(0, Math.floor(after) || 0);
+    // Before its first entry since the ledger began, a balance's recent entries are all there is.
+    if (b.seq === undefined) {
+      const entries = b.entries.map((e, i) => ({ seq: i + 1, ...e })).filter((e) => e.seq > start).slice(0, n);
+      return { balance: b.balance, entries, next_after: start + entries.length < b.entries.length ? entries.at(-1).seq : null };
+    }
+    const entries = [...(await this.storage.list({ prefix: 'ledger:', startAfter: ledgerKey(start), limit: n })).values()];
+    const last = entries.at(-1)?.seq ?? start;
+    return { balance: b.balance, entries, next_after: last < b.seq ? last : null };
+  },
+
+  /**
    * Takes `amount` from the balance, or refuses with 402 and changes nothing.
    * @param {string} _account
    * @param {{amount: number, kind: string, ref: string}} charge
@@ -110,7 +149,7 @@ export const billingMethods = {
     const b = await this.billing();
     if (b.balance < amount) throw new VaultError(402, 'insufficient_balance', 'Your balance does not cover this. Add to it, then try again.', { balance: b.balance, needed: amount });
     b.balance -= amount;
-    b.entries = [...b.entries, { at: new Date(now).toISOString(), kind, ref, amount: -amount, balance: b.balance }].slice(-MAX_ENTRIES);
+    await this.addEntry(b, { at: new Date(now).toISOString(), kind, ref, amount: -amount, balance: b.balance });
     await this.storage.put('billing', b);
     return { balance: b.balance };
   },
@@ -126,7 +165,7 @@ export const billingMethods = {
     const b = await this.billing();
     if (await this.storage.get(`credit:${ref}`)) return { balance: b.balance, duplicate: true };
     b.balance += amount;
-    b.entries = [...b.entries, { at: new Date(now).toISOString(), kind, ref, amount, balance: b.balance }].slice(-MAX_ENTRIES);
+    await this.addEntry(b, { at: new Date(now).toISOString(), kind, ref, amount, balance: b.balance });
     await this.storage.put('billing', b);
     await this.storage.put(`credit:${ref}`, true);
     return { balance: b.balance };

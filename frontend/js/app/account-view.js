@@ -1,11 +1,42 @@
 /**
- * Deleting your account (task M2): from the home screen, on the web and in the apps. The vault
+ * Downloading your data (^ledger-export), and deleting your account (task M2): from the home screen, on the web and in the apps. The vault
  * refuses while any secret you are in still needs you, so nobody loses a secret this way, and asks
  * again before giving up a balance.
  */
 import { h } from './dom.js';
 import { api, ApiError, getDevice } from './session.js';
 import { dollars } from './balance-view.js';
+
+/**
+ * Everything the vault holds about the person, as one object (docs/export.md): the index, the rest
+ * of the ledger's pages, and each secret.
+ * @param {(method: string, path: string) => Promise<any>} [call]
+ */
+export async function gatherExport(call = api) {
+  const all = await call('GET', '/me/export');
+  while (all.billing.next_after !== null) {
+    const page = await call('GET', `/me/billing/ledger?after=${all.billing.next_after}`);
+    all.billing.entries.push(...page.entries);
+    all.billing.next_after = page.next_after;
+  }
+  delete all.billing.next_after;
+  const secrets = [];
+  for (const id of all.secrets) secrets.push(await call('GET', `/me/export/secrets/${id}`));
+  return { ...all, secrets };
+}
+
+/** @param {(label: string, fn: () => Promise<any>) => Promise<any>} act */
+export function exportSection(act) {
+  const out = h('div#export-result');
+  return h('details#export-account', null,
+    h('summary', null, 'Download your data'),
+    h('p.small', null, 'One JSON file with everything Not Just Me holds about you: your name and keys, every charge and payment, and each secret you are in, with its requests and history. Secrets stay locked in it.'),
+    h('button', { onclick: async () => {
+      const data = await act('Gathering your data', () => gatherExport());
+      out.replaceChildren(h('a.button#export-download', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: 'notjustme-export.json' }, 'Save notjustme-export.json'));
+    } }, 'Gather my data'),
+    out);
+}
 
 /**
  * @param {(label: string, fn: () => Promise<unknown>) => Promise<unknown>} act
