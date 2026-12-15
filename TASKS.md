@@ -97,7 +97,7 @@ terms and privacy pages, the external security review
   **Left**: keeping weak-place coordinates encrypted to custodians (R5.4)
   - [x] QR code on the anchor screen: a camera scan opens the nearby link (via qr) ^w2-qr who:claude done:2026-12-15
     packages/core/src/qr.js (byte mode, all versions; 96 codes and the rendered anchor screen read back by OpenCV); the anchor shows the nearby link as a QR code, via qr; spec/anchors.md §2. vitest 363, e2e 26
-  - [ ] Keep weak-place coordinates encrypted to custodians, not readable by the vault (R5.4) ^w2-private
+  - [/] Keep weak-place coordinates encrypted to custodians, not readable by the vault (R5.4) ^w2-private who:claude
 - [/] Liveness (dead-man) rules ^W3
   `liveness: { person, after_days }` in procedures ([spec/procedure.md](spec/procedure.md) §3): the vault releases only after that custodian's silence, and a check-in (`POST /api/v1/secrets/:id/checkin`, or "I'm well" in the app) stops it, also for open requests.
   The watched person's push notice of a new request is the check-in link.
