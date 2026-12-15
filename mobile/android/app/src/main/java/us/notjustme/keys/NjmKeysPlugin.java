@@ -5,7 +5,6 @@ import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.util.Base64;
 import android.security.keystore.KeyProperties;
-import android.security.keystore.StrongBoxUnavailableException;
 
 import androidx.annotation.RequiresApi;
 import androidx.biometric.BiometricManager;
@@ -24,6 +23,7 @@ import java.security.KeyFactory;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.PrivateKey;
+import java.security.ProviderException;
 import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.interfaces.ECPublicKey;
@@ -80,7 +80,9 @@ public class NjmKeysPlugin extends Plugin {
             try {
                 publicKey = generate(alias, hasStrongBox(), challenge);
                 if (!hasStrongBox()) hardware = "tee";
-            } catch (StrongBoxUnavailableException e) {
+            } catch (ProviderException e) {
+                // No StrongBox (StrongBoxUnavailableException), or one older than key agreement, which
+                // fails in its own way. A failure that is not StrongBox's happens again below.
                 publicKey = generate(alias, false, challenge);
                 hardware = "tee";
             }

@@ -43,7 +43,8 @@ terms and privacy pages, the external security review
   GO: verifiable re-sharing with nested Feldman commitments ([write-up](done/spike-s2-resharing.md))
 - [x] Spike: threshold signing over general access structures ^S3
   GO for Ed25519 (standard signatures, any structure); ECDSA no-go for now ([write-up](done/spike-s3-threshold-signing.md))
-- [/] Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) ^S4 who:claude
+- [x] Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) ^S4 who:claude done:2026-12-15
+  GO: done/spike-s4-native-keys.md. A real Secure Enclave (M1 Pro) opens a share sealed by packages/core (scripts/enclave/check.mjs); real phones stay with M1
 - [x] Spike: anchor-mode proximity by QR code and Web Bluetooth ^S5
   GO for rotating, request-bound QR codes ("seen at the place"); Bluetooth deferred to phase 3 ([write-up](done/spike-s5-anchor-proximity.md))
 - [/] `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol ^S6
@@ -303,3 +304,4 @@ parts: `^loss-budget` (PL7).
 - [ ] Register notjustme in tally, set TALLY_KEY and check a charge on staging (docs/ops/setup.md §4) ^tally-setup who:curt needs:ops
 - [ ] Bound what one paid secret can use in a year (requests and statements are unmetered, and pricing assumes 3,000 calls) ^usage-cap
   §4.3.2. pricing/costs.yaml secret_year; refuse or charge past the modelled use, never an approval or veto
+- [ ] Update tar (through the Capacitor CLI) and glob, which Dependabot flags (both are development tools only) ^update-tar-through
