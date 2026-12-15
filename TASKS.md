@@ -43,7 +43,7 @@ terms and privacy pages, the external security review
   GO: verifiable re-sharing with nested Feldman commitments ([write-up](done/spike-s2-resharing.md))
 - [x] Spike: threshold signing over general access structures ^S3
   GO for Ed25519 (standard signatures, any structure); ECDSA no-go for now ([write-up](done/spike-s3-threshold-signing.md))
-- [ ] Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) ^S4
+- [/] Spike: Capacitor shell plus Secure Enclave and StrongBox leaf key (no store release) ^S4 who:claude
 - [x] Spike: anchor-mode proximity by QR code and Web Bluetooth ^S5
   GO for rotating, request-bound QR codes ("seen at the place"); Bluetooth deferred to phase 3 ([write-up](done/spike-s5-anchor-proximity.md))
 - [/] `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol ^S6
