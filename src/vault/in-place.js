@@ -33,6 +33,8 @@ export const keptByWitness = (procedure) => !!(procedure.time || procedure.place
 
 const HEX = /^[0-9a-f]+$/;
 const SCALAR = /^[0-9a-f]{64}$/;
+/** A document's record as custodians see it: who pays for it stays inside the vault. */
+const shown = ({ payer: _, ...doc }) => doc;
 export const DOC_ID = /^doc_[0-9a-f]{16}$/;
 /** The largest document (its ciphertext). */
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
@@ -217,8 +219,9 @@ export const inPlaceMethods = {
    * apart (R2) by the caller; the vault sees only ciphertext.
    * @param {string} account
    * @param {{id: string, name: string, size: number, key: {e: string, iv: string, ct: string}}} doc
+   * @param {string} [paidUntil] when its first paid year ends, if it is charged for
    */
-  async addDocument(account, { id, name, size, key }) {
+  async addDocument(account, { id, name, size, key }, paidUntil) {
     const meta = await this.meta();
     const me = actorOf(this, meta, account);
     check(meta.type === 'decryption-key' && meta.status === 'active', 409, 'not_a_document_key', 'Documents are kept under an active decryption key');
@@ -227,9 +230,10 @@ export const inPlaceMethods = {
     check(Number.isSafeInteger(size) && size > 0 && size <= MAX_DOCUMENT_BYTES, 400, 'bad_document', `A document is at most ${MAX_DOCUMENT_BYTES} bytes`);
     check(/^0[23][0-9a-f]{64}$/.test(key?.e) && /^[0-9a-f]{24}$/.test(key.iv) && /^[0-9a-f]{64,128}$/.test(key.ct), 400, 'bad_document', 'key is the content key encrypted to the public key: {e, iv, ct}');
     const doc = { id, name: name.trim(), size, key: { e: key.e, iv: key.iv, ct: key.ct }, added_by: me, added_at: new Date(this.context.now()).toISOString() };
-    await this.storage.put(`d:${id}`, doc);
+    await this.storage.put(`d:${id}`, { ...doc, payer: account, ...(paidUntil ? { paid_until: paidUntil } : {}) });
     await this.log(meta, 'document.added', { id, name: doc.name, size, by: me });
     await this.storage.put('meta', meta);
+    await this.planRenewal();
     return doc;
   },
 
@@ -237,7 +241,7 @@ export const inPlaceMethods = {
   async documents(account) {
     const meta = await this.meta();
     this.personOf(meta, account);
-    return [...(await this.storage.list({ prefix: 'd:' })).values()].filter((d) => !d.deleted_at);
+    return [...(await this.storage.list({ prefix: 'd:' })).values()].filter((d) => !d.deleted_at).map(shown);
   },
 
   /** One document's record, for a custodian. */
@@ -246,6 +250,6 @@ export const inPlaceMethods = {
     this.personOf(meta, account);
     const doc = await this.storage.get(`d:${id}`);
     check(doc && !doc.deleted_at, 404, 'no_document', 'No such document');
-    return doc;
+    return shown(doc);
   },
 };

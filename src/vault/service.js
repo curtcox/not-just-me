@@ -205,7 +205,7 @@ export const VAULT_HANDLERS = {
     if (price) await deps.person(auth.account).charge(auth.account, { amount: price, kind: 'document', ref }, now);
     let doc;
     try {
-      doc = await deps.secret(secretId(params)).addDocument(auth.account, { id: body.id, name: body.name, size: body.size, key: body.key });
+      doc = await deps.secret(secretId(params)).addDocument(auth.account, { id: body.id, name: body.name, size: body.size, key: body.key }, price ? yearAfter(now) : undefined);
     } catch (error) {
       if (price) await deps.person(auth.account).refund(auth.account, { amount: price, ref: `refund:${ref}:${crypto.randomUUID()}` }, now);
       throw error;

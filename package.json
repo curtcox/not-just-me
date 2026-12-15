@@ -21,7 +21,9 @@
     "vectors:generate": "node scripts/generate-vectors.mjs",
     "vectors:check": "node scripts/generate-vectors.mjs --check",
     "smoke:local": "node scripts/smoke-local.mjs",
-    "screenshots": "playwright test -c playwright.screenshots.config.js --trace off"
+    "screenshots": "playwright test -c playwright.screenshots.config.js --trace off",
+    "pricing": "node --experimental-strip-types scripts/generate-prices.mjs",
+    "pricing:check": "node --experimental-strip-types scripts/generate-prices.mjs --check"
   },
   "author": "Curt Cox",
   "license": "MIT",
@@ -33,7 +35,8 @@
     "todo": "github:curtcox/todo#v0.1.0",
     "vite": "8.3.8",
     "vitest": "5.0.3",
-    "wrangler": "4.153.0"
+    "wrangler": "4.153.0",
+    "yaml": "2.9.1"
   },
   "dependencies": {
     "@noble/ciphers": "2.4.0",

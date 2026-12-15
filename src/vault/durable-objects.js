@@ -6,10 +6,12 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { dbaSettings } from '../auth.js';
+import { renewAll } from './billing.js';
 import { VaultError } from './errors.js';
 import { PersonRecord } from './person.js';
 import { ReminderRecord } from './reminders.js';
 import { SecretRecord } from './secret.js';
+import { stubs } from './stubs.js';
 import { tallyClient } from './tally.js';
 import { vaultKey } from './vault-key.js';
 import { witnessClient } from './witness-client.js';
@@ -25,10 +27,19 @@ async function envelope(record, method, args) {
 }
 
 export class SecretDO extends DurableObject {
+  record() {
+    return new SecretRecord(this.ctx.storage, { now: () => Date.now(), audience: dbaSettings(this.env).audience, vault: vaultKey(this.env), witness: witnessClient(this.env) });
+  }
+
   /** @param {string} method @param {unknown[]} args */
   async call(method, args) {
-    const record = new SecretRecord(this.ctx.storage, { now: () => Date.now(), audience: dbaSettings(this.env).audience, vault: vaultKey(this.env), witness: witnessClient(this.env) });
-    return envelope(record, method, args);
+    return envelope(this.record(), method, args);
+  }
+
+  /** Renews the secret's and its documents' paid years when they end (src/vault/billing.js, P13). */
+  async alarm() {
+    const record = this.record();
+    await renewAll(this.env, { ...stubs(this.env), secret: () => record }, '', Date.now());
   }
 }
 

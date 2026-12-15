@@ -21,6 +21,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run vectors:check
+      - run: npm run pricing:check
       # The second, independent implementation (Python, standard library only) against the same vectors.
       - run: npm run test:python
       - run: npm audit --omit=dev

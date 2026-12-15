@@ -36,16 +36,15 @@ proposed as defaults and accepted by the owner, unchanged, on 2026-12-06. They k
 | P8 | **Records are kept for 2 years after a secret is destroyed**, then deleted. The audit hash chain keeps only digests after deletion. | R10.5 |
 | P9 | **Mobile development** starts with a feasibility spike in phase 1. Builds go no further than internal testers until the web gate passes. TestFlight external testing, Play closed testing and store release all come after it. | D7 |
 
-## Open proposals (phase 7)
+## Accepted proposals (phase 7, 2026-12-15)
 
-Built so that each can change by editing one table or constant; the owner accepts or amends them
-before the public launch.
-
-| ID | Proposal | Settles |
+| ID | Decision | Settles |
 |----|----------|---------|
-| P10 | **Prices** (src/vault/billing.js `PRICES`): a secret costs **$3.00 a year**, charged when it is created and then yearly when it is next used; a notice to one browser costs **$0.001**; a document costs **$0.05 per MB** once, for as long as its key exists. Money is added in tally. Whoever creates a secret pays for it; whoever adds a document pays for it. Each price is at least twice its modelled cost (price-floor tests). | R10.7, T14 |
+| P10 | **Prices are generated from costs** (`pricing/costs.yaml`, `npm run pricing`): twice what each thing costs to run plus a small floor, at a margin between 15% and 50% of kept revenue. Today a secret costs **$0.17 a year**, a notice to one browser about **$0.00002**, and a document about **$0.0008 per MB a year** (`pricing/generated/report.md`). Whoever creates a secret pays for it; whoever adds a document pays for it. | R10.7, T14 |
 | P11 | **Duress answers** (spec/requests.md §8): two approval PINs per person; the duress PIN's approval looks ordinary, holds the request for **24 hours**, alerts the custodians the person chose (by default everyone but them and the requester), and any of those can stop it. Nothing enters the audit chain. | R3.12, T8 |
 | P12 | **Role hand-off** (spec/changes.md §5) is a change replacing the proposer with an unnamed custodian for 1–180 days: weakening, so announced, vetoable, and **7 days** (not the 30 of a removal, since the person removed consents). It ends when the role is handed back. | R3.11, T15 |
+| P13 | **Storage is paid a year ahead and renewed when the year ends**, for secrets and documents. If the allowance is short, everything is kept (P7) and notices stop; a new year starts when it is next paid, with no back-charges. | R10.7 |
+| P14 | **Fixed costs are published, and margin covers them.** tally adds card costs at cost, and this service adds no top-up fee. The owner absorbs the shortfall until usage covers it. | T14 |
 
 ## Web gate sign-off
 

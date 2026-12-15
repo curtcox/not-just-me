@@ -257,9 +257,12 @@ Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). K1 an
 Built so that each can change by editing one table or constant; the owner accepts or amends them
 before the public launch. The proposals' text is in [status/decisions.md](status/decisions.md).
 
-- [ ] Accept or amend the prices ^P10 needs:decide who:curt
-- [ ] Accept or amend duress answers ^P11 needs:decide who:curt
-- [ ] Accept or amend role hand-off ^P12 needs:decide who:curt
+- [x] Accept or amend the prices ^P10 needs:decide who:curt done:2026-12-15
+  Forced: the owner accepted prices generated from costs on 2026-12-15 (asked in session); status/decisions.md P10
+- [x] Accept or amend duress answers ^P11 needs:decide who:curt done:2026-12-15
+  Forced: accepted by the owner on 2026-12-15 (asked in session)
+- [x] Accept or amend role hand-off ^P12 needs:decide who:curt done:2026-12-15
+  Forced: accepted by the owner on 2026-12-15 (asked in session)
 
 ## Ecosystem principles
 
@@ -267,16 +270,24 @@ One task per declared deviation's plan (AGENTS.md, "Deviations"). When a task is
 its deviation from AGENTS.md in the same commit. Plans that finish an existing task are its
 parts: `^loss-budget` (PL7).
 
-- [ ] Replace the 2× price rule with the 15% floor on kept revenue plus a ceiling warning; justify or lower the SKUs above 50% ^sku-ceiling needs:decide who:curt
+- [x] Replace the 2× price rule with the 15% floor on kept revenue plus a ceiling warning; justify or lower the SKUs above 50% ^sku-ceiling needs:decide who:curt,claude done:2026-12-15
   §4.2.2. `secret_year` about 86%, `notice` about 99.7%, `document_mb` about 68%; the floor test is in `src/vault/billing.test.js`.
-  - [ ] Floor and ceiling checks in place of the 2× rule
-- [/] Generate prices from a costs file with SubEtha's generator; publish margins and labels ^generated-prices who:claude
+  - [x] Floor and ceiling checks in place of the 2× rule done:2026-12-15
+    scripts/generate-prices.test.js and pricing:check in CI
+  Forced: the owner decided on 2026-12-15 (asked in session) to generate prices from costs at about 46-49% margin; the work passes to claude
+  All three prices are at 46-49% of kept revenue; no SKU is above the ceiling
+- [x] Generate prices from a costs file with SubEtha's generator; publish margins and labels ^generated-prices who:claude done:2026-12-15
   §4.2.3, §4.1.6, §4.2.4. Prices are hand-set in `src/vault/billing.js` (decision P10); `k` is not applied; `/api/v1/prices` shows no costs, margins, operator or platform.
-- [ ] A top-up fee that covers card cost plus fixed costs; publish the fixed costs ^topup-fee needs:decide who:curt
+  pricing/costs.yaml through SubEtha's generator (vendor/subetha-pricing); /api/v1/prices serves costs, margins, operator and platform; CI runs pricing:check
+- [x] A top-up fee that covers card cost plus fixed costs; publish the fixed costs ^topup-fee needs:decide who:curt,claude done:2026-12-15
   §4.2.2a. The full `amount_total` is credited today (`src/vault/stripe.js`).
   tally adds card cost at cost, so this service keeps no fee. Left: publish the fixed costs and decide what covers them
-- [ ] Charge storage as rent by time, paid ahead per period ^storage-rent needs:decide who:curt
+  Forced: the owner decided on 2026-12-15 (asked in session): no fee of our own, publish the fixed costs, margin covers them; the work passes to claude
+  Decision P14: no fee of our own; pricing/fixed-costs.yaml published in report.md, /api/v1/prices and /pricing. List prices until invoices arrive
+- [x] Charge storage as rent by time, paid ahead per period ^storage-rent needs:decide who:curt,claude done:2026-12-15
   §4.1.4, §4.2.3a. Documents are charged once; secrets past `paid_until` stay stored unpaid until next used.
+  Forced: the owner decided on 2026-12-15 (asked in session): yearly ahead for secrets and documents, renewed when the year ends; when short, everything is kept, no back-charges; the work passes to claude
+  Decision P13: secrets and documents are paid a year ahead and renewed from each secret's alarm; short of balance, kept and retried weekly; billing.test.js
 - [x] Move balances to tally, following tally's `docs/ADDING_A_SERVICE.md` ^tally-balances who:claude done:2026-12-15
   §4.1.1. Balances live in CustodianDO. Scheduled by the owner on 2026-12-09.
   src/vault/tally.js meters each person's allowance with vendored client-v0.1.1 (hash-pinned); Stripe code removed; charges fail closed, refunds land once, notices keep a lease through an outage; billing.test.js and smoke:local (alarm settlement in the Workers runtime). No balances existed, so no opening entries. Not deployed
@@ -289,3 +300,5 @@ parts: `^loss-budget` (PL7).
 - [x] Fix the race between mobile/bundle.test.js and the test that rebuilds frontend/lib (ENOENT on frontend/lib/packages/core/witness-protocol.js about one run in three) ^bundle-test-race done:2026-12-15
   build-frontend.test.js builds into a temporary directory (build({ out })), so it no longer empties frontend/lib while mobile/bundle.test.js copies it; 8 full runs clean. Not reproduced on the commit before ^g6-adopt in 6 runs, so whether it predates that change is unknown
 - [ ] Register notjustme in tally, set TALLY_KEY and check a charge on staging (docs/ops/setup.md §4) ^tally-setup who:curt needs:ops
+- [ ] Bound what one paid secret can use in a year (requests and statements are unmetered, and pricing assumes 3,000 calls) ^usage-cap
+  §4.3.2. pricing/costs.yaml secret_year; refuse or charge past the modelled use, never an approval or veto

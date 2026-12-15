@@ -47,7 +47,8 @@ packages/core/       Procedure, sharing, HPKE and leaf keys, audit chain, change
 spec/                Protocol drafts and vectors/ (spec/vectors.test.js checks them)
 src/                 Worker: index.js (entry; exports handlers and DO classes), router.js (ROUTES, the only
                      dispatch table), auth.js (DBA credentials), vault/ (records, DOs, API handlers)
-vendor/              Pinned copies of DBA's verifier and tally's client (not on npm); do not edit
+vendor/              Pinned copies of DBA's verifier, tally's client and SubEtha's price generator; do not edit
+pricing/             costs.yaml and fixed-costs.yaml, and the prices and report generated from them
 test-utils/          Fake DBA issuer and tally, scripted vault clients (values and keys), for tests and the smoke run
 frontend/            Static site with no framework, served as Workers assets: public pages (*.html) and the
                      app (app/, js/); frontend/tests/ holds Playwright tests
@@ -76,6 +77,7 @@ Node 22+. `npm install` (an `.npmrc` sets `legacy-peer-deps`, and `prepare` enab
 | `node scripts/collect-checks.mjs && node scripts/live-check.mjs && npm run status-site` | Build the status site locally into `_site/`. |
 | `node scripts/register-audience.mjs --env production --dry-run` | Show the DBA audience registration (docs/ops/setup.md §3). |
 | `npm run vectors:generate` / `npm run vectors:check` | Rewrite / check `spec/vectors/` from `packages/core`. CI fails on drift. |
+| `npm run pricing` / `npm run pricing:check` | Generate / check prices from `pricing/costs.yaml`. CI fails when they are stale or below the margin floor. |
 | `npm run status` | List the tasks that are not done (`tasklines next --limit 0`). |
 
 ## Git
@@ -135,20 +137,6 @@ it here once approved (PRINCIPLES.md §13).
 From the first audit against the default branch on 2026-12-09. Each entry is backed by evidence in
 this repository; rules not yet checked are listed separately. Remove an entry when it is fixed.
 
-- **§4.2.2** All three SKUs are above 50% on kept revenue: `secret_year` about 86%, `notice` about
-  99.7% and `document_mb` about 68%. The floor test (`src/vault/billing.test.js`) requires prices of
-  at least twice the modelled cost, which forces at least 50%. Plan: replace the 2× rule with the
-  15% floor on kept revenue plus a ceiling warning, and justify or lower the SKUs above it. Task: `^sku-ceiling`.
-- **§4.2.3, §4.1.6, §4.2.4** Prices are hand-set constants (`src/vault/billing.js`, decision P10),
-  not generated from a cost file, and `k` is not applied. `/api/v1/prices` shows no costs, margins,
-  operator or platform. Plan: adopt SubEtha's generator with a costs file, and publish margins and
-  labels. Task: `^generated-prices`.
-- **§4.2.2a** Fixed costs are not published. tally adds card costs to a top-up at cost, so this
-  service has no top-up fee of its own. Plan: publish the fixed costs and what covers them.
-  Task: `^topup-fee`.
-- **§4.1.4** Documents are charged once and kept "for as long as its key exists". Secrets whose
-  `paid_until` has passed stay stored unpaid until next used. Plan: charge storage as rent by
-  time, paid ahead per period as HashBin's retention is (§4.1.4, §4.2.3a). Task: `^storage-rent`.
 - **§4.1.7** Nothing is reconciled against the provider's invoices. (Refunds and disputes are
   tally's.) Plan: reconcile regularly. Task: `^refunds-disputes`.
 - **§4.3.1, §4.3.3, §4.3.4, §4.3.5** There is no loss budget, no provider caps or alerts, no reserve

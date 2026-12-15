@@ -1,0 +1,8 @@
+# What notjustme.us costs to run each month however much it is used, in USD (PRINCIPLES.md §4.2.2a).
+# Margin on usage covers these (decision P14); pricing/generated/report.md shows how much it takes.
+# These are list prices, not invoices: correct them as invoices arrive.
+monthly:
+  cloudflare_vault_account: 5.00     # Workers Paid, account A (wrangler.toml)
+  cloudflare_witness_account: 5.00   # Workers Paid, account B (witness/wrangler.toml, P5)
+  domain: 0.75                       # notjustme.us, about $9 a year
+  apple_developer: 0.00              # $99 a year from phase 8, when the apps ship

@@ -9,57 +9,18 @@
  * launch the owner pays the infrastructure directly (P7). Secrets created while billing was off carry
  * no paid-until date and stay funded.
  */
+import { PRICE_TABLE } from '../../pricing/generated/prices.js';
 import { check, VaultError } from './errors.js';
 import { LEASE_LOW } from './tally.js';
 
 export const MICRO = 1_000_000;
 
-/** What things cost, in micro-dollars (P10, proposed). Published at /api/v1/prices and /pricing. */
-export const PRICES = Object.freeze({
-  /** Keeping one secret for a year, charged when it is created and then yearly, when it is next used. */
-  secret_year: 3 * MICRO,
-  /** One notice delivered to one browser. */
-  notice: 1_000,
-  /** One megabyte (or part of one) of document, kept for as long as its key exists. */
-  document_mb: 50_000,
-});
-
 /**
- * List prices of what each thing uses, in micro-dollars per unit, for the price-floor tests
- * (billing.test.js): Cloudflare Workers Paid. tally adds card costs to a top-up at cost, so they are
- * not here. The DBA figure is an
- * assumption until DBA publishes a per-call price: replace it when it does.
+ * What things cost, in whole micro-dollars (P10): generated from pricing/costs.yaml by `npm run pricing`.
+ * secret_year keeps one secret for a year and document_mb_year one megabyte (or part of one) of a
+ * document, both paid a year ahead (P13); notice is one notice to one browser or phone.
  */
-export const COSTS = Object.freeze({
-  worker_request: 0.3,
-  worker_cpu_ms: 0.02,
-  do_request: 0.15,
-  do_row_written: 1,
-  do_storage_gb_month: 200_000,
-  r2_storage_gb_month: 15_000,
-  r2_class_a: 4.5,
-  r2_class_b: 0.36,
-  dba_call: 100,
-});
-
-/**
- * What one unit of each price uses, generously: the floor tests require each price to be at least
- * twice its modelled cost.
- */
-export const USAGE = Object.freeze({
-  // A busy secret: 3,000 signed calls a year, each a Worker request, three Durable Object calls, 20 rows
-  // written, 10 ms of CPU and one DBA verification; 5 MB stored all year.
-  secret_year: { worker_request: 3000, do_request: 9000, do_row_written: 60_000, worker_cpu_ms: 30_000, dba_call: 3000, do_storage_gb_month: 0.005 * 12 },
-  // One push: a Worker subrequest, a Durable Object call, two rows and 5 ms of CPU.
-  notice: { worker_request: 1, do_request: 1, do_row_written: 2, worker_cpu_ms: 5 },
-  // One megabyte kept for 25 years, written once and read 100 times.
-  document_mb: { r2_storage_gb_month: 0.001 * 12 * 25, r2_class_a: 1, r2_class_b: 100, worker_request: 101, dba_call: 101 },
-});
-
-/** The modelled cost of one unit of `item`, in micro-dollars. */
-export function modelledCost(item) {
-  return Object.entries(USAGE[item]).reduce((sum, [what, n]) => sum + n * COSTS[what], 0);
-}
+export const PRICES = Object.freeze(Object.fromEntries(Object.entries(PRICE_TABLE.skus).map(([id, s]) => [id, s.price_microdollars])));
 
 /** Whether charging is on for this deployment. */
 export const billingOn = (env) => env.BILLING === 'on';
@@ -71,12 +32,12 @@ export function charged(env, account) {
   return billingOn(env) && !listed(env.FOUNDERS).includes(account) && !listed(env.SPONSORED).includes(account);
 }
 
-/** What a document of `bytes` costs. */
-export const documentPrice = (bytes) => Math.max(1, Math.ceil(bytes / (1024 * 1024))) * PRICES.document_mb;
+/** What a document of `bytes` costs for a year. */
+export const documentPrice = (bytes) => Math.max(1, Math.ceil(bytes / (1024 * 1024))) * PRICES.document_mb_year;
 
-/** The public price list. */
+/** The public price list, with each price's cost and margin, and who runs this on what (§4.2.4, §4.1.6). */
 export function priceList(env) {
-  return { currency: 'usd', unit: 'micro-dollars', billing: billingOn(env) ? 'on' : 'off', prices: PRICES };
+  return { currency: 'usd', unit: 'micro-dollars', billing: billingOn(env) ? 'on' : 'off', prices: PRICES, ...PRICE_TABLE };
 }
 
 /** Entries kept together for the statement; every entry is also kept on its own (the ledger). */
@@ -145,10 +106,31 @@ export const billingMethods = {
    * Takes `amount` from the person's allowance, or refuses and changes nothing: 402 when the
    * allowance does not cover it, 503 when tally has to be asked and does not answer.
    * @param {string} account
-   * @param {{amount: number, kind: string, ref: string}} charge
+   * @param {{amount: number, kind: string, ref: string, once?: string}} charge `once` names something
+   *   paid for only once, such as one year of one secret: a second charge for it takes nothing
    * @param {number} now ms
    */
-  async charge(account, { amount, kind, ref }, now) {
+  async charge(account, { once, ...charge }, now) {
+    if (!once) return this.take(account, charge, now);
+    this.taking ||= new Map();
+    // Wait for the same charge already on its way to tally, then see whether it was paid.
+    while (this.taking.has(once)) await this.taking.get(once).catch(() => {});
+    const taking = (async () => {
+      if (await this.storage.get(`once:${once}`)) return { balance: await this.allowance(account), duplicate: true };
+      const taken = await this.take(account, charge, now);
+      await this.storage.put(`once:${once}`, true);
+      return taken;
+    })();
+    this.taking.set(once, taking);
+    try {
+      return await taking;
+    } finally {
+      this.taking.delete(once);
+    }
+  },
+
+  /** One charge, whether or not it was made before. */
+  async take(account, { amount, kind, ref }, now) {
     check(Number.isSafeInteger(amount) && amount > 0, 400, 'bad_amount', 'A charge is a positive whole number of micro-dollars');
     const paid = await this.meter.authorize(account, amount);
     if (!paid.ok) {
@@ -212,39 +194,99 @@ export const billingMethods = {
   },
 };
 
+/** How often to try again to renew a year that the allowance did not cover. */
+const RENEW_RETRY_MS = 7 * 24 * 3600 * 1000;
+const ended = (meta) => ['destroyed', 'purged'].includes(meta.status);
+
 /**
- * Funding methods for SecretRecord: who pays for the secret and until when it is paid.
+ * Funding methods for SecretRecord: who pays for the secret and its documents, and until when each is
+ * paid (P13). Secrets and documents from before billing carry no paid_until and stay funded.
  */
 export const fundingMethods = {
   /** Internal: called by the router, not by custodians. */
   async funding() {
     const meta = await this.meta();
-    return { payer: meta.owner, paid_until: meta.paid_until || null };
+    return { payer: meta.owner };
   },
 
-  /** Internal: records a year paid by the owner (from billing in the router). */
-  async funded(paidUntil) {
+  /**
+   * Internal: the years that are over and not renewed. Whoever added a document pays for it while they
+   * are in the secret; after that its owner does.
+   * @param {number} now ms
+   * @returns {Promise<{kind: string, payer: string, amount: number, ref: string, once: string, document?: string}[]>}
+   */
+  async rentDue(now) {
     const meta = await this.meta();
-    meta.paid_until = paidUntil;
-    await this.log(meta, 'secret.funded', { paid_until: paidUntil });
+    if (ended(meta)) return [];
+    const over = (x) => x.paid_until && Date.parse(x.paid_until) <= now;
+    const due = over(meta) ? [{ kind: 'secret_year', payer: meta.owner, amount: PRICES.secret_year, ref: meta.id, once: `${meta.id}:${meta.paid_until}` }] : [];
+    const here = new Set(Object.values(meta.custodians).map((c) => c.account));
+    for (const d of (await this.storage.list({ prefix: 'd:' })).values()) {
+      if (d.deleted_at || !over(d)) continue;
+      due.push({ kind: 'document', payer: here.has(d.payer) ? d.payer : meta.owner, amount: documentPrice(d.size), ref: `doc:${meta.id}:${d.id}`, once: `${meta.id}:${d.id}:${d.paid_until}`, document: d.id });
+    }
+    return due;
+  },
+
+  /** Internal: records a year paid for the secret, or for one of its documents. */
+  async funded(paidUntil, document) {
+    const meta = await this.meta();
+    if (document) {
+      const d = await this.storage.get(`d:${document}`);
+      if (!d || d.deleted_at) return { paid_until: null };
+      await this.storage.put(`d:${document}`, { ...d, paid_until: paidUntil });
+    } else meta.paid_until = paidUntil;
+    await this.log(meta, 'secret.funded', { paid_until: paidUntil, ...(document ? { document } : {}) });
     await this.storage.put('meta', meta);
+    await this.planRenewal();
     return { paid_until: paidUntil };
+  },
+
+  /** Wakes this object when the next year ends, or in a week if one already has. */
+  async planRenewal() {
+    const meta = await this.meta();
+    if (ended(meta)) return;
+    const documents = [...(await this.storage.list({ prefix: 'd:' })).values()].filter((d) => !d.deleted_at);
+    const ends = [meta, ...documents].filter((x) => x.paid_until).map((x) => Date.parse(x.paid_until));
+    if (!ends.length) return;
+    const now = this.context.now();
+    const next = Math.min(...ends);
+    await this.storage.setAlarm(next > now ? next : now + RENEW_RETRY_MS);
   },
 };
 
-/**
- * Makes sure a secret is paid for, renewing it from the payer's balance when its year is over.
- * @returns {Promise<boolean>} whether the secret is funded
- */
-export async function ensureFunded(env, deps, secret, now) {
-  const { payer, paid_until } = await deps.secret(secret).funding();
-  if (!charged(env, payer) || !paid_until || Date.parse(paid_until) > now) return true;
+/** Pays for one year that is over, from its payer's balance; false when the balance is too low. */
+async function renew(env, deps, secret, { payer, document, ...charge }, now) {
+  if (!charged(env, payer)) return true;
   try {
-    await deps.person(payer).charge(payer, { amount: PRICES.secret_year, kind: 'secret_year', ref: secret }, now);
+    await deps.person(payer).charge(payer, charge, now);
   } catch (error) {
     if (error.code === 'insufficient_balance') return false;
     throw error;
   }
-  await deps.secret(secret).funded(yearAfter(now));
+  await deps.secret(secret).funded(yearAfter(now), document);
   return true;
+}
+
+/**
+ * Makes sure a secret itself is paid for, renewing it if its year is over and was not renewed then.
+ * @returns {Promise<boolean>} whether the secret is funded
+ */
+export async function ensureFunded(env, deps, secret, now) {
+  const due = (await deps.secret(secret).rentDue(now)).find((d) => !d.document);
+  return !due || renew(env, deps, secret, due, now);
+}
+
+/**
+ * Renews every year that is over, for a secret and its documents (the secret's alarm). What cannot be
+ * paid for is kept all the same (P7) and tried again in a week; the new year then starts when it is
+ * paid, so nobody is charged for the time between.
+ */
+export async function renewAll(env, deps, secret, now) {
+  for (const due of await deps.secret(secret).rentDue(now)) {
+    await renew(env, deps, secret, due, now).catch((error) => {
+      if (error.code !== 'ledger_unavailable') console.error(JSON.stringify({ level: 'error', where: 'renewAll', message: error.message }));
+    });
+  }
+  await deps.secret(secret).planRenewal();
 }

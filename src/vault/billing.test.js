@@ -1,4 +1,4 @@
-// Prepaid balance (task PL1): price floors, charges against the person's allowance in tally
+// Prepaid balance (task PL1; the prices' margins are checked in scripts/generate-prices.test.js): charges against the person's allowance in tally
 // (^tally-balances), and the rule that a lack of balance only refuses what costs money (P7).
 import { describe, expect, it } from 'vitest';
 import { fakeTally, FAKE_TALLY_KEY } from '../../test-utils/fake-tally.js';
@@ -8,28 +8,20 @@ import { vaultClient } from '../../test-utils/vault-client.js';
 import { verifierFor } from '../auth.js';
 import { handle } from '../router.js';
 import { MemoryStorage } from './memory-storage.js';
-import { COSTS, PRICES, USAGE, charged, documentPrice, modelledCost } from './billing.js';
+import { PRICES, charged, documentPrice, renewAll } from './billing.js';
 import { tallyClient, topupUrl } from './tally.js';
 import { PersonRecord } from './person.js';
 import { SecretRecord } from './secret.js';
 import { vaultKey } from './vault-key.js';
 import { witnessClient } from './witness-client.js';
 
+const DAY = 86_400_000;
 const procedure = { format: 'notjustme-procedure/1', id: 'p', require: { threshold: 2, of: [{ person: 'me' }, { person: 'wife' }, { person: 'brother' }] } };
 
 describe('prices', () => {
-  it('are whole micro-dollars and at least twice what they use (price floors)', () => {
-    for (const [item, price] of Object.entries(PRICES)) {
-      expect(Number.isSafeInteger(price) && price > 0).toBe(true);
-      expect(USAGE[item], item).toBeDefined();
-      expect(price, `${item} costs about ${modelledCost(item)} micro-dollars`).toBeGreaterThanOrEqual(2 * modelledCost(item));
-    }
-    for (const what of Object.values(USAGE).flatMap(Object.keys)) expect(COSTS[what], what).toBeDefined();
-  });
-
   it('charge documents by the megabyte or part of one', () => {
-    expect(documentPrice(1)).toBe(PRICES.document_mb);
-    expect(documentPrice(1024 * 1024 + 1)).toBe(2 * PRICES.document_mb);
+    expect(documentPrice(1)).toBe(PRICES.document_mb_year);
+    expect(documentPrice(1024 * 1024 + 1)).toBe(2 * PRICES.document_mb_year);
   });
 
   it('charge nobody while billing is off, and never founders or sponsored accounts', () => {
@@ -79,18 +71,20 @@ async function world() {
     vault,
     witness: witnessClient({}),
   };
+  /** Everything charged to an account so far, less what was given back. */
+  const spent = async (account) => -(await person(account).ledger(account)).entries.reduce((n, e) => n + e.amount, 0);
   const pending = [];
   const ctx = { waitUntil: (p) => pending.push(p) };
   const transport = (request) => handle(request, env, { verifier, deps, ctx });
   const client = vaultClient({ dba, origin: 'https://notjustme.us', transport, audience: 'notjustme.us' });
-  return { ...client, env, deps, push, tally, transport, settle: () => Promise.all(pending.splice(0)), balance: async (who) => (await client.call(who.device, 'GET', '/api/v1/me/billing')).body };
+  return { ...client, env, deps, push, tally, spent, transport, settle: () => Promise.all(pending.splice(0)), balance: async (who) => (await client.call(who.device, 'GET', '/api/v1/me/billing')).body };
 }
 
 describe('prepaid balance', () => {
   it('refuses a new secret without an allowance, then charges the first year to it', async () => {
     const w = await world();
     const me = await w.person('acct_me', 'Me');
-    expect((await w.call(me.device, 'GET', '/api/v1/prices')).body).toMatchObject({ unit: 'micro-dollars', billing: 'on', prices: PRICES });
+    expect((await w.call(me.device, 'GET', '/api/v1/prices')).body).toMatchObject({ unit: 'micro-dollars', billing: 'on', prices: PRICES, operator: 'notjustme.us', platform: 'Cloudflare Workers (Workers Paid)', skus: { notice: { margin: expect.any(Number), cost_nanodollars: expect.any(Number) } } });
     const create = (label) => w.call(me.device, 'POST', '/api/v1/secrets', { body: { label, person: 'me' } });
 
     const refused = await create('Bank PIN');
@@ -104,7 +98,8 @@ describe('prepaid balance', () => {
     const after = await w.balance(me);
     expect(after.balance).toBe(5_000_000 - PRICES.secret_year);
     expect(after.entries).toMatchObject([{ kind: 'secret_year', amount: -PRICES.secret_year, balance: 5_000_000 - PRICES.secret_year }]);
-    expect((await w.deps.secret(created.body.id).funding()).paid_until).toMatch(/^\d{4}-/);
+    expect(Date.parse((await w.deps.secret(created.body.id).meta()).paid_until)).toBeGreaterThan(Date.now() + 364 * DAY);
+    expect(await w.deps.secret(created.body.id).storage.getAlarm()).toBeGreaterThan(Date.now() + 364 * DAY);
 
     // A refused creation is refunded.
     w.tally.fund('acct_me', 5_000_000);
@@ -200,6 +195,51 @@ describe('prepaid balance', () => {
     for (const who of [wife, brother]) await w.approve(who, id, second.body.digest);
     expect((await w.call(me.device, 'GET', `/api/v1/secrets/${id}/requests/${second.body.digest}`)).body.state).toBe('ready');
     expect(first.status).toBe(200);
+  });
+
+  it('renews a secret and its documents when their year ends, once each (P13)', async () => {
+    const w = await world();
+    const me = await w.person('acct_me', 'Me');
+    const wife = await w.person('acct_wife', 'Wife');
+    w.tally.fund('acct_me', 10 * PRICES.secret_year);
+    w.tally.fund('acct_wife', 10 * PRICES.document_mb_year);
+    const { id } = await w.createSecret(me, { wife }, { procedure: { ...procedure, require: { threshold: 2, of: [{ person: 'me' }, { person: 'wife' }] } }, value: '4921' });
+    const record = w.deps.secret(id);
+    const paid = (await record.meta()).paid_until;
+    // Wife added a document (its route is tested in in-place-flow.test.js).
+    await record.storage.put('d:doc_0123456789abcdef', { id: 'doc_0123456789abcdef', size: 1024 * 1024 + 1, payer: 'acct_wife', paid_until: paid });
+    const before = { me: await w.spent('acct_me'), wife: await w.spent('acct_wife') };
+
+    await renewAll(w.env, w.deps, id, Date.parse(paid) - 1);
+    expect(await w.spent('acct_me')).toBe(before.me);
+    const end = Date.parse(paid) + 1000;
+    expect(await record.rentDue(end)).toHaveLength(2);
+    await Promise.all([renewAll(w.env, w.deps, id, end), renewAll(w.env, w.deps, id, end)]);
+    expect((await w.spent('acct_me')) - before.me).toBe(PRICES.secret_year);
+    expect((await w.spent('acct_wife')) - before.wife).toBe(2 * PRICES.document_mb_year);
+    expect(await record.rentDue(end)).toEqual([]);
+    expect(Date.parse((await record.meta()).paid_until)).toBe(end + 365 * DAY);
+
+    // Once the person who added it has left, the secret's owner pays for the document.
+    await record.storage.put('d:doc_0123456789abcdef', { id: 'doc_0123456789abcdef', size: 1, payer: 'acct_gone', paid_until: paid });
+    expect(await record.rentDue(end)).toMatchObject([{ kind: 'document', payer: 'acct_me', amount: PRICES.document_mb_year }]);
+  });
+
+  it('keeps what it cannot renew, tries again in a week, and charges nothing for the gap (P7, P13)', async () => {
+    const w = await world();
+    const me = await w.person('acct_me', 'Me');
+    w.tally.fund('acct_me', PRICES.secret_year);
+    const { body } = await w.call(me.device, 'POST', '/api/v1/secrets', { body: { label: 'Bank PIN', person: 'me' } });
+    const record = w.deps.secret(body.id);
+    await record.funded(new Date(Date.now() - DAY).toISOString());
+    await renewAll(w.env, w.deps, body.id, Date.now());
+    expect((await w.call(me.device, 'GET', `/api/v1/secrets/${body.id}`)).body.label).toBe('Bank PIN');
+    expect(await record.storage.getAlarm()).toBeGreaterThan(Date.now() + 6 * DAY);
+    w.tally.fund('acct_me', 3 * PRICES.secret_year);
+    const later = Date.now() + 200 * DAY;
+    await renewAll(w.env, w.deps, body.id, later);
+    expect((await w.balance(me)).balance).toBe(2 * PRICES.secret_year);
+    expect(Date.parse((await record.meta()).paid_until)).toBe(later + 365 * DAY);
   });
 
   it('never charges a sponsored account', async () => {
