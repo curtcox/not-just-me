@@ -216,7 +216,7 @@ export function keyRequestBlock(secret, view, me, names, out) {
     const s = view.signing;
     // A message that is not text is shown as hex, so approvers never see a softened rendering (review N4).
     let message;
-    let binary = false;
+    let binary;
     try {
       message = new TextDecoder('utf-8', { fatal: true }).decode(hexToBytes(view.request.target));
       binary = [...message].some((ch) => { const c = ch.codePointAt(0); return (c < 32 && c !== 9 && c !== 10) || c === 127 || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069); });

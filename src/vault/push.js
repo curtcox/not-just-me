@@ -48,7 +48,7 @@ export function cleanSubscription(value, env) {
 }
 
 function decodeKey(value, length, name) {
-  let bytes = null;
+  let bytes;
   try { bytes = typeof value === 'string' && /^[A-Za-z0-9_-]+={0,2}$/.test(value) ? unb64u(value.replace(/=+$/, '')) : null; } catch { bytes = null; }
   assert(bytes && bytes.length === length, 'invalid_subscription', `subscription.keys.${name} must be ${length} bytes, base64url`);
   return bytes;

@@ -308,4 +308,5 @@ parts: `^loss-budget` (PL7).
 - [x] Update tar (through the Capacitor CLI) and glob, which Dependabot flags (both are development tools only) ^update-tar-through who:claude done:2026-12-15
   Capacitor CLI 9.2 brings tar 8.1.9; wrangler 4.173.1 also fixes ws (high). glob needs ESLint 10, now its own task
 - [ ] Decide whether another custodian may pay for a secret: if its owner has died and it is used past its year, new requests wait up to a year (P15) ^decide-whether who:curt
-- [ ] Move to ESLint 10 and its flat config: ESLint 8 brings the last flagged package, glob (moderate, lint only) ^move-to-eslint-10-and
+- [x] Move to ESLint 10 and its flat config: ESLint 8 brings the last flagged package, glob (moderate, lint only) ^move-to-eslint-10-and who:claude done:2026-12-15
+  eslint.config.js; npm audit finds nothing in either lockfile

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "lint": "eslint --ext .js,.mjs src scripts test-utils packages spec witness frontend/js frontend/tests playwright.config.js playwright.screenshots.config.js mobile vitest.config.js --no-error-on-unmatched-pattern",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:python": "python3 -m unittest discover -s impl/python -v",
@@ -29,9 +29,11 @@
   "author": "Curt Cox",
   "license": "MIT",
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@hpke/core": "1.10.1",
     "@playwright/test": "1.57.0",
-    "eslint": "8.57.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
     "marked": "18.4.0",
     "todo": "github:curtcox/todo#v0.1.0",
     "vite": "8.3.8",

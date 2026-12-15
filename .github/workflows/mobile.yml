@@ -49,6 +49,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Maven Central refuses (429) too many downloads from shared runners, so keep them.
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/**/gradle-wrapper.properties
       - run: npm ci
       - run: npm ci
         working-directory: mobile

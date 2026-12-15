@@ -44,13 +44,13 @@ export async function withConsent(secret, procedure, fn) {
     if (error.code !== 'final_loss_consent') throw error;
     const missing = error.details?.missing || [];
     if (missing.includes(secret.me)) {
-      if (!confirm(`${WARNING}\n\nDo you agree?`)) throw new Error('Not changed: you did not agree to losing it for good.');
+      if (!confirm(`${WARNING}\n\nDo you agree?`)) throw new Error('Not changed: you did not agree to losing it for good.', { cause: error });
       await api('POST', `/secrets/${secret.id}/consent`, { body: { procedure } });
     }
     const others = missing.filter((p) => p !== secret.me);
     if (!others.length) return fn();
     const names = Object.fromEntries(secret.custodians.map((c) => [c.id, c.name]));
-    throw new Error(`Waiting for ${others.map((p) => names[p] || p).join(', ')} to agree on their own devices that it could be lost for good. Try again once they have.`);
+    throw new Error(`Waiting for ${others.map((p) => names[p] || p).join(', ')} to agree on their own devices that it could be lost for good. Try again once they have.`, { cause: error });
   }
 }
 
