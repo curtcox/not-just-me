@@ -86,11 +86,11 @@ export function everyonePresent(state, request, required) {
 }
 
 /**
- * How a person got the code: typed from the screen, or read from the anchor by NFC or Bluetooth
- * (spec/anchors.md §2). Recorded in the statement for custodians to see; the anchor checks the code
+ * How a person got the code: typed from the screen, scanned from the QR code on it, or read from
+ * the anchor by NFC or Bluetooth (spec/anchors.md §2). Recorded in the statement for custodians to see; the anchor checks the code
  * the same way whichever it was.
  */
-export const VIA = ['typed', 'nfc', 'ble'];
+export const VIA = ['typed', 'nfc', 'ble', 'qr'];
 /** The anchor's Bluetooth LE service and the characteristic that holds its nearby link (UTF-8). */
 export const NEARBY_SERVICE = 'b3f1c0de-6e6a-4d6d-9a5b-6e6a6d750001';
 export const NEARBY_LINK = 'b3f1c0de-6e6a-4d6d-9a5b-6e6a6d750002';
@@ -100,9 +100,10 @@ export const MAX_NEARBY = 4;
 const ID = /^[\w-]{1,128}$/;
 
 /**
- * The link an anchor serves by NFC or Bluetooth: its current code for each open request. Opening it
- * on a phone, as a tapped tag does, shows the app's confirm screen (`#/here/…`).
- * @param {{origin: string, via: 'nfc' | 'ble', secret: string, anchor: string, codes: {request: string, code: string}[]}} o
+ * The link an anchor serves by NFC, Bluetooth or a QR code: its current code for each open request.
+ * Opening it on a phone, as a tapped tag or a scanned code does, shows the app's confirm screen
+ * (`#/here/…`).
+ * @param {{origin: string, via: 'nfc' | 'ble' | 'qr', secret: string, anchor: string, codes: {request: string, code: string}[]}} o
  * @returns {string}
  */
 export function nearbyLink({ origin, via, secret, anchor, codes }) {

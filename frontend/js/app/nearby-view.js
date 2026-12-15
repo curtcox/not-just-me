@@ -1,7 +1,7 @@
 /**
  * "You are at the anchor" (spec/anchors.md §2): the screen a nearby link opens, from a tapped NFC
- * anchor or one read by Bluetooth. It names the place and each request the anchor is showing, and
- * sends the code only once the person confirms, as typing it would.
+ * anchor, one read by Bluetooth, or the QR code on its screen. It names the place and each request
+ * the anchor is showing, and sends the code only once the person confirms, as typing it would.
  */
 import { parseNearby } from '/lib/packages/core/presence.js';
 import { h, show } from './dom.js';
@@ -9,7 +9,7 @@ import { api, sendStatement } from './session.js';
 import { act } from './main.js';
 import { needsPlace } from './request-view.js';
 
-const HOW = { nfc: 'tapped', ble: 'found by Bluetooth' };
+const HOW = { nfc: 'tapped', ble: 'found by Bluetooth', qr: 'scanned' };
 
 /** @param {string[]} parts the route after `#/here/` */
 export async function nearbyView(parts) {

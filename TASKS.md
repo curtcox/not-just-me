@@ -93,9 +93,10 @@ terms and privacy pages, the external security review
   **Weak places**: "where I am now" and a radius; people share their phone's location as a signed `notjustme-place/1` statement; a fix blurrier than the radius proves nothing; shown as weak.
   **Anchors** ([spec/anchors.md](spec/anchors.md)): a device paired at the place holds the place share, shows rotating codes, and releases its share when the right people type a fresh code on their own phones.
   Tested in Vitest (`src/vault/flow.test.js`) and the browser (`frontend/tests/app.spec.js`).
-  Bluetooth: served by the apps and read by the apps or Web Bluetooth (M1).
-  **Left**: QR codes, keeping weak-place coordinates encrypted to custodians (R5.4)
-  - [/] QR code on the anchor screen: a camera scan opens the nearby link (via qr) ^w2-qr who:claude
+  Nearby: every anchor shows a QR code of its link, which a phone's camera opens; the apps also serve it by NFC and Bluetooth, read by the apps or Web Bluetooth (M1).
+  **Left**: keeping weak-place coordinates encrypted to custodians (R5.4)
+  - [x] QR code on the anchor screen: a camera scan opens the nearby link (via qr) ^w2-qr who:claude done:2026-12-15
+    packages/core/src/qr.js (byte mode, all versions; 96 codes and the rendered anchor screen read back by OpenCV); the anchor shows the nearby link as a QR code, via qr; spec/anchors.md §2. vitest 363, e2e 26
   - [ ] Keep weak-place coordinates encrypted to custodians, not readable by the vault (R5.4) ^w2-private
 - [/] Liveness (dead-man) rules ^W3
   `liveness: { person, after_days }` in procedures ([spec/procedure.md](spec/procedure.md) §3): the vault releases only after that custodian's silence, and a check-in (`POST /api/v1/secrets/:id/checkin`, or "I'm well" in the app) stops it, also for open requests.

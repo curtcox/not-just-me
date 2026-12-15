@@ -2,12 +2,13 @@
  * Anchor mode (task W2): an old phone or tablet kept at a place. Pairing gives it its own key for
  * one secret; in anchor mode it shows a short code for each open request, changed every 15 seconds,
  * and releases the place share once everyone who must be there has typed a fresh code on their own
- * phone (packages/core/src/presence.js).
+ * phone, or scanned the QR code beside it (packages/core/src/presence.js).
  */
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
 import { rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
 import { ROTATE_MS, acceptPresence, everyonePresent, mustBePresent, nearbyLink, newCode, newPresenceState, recordShown } from '/lib/packages/core/presence.js';
+import { encodeQr, qrPath } from '/lib/packages/core/qr.js';
 import { h, show } from './dom.js';
 import { api, sendStatement, vaultOrigin } from './session.js';
 import { nearbyStatus, serveNearby } from './native.js';
@@ -15,6 +16,24 @@ import { loadAnchorKey, saveAnchorKey } from './store.js';
 import { act } from './main.js';
 
 let loop = null;
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** A QR code of a link, as SVG with the standard quiet zone; a phone's camera opens the link. */
+function qrImage(link) {
+  const qr = encodeQr(link);
+  const side = qr.size + 8;
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${side} ${side}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'QR code of this anchor\'s link');
+  const back = document.createElementNS(SVG, 'rect');
+  for (const [k, v] of Object.entries({ width: side, height: side, fill: '#fff' })) back.setAttribute(k, String(v));
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', qrPath(qr));
+  path.setAttribute('fill', '#000');
+  svg.append(back, path);
+  return svg;
+}
 
 /** The owner's form, on the device that will stay at the place. */
 export function pairForm(secret) {
@@ -50,6 +69,9 @@ export async function anchorView(secretId, anchor) {
   const seen = new Set();
   const released = new Set();
   const list = h('div#anchor-requests', { 'aria-live': 'polite' });
+  // The QR code holds the same link as NFC and Bluetooth do, so any phone's camera can open it.
+  const qr = h('figure#anchor-qr', { hidden: true }, h('figcaption.small', null, 'Or scan this with your phone\'s camera.'));
+  let shownLink = '';
   navigator.wakeLock?.request('screen').catch(() => {});
   // In the apps, the anchor also serves its codes nearby: a tap (NFC) or Bluetooth (spec/anchors.md §2).
   const nearby = (await nearbyStatus())?.serve;
@@ -61,8 +83,16 @@ export async function anchorView(secretId, anchor) {
     await serveNearby(links);
   };
   show(h('h1', { tabindex: -1 }, place.name),
-    h('p', null, `Anchor for ${info.label}. Keep this screen on. Type the code below on your own phone${nearby ? ', tap your phone on this device, or read it by Bluetooth' : ''}.`), list);
+    h('p', null, `Anchor for ${info.label}. Keep this screen on. Type the code below on your own phone${nearby ? ', tap your phone on this device, read it by Bluetooth,' : ''} or scan the QR code.`), list, qr);
 
+  const showQr = (link) => {
+    qr.hidden = !link;
+    if (!link || link === shownLink) return;
+    shownLink = link;
+    qr.dataset.link = link;
+    qr.querySelector('svg')?.remove();
+    qr.prepend(qrImage(link));
+  };
   const tick = async () => {
     if (!location.hash.startsWith(`#/anchor/${secretId}/${anchor}`)) {
       clearInterval(loop);
@@ -73,6 +103,7 @@ export async function anchorView(secretId, anchor) {
     const current = await api('GET', `/secrets/${secretId}`);
     if (current.procedure?.place?.anchor !== anchor) {
       await serve(null);
+      showQr(null);
       return list.replaceChildren(h('p', null, 'No open requests.'));
     }
     const { requests } = await api('GET', `/secrets/${secretId}/requests`);
@@ -108,6 +139,7 @@ export async function anchorView(secretId, anchor) {
     const live = open.filter((r) => !released.has(r.digest)).map((r) => ({ request: r.digest, code: codes.get(r.digest).code }));
     const link = (via) => nearbyLink({ origin: vaultOrigin(), via, secret: secretId, anchor, codes: live });
     await serve(live.length ? { nfc: link('nfc'), ble: link('ble') } : null);
+    showQr(live.length ? link('qr') : null);
     list.replaceChildren(rows.length ? h('ul.cards', null, rows) : h('p', null, 'No open requests.'));
   };
   await tick();

@@ -35,15 +35,18 @@ The anchor reads the request's statements from the vault. It counts a code only 
 The vault checks the signature and that the statement is in the person's own name. The anchor checks
 the code.
 
-### Nearby: NFC and Bluetooth (task M1)
+### Nearby: QR code, NFC and Bluetooth (tasks W2, M1)
 
-In the native app, an anchor also serves its codes nearby, so nobody has to type them. It serves a
-**nearby link**, `https://notjustme.us/app/#/here/<via>/<secret>/<anchor>/<request>/<code>…`, with
-its current code for up to four open requests (`nearbyLink` in `presence.js`). The link changes
-whenever a code does.
+An anchor also serves its codes as a **nearby link**, so nobody has to type them:
+`https://notjustme.us/app/#/here/<via>/<secret>/<anchor>/<request>/<code>…`, with its current code
+for up to four open requests (`nearbyLink` in `presence.js`). The link changes whenever a code does.
 
-- **NFC** (Android anchors): the anchor emulates an NFC Forum Type 4 tag whose NDEF message is the
-  link, using host card emulation (`NearbyTagService`). A phone that taps it opens the link as it
+- **QR code** (every anchor, in a browser or the app): the anchor screen shows a QR code of the
+  link with `via` `qr` beside the codes (`packages/core/src/qr.js`, byte mode, level M, redrawn when
+  a code changes). A phone's own camera opens the link, so the reading side needs no code and no
+  camera permission in the app.
+- **NFC** (Android anchors in the app): the anchor emulates an NFC Forum Type 4 tag whose NDEF
+  message is the link, using host card emulation (`NearbyTagService`). A phone that taps it opens the link as it
   would from a sticker: iPhones and Android phones read such tags in the background, so the reading
   side needs no code. An iPhone cannot emulate a tag, so an iPhone anchor serves by Bluetooth only.
 - **Bluetooth LE** (Android and iPhone anchors): a connectable advertisement for service
@@ -53,12 +56,13 @@ whenever a code does.
 
 The link opens the confirm screen (`frontend/js/app/nearby-view.js`). It names the place and each
 request that needs the person to be seen there, and sends the code only when they press "I am at …".
-The presence statement then carries `via: 'nfc'` or `'ble'` (`'typed'` otherwise). The anchor checks
-it like a typed code.
+The presence statement then carries `via: 'qr'`, `'nfc'` or `'ble'` (`'typed'` otherwise). The
+anchor checks it like a typed code.
 
 **What this adds, and what it does not.** A tap needs the phone within a few centimetres, and
-Bluetooth within tens of metres, of the anchor. But the link is only the code the screen shows, so
-a relay (someone at the place passing the link on) defeats both, as it defeats typed codes. `via`
+Bluetooth within tens of metres, of the anchor; a QR code needs the camera to see the screen, as
+typing does. But the link is only the code the screen shows, so a relay (someone at the place
+passing the link on, or a photo of the QR code) defeats all three, as it defeats typed codes. `via`
 records how the person said they read the code; nothing proves it. Round-trip timing that could
 bound distance is left for later.
 
@@ -78,5 +82,5 @@ was in the room. Someone there could read the code to them over the phone. The a
   share, but only to the requester's ephemeral key. The other conditions still hold.
 - Anyone who takes the anchor and can sign in as its owner holds the place share. That is one share
   among several.
-- Later work: round-trip timing that bounds distance, QR codes, and keeping the anchor key behind a
-  platform authenticator.
+- Later work: round-trip timing that bounds distance, and keeping the anchor key behind a platform
+  authenticator.

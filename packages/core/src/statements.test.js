@@ -52,4 +52,9 @@ describe('statements', () => {
     expect(acceptStatement(sign(answer({ person: 'me', device: 'dev_me_phone' })), context()).reason).toMatch(/requester's device/);
     expect(acceptStatement(sign(answer({ person: 'me', device: 'dev_me_key' })), context()).ok).toBe(true);
   });
+  it('accepts a presence code typed, tapped, read by Bluetooth or scanned, and nothing else', () => {
+    const presence = (via) => answer({ typ: 'notjustme-presence/1', answer: undefined, anchor: 'parents', code: 'ABCD2345', via });
+    for (const via of [undefined, 'typed', 'nfc', 'ble', 'qr']) expect(checkStatement(presence(via), context()).ok).toBe(true);
+    expect(checkStatement(presence('radio'), context()).reason).toBe('unknown way of reading the code');
+  });
 });

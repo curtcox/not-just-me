@@ -40,12 +40,17 @@ describe('presence codes at an anchor', () => {
   });
 });
 
-describe('nearby links, served by an anchor over NFC or Bluetooth', () => {
+describe('nearby links, served by an anchor over NFC, Bluetooth or a QR code', () => {
   it('carry the current code for each open request, and read back', () => {
     const link = nearbyLink({ origin: 'https://notjustme.us', via: 'nfc', secret: 'sec_1', anchor: 'parents', codes: [{ request: 'd1', code: 'ABCD2345' }, { request: 'd2', code: 'WXYZ6789' }] });
     expect(link).toBe('https://notjustme.us/app/#/here/nfc/sec_1/parents/d1/ABCD2345/d2/WXYZ6789');
     const parts = new URL(link).hash.split('/').slice(2);
     expect(parseNearby(parts)).toEqual({ via: 'nfc', secret: 'sec_1', anchor: 'parents', codes: [{ request: 'd1', code: 'ABCD2345' }, { request: 'd2', code: 'WXYZ6789' }] });
+  });
+
+  it('say when they came from a scanned QR code', () => {
+    const link = nearbyLink({ origin: 'https://notjustme.us', via: 'qr', secret: 'sec_1', anchor: 'parents', codes: [{ request: 'd1', code: 'ABCD2345' }] });
+    expect(parseNearby(new URL(link).hash.split('/').slice(2)).via).toBe('qr');
   });
 
   it('refuse anything else', () => {

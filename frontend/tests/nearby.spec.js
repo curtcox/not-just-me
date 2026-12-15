@@ -71,3 +71,55 @@ test('a tapped or Bluetooth-read anchor releases its share once the person confi
   await expect(me.page.getByRole('heading', { name: 'Not an anchor link' })).toBeVisible();
   for (const p of [me, wife, tablet]) await p.context.close();
 });
+
+test('an anchor in a browser shows a QR code of its link; scanning it opens the confirm screen (W2)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_qrme', 'Wes');
+  const wife = await person(browser, 'acct_qrwife', 'Xia');
+  await createAndInvite(me, 'Locker', [['wife', wife, 'Xia']]);
+  const secretPath = new URL(me.page.url()).hash;
+
+  // A plain browser anchor: no NFC or Bluetooth, but the QR code is there.
+  const tablet = await person(browser, 'acct_qrme', 'Wes', {}, { existing: true });
+  await tablet.page.evaluate((hash) => { location.hash = hash; }, secretPath);
+  await tablet.page.getByLabel('Short id for the place').fill('shed');
+  await tablet.page.getByLabel('Name of the place').fill('The shed');
+  await tablet.page.getByRole('button', { name: 'Pair this device' }).click();
+  await expect(tablet.page.getByText(/own phone or scan the QR code/)).toBeVisible();
+  await expect(tablet.page.locator('#anchor-qr')).toBeHidden();
+
+  await refresh(me.page);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel('Only near a chosen place').check();
+  await me.page.getByLabel(/The secret/).fill('Combination 12-4');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await expect(me.page.getByRole('heading', { name: 'What it takes to use it' })).toBeVisible();
+  await me.page.getByLabel(/What for/).fill('Mower key');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('#matching')).toBeVisible();
+  const requestPath = new URL(me.page.url()).hash;
+  await wife.page.evaluate((hash) => { location.hash = hash; }, requestPath);
+  await wife.page.getByRole('button', { name: 'Approve' }).click();
+  await expect(wife.page.locator('#state')).toHaveText('State: open');
+
+  // The QR code shows, and it encodes exactly the link with the current code.
+  const qr = tablet.page.locator('#anchor-qr');
+  await expect(qr.locator('svg')).toBeVisible({ timeout: 10000 });
+  const link = await qr.getAttribute('data-link');
+  expect(link).toContain(`/app/#/here/qr/`);
+  expect(link).toContain(requestPath.split('/r/')[1]);
+  const drawn = await tablet.page.evaluate(async (l) => {
+    const { encodeQr, qrPath } = await import('/lib/packages/core/qr.js');
+    return document.querySelector('#anchor-qr path').getAttribute('d') === qrPath(encodeQr(l));
+  }, link);
+  expect(drawn).toBe(true);
+
+  // Wes's phone camera opens the link: the confirm screen says it was scanned.
+  await me.page.evaluate((url) => { location.href = url; }, link);
+  await expect(me.page.getByRole('heading', { name: 'The shed' })).toBeVisible();
+  await expect(me.page.getByText(/scanned/)).toBeVisible();
+  await me.page.getByRole('button', { name: 'I am at The shed' }).click();
+  await expect(tablet.page.getByText(/Mower key — seen here, released/)).toBeVisible({ timeout: 20000 });
+  await expect(tablet.page.locator('#anchor-qr')).toBeHidden();
+  for (const p of [me, wife, tablet]) await p.context.close();
+});
