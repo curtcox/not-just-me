@@ -25,6 +25,7 @@ import { KINDS_BY_TYPE, generationView, inPlace, inPlaceMethods, keptByWitness, 
 import { binding, checkFinalLoss, finalLossView, receivingKeys } from './bindings.js';
 import { actorOf, ROLES, visibility } from './visibility.js';
 import { checkPossession, pathHealth } from './health.js';
+import { addUse, CHANGE_UNITS, useMethods, useView } from './use.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, versionEvidence } from './witnessing.js';
 
@@ -92,6 +93,7 @@ export class SecretRecord {
       my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}` && !meta.disabled_keys?.includes(s.key_id)) : [],
       health: current ? pathHealth(meta, current) : null,
       handoff: meta.handoff || null, my_duress_alert: await this.duressAlertOf(me), place: placeView(meta), final_loss: finalLossView(meta, current?.procedure),
+      ...(meta.owner === account ? { use: useView(meta, this.context.now()) } : {}),
     };
   }
 
@@ -106,6 +108,7 @@ export class SecretRecord {
     const entry = appendEntry(meta.head, { at: new Date(this.context.now()).toISOString(), kind, body });
     await this.storage.put(`a:${pad(entry.seq, 9)}`, entry);
     meta.head = { seq: entry.seq, hash: entry.hash };
+    if (addUse(meta, CHANGE_UNITS, this.context.now())) await this.useSpent();
   }
 
   /**
@@ -471,4 +474,4 @@ export class SecretRecord {
 }
 
 // Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying, placing, remindering, binding, visibility, releasing, inPlaceMethods, fundingMethods, duressMethods);
+Object.assign(SecretRecord.prototype, applying, placing, remindering, binding, visibility, releasing, inPlaceMethods, fundingMethods, useMethods, duressMethods);

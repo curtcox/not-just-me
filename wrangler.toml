@@ -44,6 +44,17 @@ class_name = "ReminderDO"
 name = "USAGE"
 class_name = "UsageDO"
 
+# How many calls one person may make in a minute (src/router.js, decision P15).
+[[ratelimits]]
+name = "READS"
+namespace_id = "7101"
+simple = { limit = 300, period = 60 }
+
+[[ratelimits]]
+name = "CHANGES"
+namespace_id = "7102"
+simple = { limit = 60, period = 60 }
+
 # Hourly: sends check-in reminders that are due (src/index.js `scheduled`).
 [triggers]
 crons = ["17 * * * *"]
@@ -91,6 +102,16 @@ class_name = "ReminderDO"
 name = "USAGE"
 class_name = "UsageDO"
 
+[[env.staging.ratelimits]]
+name = "READS"
+namespace_id = "7201"
+simple = { limit = 300, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "CHANGES"
+namespace_id = "7202"
+simple = { limit = 60, period = 60 }
+
 [env.staging.triggers]
 crons = ["17 * * * *"]
 
@@ -126,6 +147,16 @@ class_name = "ReminderDO"
 [[env.local.durable_objects.bindings]]
 name = "USAGE"
 class_name = "UsageDO"
+
+[[env.local.ratelimits]]
+name = "READS"
+namespace_id = "7301"
+simple = { limit = 300, period = 60 }
+
+[[env.local.ratelimits]]
+name = "CHANGES"
+namespace_id = "7302"
+simple = { limit = 60, period = 60 }
 
 [[env.local.r2_buckets]]
 binding = "DOCUMENTS"

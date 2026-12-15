@@ -7,6 +7,7 @@ disputes; every price must leave at least 15%, and should leave at most 50%.
 | What | Unit | Cost | Price | Margin |
 |------|------|-----:|------:|-------:|
 | Keep one secret for a year | secret-year | $0.0833 | $0.17 | 46.7% |
+| Use one secret more than its year covers (another 3,000 changes or 60,000 reads) | block | $0.0822 | $0.17 | 47.4% |
 | Send one notice to one browser or phone | notice | $0.00000895 | $0.000019 | 48.8% |
 | Keep one megabyte of a document for a year | MB-year | $0.0003743 | $0.000759 | 46.4% |
 

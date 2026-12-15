@@ -20,6 +20,19 @@ import { cellOf, placeOf } from './place.js';
 import { withConsent } from './consent.js';
 
 let timer = null;
+/** When the person last did something, so that a forgotten tab asks the vault less often (P15). */
+let active = Date.now();
+for (const event of ['pointerdown', 'keydown', 'hashchange']) addEventListener(event, () => { active = Date.now(); });
+
+/** Redraws an open request for news: every 5 seconds at first, then every minute, and only while it is on screen. */
+function follow(digest) {
+  const look = () => {
+    if (!location.hash.endsWith(digest) || document.querySelector('#revealed')) return;
+    if (document.hidden) document.addEventListener('visibilitychange', look, { once: true });
+    else route();
+  };
+  timer = setTimeout(look, Date.now() - active < 2 * 60_000 ? 5000 : 60_000);
+}
 
 async function approve(secret, view, me, pin) {
   await act('Unlocking your share', async () => {
@@ -274,5 +287,5 @@ export async function requestView(secret, digest, me) {
     out,
     h('p', null, h('a', { href: `#/s/${secret}` }, `Back to ${info.label}`)),
   );
-  if (['open', 'ready'].includes(view.state)) timer = setTimeout(() => location.hash.endsWith(digest) && !document.querySelector('#revealed') && route(), 5000);
+  if (['open', 'ready'].includes(view.state)) follow(digest);
 }

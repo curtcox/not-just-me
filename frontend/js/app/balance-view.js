@@ -16,7 +16,7 @@ export function dollars(micro) {
 /** The apps never sell balance or point to where it is sold (store payment rules, docs/ops/store-forms.md). */
 const inApp = () => nativePlatform() !== null;
 
-const KINDS = { secret_year: 'A year of a secret', notice: 'Notices', document: 'A document', refund: 'Refund' };
+const KINDS = { secret_year: 'A year of a secret', secret_use: 'More use of a secret', notice: 'Notices', document: 'A document', refund: 'Refund' };
 
 /** One line for the home screen, or null when the account is not charged. */
 export async function balanceLine() {
@@ -38,7 +38,7 @@ export async function balanceView() {
   return show(
     h('h1', { tabindex: -1 }, 'Balance'),
     b.charged ? h('p#balance', null, h('strong', null, dollars(b.balance))) : h('p', null, 'Your account is not charged.'),
-    h('p', null, `A secret costs ${dollars(b.prices.secret_year)} a year. Each notice to a browser costs ${dollars(b.prices.notice)}. A document costs ${dollars(b.prices.document_mb_year)} per megabyte a year. Each year is paid ahead, when it starts.`),
+    h('p', null, `A secret costs ${dollars(b.prices.secret_year)} a year. Each notice to a browser costs ${dollars(b.prices.notice)}. A document costs ${dollars(b.prices.document_mb_year)} per megabyte a year. Each year is paid ahead, when it starts. A secret used far more than most pays ${dollars(b.prices.secret_use)} for each further block of use.`),
     h('p.small', null, 'If the balance runs out, nothing is lost and no request goes through without its approvals. Notices stop, and you cannot create new secrets, until there is balance again.'),
     b.ledger_available ? null : h('p.warn', null, 'The balance could not be checked just now, so it may be out of date.'),
     b.charged && !inApp() ? h('p', null, h('a.button#top-up', { href: b.topup_url, target: '_blank', rel: 'noopener' }, 'Add money in tally'), h('span.small', null, ' tally keeps your money for every devicebasedauth.org service. Add money there, then give Not Just Me an allowance. It shows here when you open this page again.')) : null,

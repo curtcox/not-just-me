@@ -123,3 +123,44 @@ test('an anchor in a browser shows a QR code of its link; scanning it opens the 
   await expect(tablet.page.locator('#anchor-qr')).toBeHidden();
   for (const p of [me, wife, tablet]) await p.context.close();
 });
+
+test('an anchor nobody touches rests: it shows no codes and asks rarely, until it is touched (P15)', async ({ browser }) => {
+  test.setTimeout(90000);
+  const me = await person(browser, 'acct_rsme', 'Yan');
+  const wife = await person(browser, 'acct_rswife', 'Zoe');
+  await createAndInvite(me, 'Boat', [['wife', wife, 'Zoe']]);
+  const secretPath = new URL(me.page.url()).hash;
+  const tablet = await person(browser, 'acct_rsme', 'Yan', {}, { existing: true });
+  await tablet.page.evaluate((hash) => { location.hash = hash; }, secretPath);
+  await tablet.page.getByLabel('Short id for the place').fill('dock');
+  await tablet.page.getByLabel('Name of the place').fill('The dock');
+  await tablet.page.getByRole('button', { name: 'Pair this device' }).click();
+  await expect(tablet.page.getByText('No open requests.')).toBeVisible();
+
+  await refresh(me.page);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel('Only near a chosen place').check();
+  await me.page.getByLabel(/The secret/).fill('Key under the mat');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await me.page.getByLabel(/What for/).fill('A sail');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('#matching')).toBeVisible();
+
+  // Five minutes without a touch: it rests, and says someone is asking.
+  await tablet.page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() + 6 * 60_000;
+  });
+  await expect(tablet.page.getByText('Someone is asking. Touch this screen')).toBeVisible();
+  await expect(tablet.page.locator('.code')).toHaveCount(0);
+  await expect(tablet.page.locator('#anchor-qr')).toBeHidden();
+  let calls = 0;
+  tablet.page.on('request', (r) => { if (r.url().includes('/api/')) calls += 1; });
+  await tablet.page.waitForTimeout(7000); // awake, it would have asked at least twice
+  expect(calls).toBe(0);
+
+  await tablet.page.locator('#resting').click();
+  await expect(tablet.page.locator('.code')).toBeVisible();
+  await expect(tablet.page.locator('#anchor-qr')).toBeVisible();
+  for (const p of [me, wife, tablet]) await p.context.close();
+});

@@ -230,6 +230,10 @@ export async function handle(request, env, overrides = {}) {
       auth = await authorize(request, env, route.access, overrides.verifier || verifierFor(env), { ...(route.path.includes('/:id') ? { secret: params.id } : {}), app: APP_HANDLERS.has(route.handler) });
       if (!auth.ok) return json({ error: auth.message || auth.code, code: auth.code, reasons: auth.reasons }, auth.status);
     }
+    // Bounds what one person can make the vault do, whatever it costs them (P15). Cloudflare counts per
+    // minute; far more than a person needs, so it never stands in the way of an approval or a veto.
+    const limiter = auth && (request.method === 'GET' ? env.READS : env.CHANGES);
+    if (limiter && !(await limiter.limit({ key: auth.account })).success) throw new VaultError(429, 'slow_down', 'That is too many calls in a minute. Wait a minute, then try again.');
     const deps = overrides.deps || stubs(env);
     const body = await readBody(request, route.max_body);
     const result = await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, headers: request.headers, deps, env, defer: (p) => overrides.ctx?.waitUntil(p) });

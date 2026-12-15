@@ -13,6 +13,7 @@ import { ReminderRecord } from './reminders.js';
 import { SecretRecord } from './secret.js';
 import { stubs } from './stubs.js';
 import { tallyClient } from './tally.js';
+import { countCall } from './use.js';
 import { UsageRecord } from './usage.js';
 import { vaultKey } from './vault-key.js';
 import { witnessClient } from './witness-client.js';
@@ -34,7 +35,10 @@ export class SecretDO extends DurableObject {
 
   /** @param {string} method @param {unknown[]} args */
   async call(method, args) {
-    return envelope(this.record(), method, args);
+    const record = this.record();
+    const result = await envelope(record, method, args);
+    if (result.ok) await countCall(record, method, result.value);
+    return result;
   }
 
   /** Renews the secret's and its documents' paid years when they end (src/vault/billing.js, P13). */

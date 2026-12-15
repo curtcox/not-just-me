@@ -19,13 +19,18 @@
       <thead><tr><th>What</th><th>Price</th></tr></thead>
       <tbody>
         <tr><td>Keeping a secret, for a year</td><td data-price="secret_year">$0.17</td></tr>
+        <tr><td>Using one secret more than its year covers, for each further block</td><td data-price="secret_use">$0.17</td></tr>
         <tr><td>A notice to one browser (a request, an approval, a warning)</td><td data-price="notice">$0.000019</td></tr>
         <tr><td>Keeping a document under a key, per megabyte, for a year</td><td data-price="document_mb_year">$0.000759</td></tr>
       </tbody>
     </table>
     <p>Whoever creates a secret pays for it. The first year is paid when it is created, and each
       further year when the last one ends. Whoever adds a document pays for it the same way. Approving,
-      viewing and checking in cost nothing.</p>
+      viewing and checking in have no price of their own.</p>
+    <p>A secret's year covers 3,000 changes to its record (a request, an approval, a check-in) or
+      60,000 views, or a mix. Few secrets come near that. If one does, the balance of whoever created it
+      pays for another block of the same size, at most one a day. The secret's page warns them
+      once half is used.</p>
     <p>Your money is kept by <a href="https://tally.devicebasedauth.org/?service=notjustme">tally</a>, the
       ledger Not Just Me shares with devicebasedauth.org and other services. You add money there with a
       card and give Not Just Me an allowance from it. tally adds what the card costs to process, at cost;
@@ -37,6 +42,8 @@
       <li>No request goes through without its approvals, and approvals still work in the app.</li>
       <li>Notices stop, and are shown as not sent. Duress alerts are always sent.</li>
       <li>You cannot create new secrets or add documents until you add to the balance.</li>
+      <li>If a secret has also used up what its year covers, nobody can make a new request for it until
+        there is balance again. Requests already open can still be approved, stopped and finished.</li>
       <li>When there is balance again, a new year starts. The time in between is not charged.</li>
     </ul>
 

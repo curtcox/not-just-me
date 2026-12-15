@@ -9,7 +9,7 @@ import { check, VaultError } from './errors.js';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** The price (pricing/costs.yaml) each kind of ledger entry is for. */
-const SKUS = { secret_year: 'secret_year', notice: 'notice', document: 'document_mb_year' };
+const SKUS = { secret_year: 'secret_year', secret_use: 'secret_use', notice: 'notice', document: 'document_mb_year' };
 
 /**
  * Totals of ledger entries by month and price. A refund takes away what it gives back.

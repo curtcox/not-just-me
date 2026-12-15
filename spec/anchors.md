@@ -35,6 +35,15 @@ The anchor reads the request's statements from the vault. It counts a code only 
 The vault checks the signature and that the statement is in the person's own name. The anchor checks
 the code.
 
+### Resting
+
+An anchor is awake for five minutes after it starts and after each touch. Awake, it asks the vault for
+news every 3 seconds. Otherwise it rests: it shows no codes, serves none nearby, and asks only every ten
+minutes whether someone is asking, to say so on its screen. Someone at the place touches the screen first.
+Asking every 3 seconds all year would cost far more than the secret's price (decision P15). Once a
+person has been seen for an open request, a resting anchor still releases its share within ten minutes
+of the approval that was missing.
+
 ### Nearby: QR code, NFC and Bluetooth (tasks W2, M1)
 
 An anchor also serves its codes as a **nearby link**, so nobody has to type them:

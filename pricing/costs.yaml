@@ -54,6 +54,22 @@ skus:
       do_storage: 0.012
       tally_settlement: 0.0011
     floor_usd: 0.0034   # makes the price a whole number of cents
+  # A further block of use within a paid year (decision P15): as much use as the year itself covers, so
+  # the same costs without the weekly settlement. One block is 3,000 changes or 60,000 reads
+  # (src/vault/use.js). Reads alone cost less: $0.30 of requests, $0.45 of Durable Object requests,
+  # $0.24 of duration and $0.20 of CPU per million, $0.071 a block.
+  secret_use:
+    description: Use one secret more than its year covers (another 3,000 changes or 60,000 reads)
+    unit: block
+    charge: action
+    components:
+      worker_request: 0.0012
+      do_request: 0.0015
+      do_duration: 0.0007
+      cpu: 0.0008
+      do_rows_written: 0.066
+      do_storage: 0.012
+    floor_usd: 0.0056   # makes the price a whole number of cents
   # One push to one browser, when it is the only one for its event: a subrequest, five Durable Object
   # calls, 10 ms of CPU to encrypt and sign, and seven rows: the audit entry, the secret's record,
   # and the charge's meter, ledger, history, alarm and settlement share.

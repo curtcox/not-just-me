@@ -3,6 +3,9 @@
  * one secret; in anchor mode it shows a short code for each open request, changed every 15 seconds,
  * and releases the place share once everyone who must be there has typed a fresh code on their own
  * phone, or scanned the QR code beside it (packages/core/src/presence.js).
+ *
+ * Asking the vault every few seconds all year would cost far more than the secret does, so an anchor
+ * nobody has touched for a while rests: it shows no codes and asks rarely. A touch wakes it (P15).
  */
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
@@ -18,6 +21,11 @@ import { loadAnchorKey, saveAnchorKey } from './store.js';
 import { act } from './main.js';
 
 let running = 0; // the anchor screen that is polling, if any
+/** How often an anchor asks the vault for news: awake, and resting. */
+const AWAKE_MS = 3000;
+const RESTING_MS = 10 * 60_000;
+/** How long it stays awake after it starts or is touched. */
+const WAKE_MS = 5 * 60_000;
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** A QR code of a link, as SVG with the standard quiet zone; a phone's camera opens the link. */
@@ -85,7 +93,7 @@ export async function anchorView(secretId, anchor) {
     await serveNearby(links);
   };
   show(h('h1', { tabindex: -1 }, place.name),
-    h('p', null, `Anchor for ${info.label}. Keep this screen on. Type the code below on your own phone${nearby ? ', tap your phone on this device, read it by Bluetooth,' : ''} or scan the QR code.`), list, qr);
+    h('p', null, `Anchor for ${info.label}. Keep this screen on. If it is resting, touch it first. Type the code below on your own phone${nearby ? ', tap your phone on this device, read it by Bluetooth,' : ''} or scan the QR code.`), list, qr);
 
   const showQr = (link) => {
     qr.hidden = !link;
@@ -96,8 +104,22 @@ export async function anchorView(secretId, anchor) {
     qr.prepend(qrImage(link));
   };
   const here = () => mine === running && location.hash.startsWith(`#/anchor/${secretId}/${anchor}`);
+  // performance.now() never jumps, unlike a tablet's clock being set.
+  let awakeUntil = performance.now() + WAKE_MS;
+  const awake = () => performance.now() < awakeUntil;
+  const seenHere = (r) => !released.has(r.digest) && state.present.get(r.digest)?.size;
   const tick = async () => {
     const now = Date.now();
+    const { requests } = await api('GET', `/secrets/${secretId}/requests`);
+    const open = requests.filter((r) => ['open', 'ready'].includes(r.state));
+    // Resting: say whether anyone is asking. Once someone was seen here, an approval may be all that was
+    // missing, so look properly.
+    if (!awake() && !open.some(seenHere)) {
+      codes.clear();
+      await serve(null);
+      showQr(null);
+      return list.replaceChildren(h('p.big#resting', null, open.length ? 'Someone is asking. Touch this screen to show the codes.' : 'Resting. Touch this screen when you are here to show the codes.'));
+    }
     // The secret may have been locked, or re-keyed, since anchor mode started.
     const current = await api('GET', `/secrets/${secretId}`);
     if (current.procedure?.place?.anchor !== anchor) {
@@ -105,8 +127,6 @@ export async function anchorView(secretId, anchor) {
       showQr(null);
       return list.replaceChildren(h('p', null, 'No open requests.'));
     }
-    const { requests } = await api('GET', `/secrets/${secretId}/requests`);
-    const open = requests.filter((r) => ['open', 'ready'].includes(r.state));
     const rows = [];
     for (const r of open) {
       if (released.has(r.digest)) {
@@ -158,11 +178,25 @@ export async function anchorView(secretId, anchor) {
   };
   // Each round starts after the last one ends: overlapping rounds could release twice, and overwrite
   // what the other one showed.
-  const poll = () => setTimeout(async () => {
+  let timer = null;
+  let busy = false;
+  const round = async () => {
+    clearTimeout(timer);
+    busy = true;
     if (here()) await tick().catch((e) => list.prepend(h('p.warn', null, e.message)));
-    if (here()) return poll();
-    if (mine === running) await serve(null);
-  }, 3000);
-  await tick();
-  poll();
+    busy = false;
+    if (here()) timer = setTimeout(round, awake() ? AWAKE_MS : RESTING_MS);
+    else {
+      for (const event of ['pointerdown', 'keydown']) document.removeEventListener(event, touched);
+      if (mine === running) await serve(null);
+    }
+  };
+  const touched = () => {
+    const resting = !awake();
+    awakeUntil = performance.now() + WAKE_MS;
+    // A round under way sees the new time when it ends.
+    if (resting && !busy) round();
+  };
+  for (const event of ['pointerdown', 'keydown']) document.addEventListener(event, touched);
+  await round();
 }

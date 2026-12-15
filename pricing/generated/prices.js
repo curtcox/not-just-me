@@ -25,6 +25,22 @@ export const PRICE_TABLE = {
       },
       "margin": 0.4674
     },
+    "secret_use": {
+      "description": "Use one secret more than its year covers (another 3,000 changes or 60,000 reads)",
+      "unit": "block",
+      "charge": "action",
+      "price_microdollars": 170000,
+      "cost_nanodollars": 82200000,
+      "components_nanodollars": {
+        "worker_request": 1200000,
+        "do_request": 1500000,
+        "do_duration": 700000,
+        "cpu": 800000,
+        "do_rows_written": 66000000,
+        "do_storage": 12000000
+      },
+      "margin": 0.4744
+    },
     "notice": {
       "description": "Send one notice to one browser or phone",
       "unit": "notice",

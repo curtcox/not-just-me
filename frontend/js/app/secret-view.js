@@ -157,6 +157,7 @@ export async function secretView(id, me) {
     h('h1', { tabindex: -1 }, secret.label),
     h('h2', null, 'What it takes to use it'), h('ul.preview', null, secret.description.map((line) => h('li', null, line))),
     h('h2', null, 'Custodians'), people, consentBlock(secret),
+    secret.use?.used > secret.use?.included / 2 ? h('p.small#use', null, `This secret has used ${Math.round((100 * secret.use.used) / secret.use.included)}% of what its year covers. Past that, your balance pays for more.`) : null,
     secret.owner ? h('details', null, h('summary', null, 'Let someone see activity'), inviteForm(secret, { observer: true })) : null,
     secret.type !== 'value' ? await keySections(secret) : null,
     checkInBlock(secret),

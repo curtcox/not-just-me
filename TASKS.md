@@ -302,6 +302,8 @@ parts: `^loss-budget` (PL7).
 - [x] Fix the race between mobile/bundle.test.js and the test that rebuilds frontend/lib (ENOENT on frontend/lib/packages/core/witness-protocol.js about one run in three) ^bundle-test-race done:2026-12-15
   build-frontend.test.js builds into a temporary directory (build({ out })), so it no longer empties frontend/lib while mobile/bundle.test.js copies it; 8 full runs clean. Not reproduced on the commit before ^g6-adopt in 6 runs, so whether it predates that change is unknown
 - [ ] Register notjustme in tally, set TALLY_KEY and check a charge on staging (docs/ops/setup.md §4) ^tally-setup who:curt needs:ops
-- [/] Bound what one paid secret can use in a year (requests and statements are unmetered, and pricing assumes 3,000 calls) ^usage-cap who:claude
+- [x] Bound what one paid secret can use in a year (requests and statements are unmetered, and pricing assumes 3,000 calls) ^usage-cap who:claude done:2026-12-15
   §4.3.2. pricing/costs.yaml secret_year; refuse or charge past the modelled use, never an approval or veto
+  P15: src/vault/use.js counts changes and sampled reads; the owner pays $0.17 a further block, at most one a day, or new requests wait; anchors rest until touched; per-person call limits in wrangler.toml. use.test.js and nearby.spec.js. Not deployed
 - [ ] Update tar (through the Capacitor CLI) and glob, which Dependabot flags (both are development tools only) ^update-tar-through
+- [ ] Decide whether another custodian may pay for a secret: if its owner has died and it is used past its year, new requests wait up to a year (P15) ^decide-whether who:curt

@@ -12,6 +12,7 @@
 import { PRICE_TABLE } from '../../pricing/generated/prices.js';
 import { check, VaultError } from './errors.js';
 import { LEASE_LOW } from './tally.js';
+import { newBlock, useDue } from './use.js';
 import { totals } from './usage.js';
 
 export const MICRO = 1_000_000;
@@ -19,7 +20,8 @@ export const MICRO = 1_000_000;
 /**
  * What things cost, in whole micro-dollars (P10): generated from pricing/costs.yaml by `npm run pricing`.
  * secret_year keeps one secret for a year and document_mb_year one megabyte (or part of one) of a
- * document, both paid a year ahead (P13); notice is one notice to one browser or phone.
+ * document, both paid a year ahead (P13); secret_use is a further block of use in a secret's year (P15);
+ * notice is one notice to one browser or phone.
  */
 export const PRICES = Object.freeze(Object.fromEntries(Object.entries(PRICE_TABLE.skus).map(([id, s]) => [id, s.price_microdollars])));
 
@@ -229,13 +231,17 @@ export const fundingMethods = {
    * Internal: the years that are over and not renewed. Whoever added a document pays for it while they
    * are in the secret; after that its owner does.
    * @param {number} now ms
-   * @returns {Promise<{kind: string, payer: string, amount: number, ref: string, once: string, document?: string}[]>}
+   * @returns {Promise<{kind: string, payer: string, amount: number, ref: string, once: string, document?: string, block?: number, spent?: boolean}[]>} `spent`: the year's use is used up too
    */
   async rentDue(now) {
     const meta = await this.meta();
     if (ended(meta)) return [];
     const over = (x) => x.paid_until && Date.parse(x.paid_until) <= now;
-    const due = over(meta) ? [{ kind: 'secret_year', payer: meta.owner, amount: PRICES.secret_year, ref: meta.id, once: `${meta.id}:${meta.paid_until}` }] : [];
+    const spent = useDue(meta, now) === now;
+    const due = over(meta) ? [{ spent, kind: 'secret_year', payer: meta.owner, amount: PRICES.secret_year, ref: meta.id, once: `${meta.id}:${meta.paid_until}` }] : [];
+    // A new year brings its own use, so a block is due only within a year that is paid for.
+    const { block } = meta.use || {};
+    if (!due.length && spent) due.push({ kind: 'secret_use', payer: meta.owner, amount: PRICES.secret_use, ref: meta.id, once: `${meta.id}:use:${block}`, block });
     const here = new Set(Object.values(meta.custodians).map((c) => c.account));
     for (const d of (await this.storage.list({ prefix: 'd:' })).values()) {
       if (d.deleted_at || !over(d)) continue;
@@ -251,36 +257,43 @@ export const fundingMethods = {
       const d = await this.storage.get(`d:${document}`);
       if (!d || d.deleted_at) return { paid_until: null };
       await this.storage.put(`d:${document}`, { ...d, paid_until: paidUntil });
-    } else meta.paid_until = paidUntil;
+    } else {
+      meta.paid_until = paidUntil;
+      newBlock(meta, this.context.now());
+    }
     await this.log(meta, 'secret.funded', { paid_until: paidUntil, ...(document ? { document } : {}) });
     await this.storage.put('meta', meta);
     await this.planRenewal();
     return { paid_until: paidUntil };
   },
 
-  /** Wakes this object when the next year ends, or in a week if one already has. */
+  /** Wakes this object when the next year ends or more use is due, or in a week for what is unpaid. */
   async planRenewal() {
     const meta = await this.meta();
     if (ended(meta)) return;
     const documents = [...(await this.storage.list({ prefix: 'd:' })).values()].filter((d) => !d.deleted_at);
-    const ends = [meta, ...documents].filter((x) => x.paid_until).map((x) => Date.parse(x.paid_until));
-    if (!ends.length) return;
     const now = this.context.now();
-    const next = Math.min(...ends);
-    await this.storage.setAlarm(next > now ? next : now + RENEW_RETRY_MS);
+    const due = [meta, ...documents].filter((x) => x.paid_until).map((x) => Date.parse(x.paid_until));
+    const use = useDue(meta, now);
+    if (use !== null) due.push(use);
+    if (due.length) await this.storage.setAlarm(Math.min(...due.map((at) => (at > now ? at : now + RENEW_RETRY_MS))));
   },
 };
 
-/** Pays for one year that is over, from its payer's balance; false when the balance is too low. */
-async function renew(env, deps, secret, { payer, document, ...charge }, now) {
-  if (!charged(env, payer)) return true;
+/** Pays for one year that is over, or one more block of use, from its payer's balance; false when the balance is too low. */
+async function renew(env, deps, secret, { payer, document, block, spent: _, ...charge }, now) {
+  if (!charged(env, payer)) {
+    if (block) await deps.secret(secret).moreUse(block, false);
+    return true;
+  }
   try {
     await deps.person(payer).charge(payer, charge, now);
   } catch (error) {
     if (error.code === 'insufficient_balance') return false;
     throw error;
   }
-  await deps.secret(secret).funded(yearAfter(now), document);
+  if (block) await deps.secret(secret).moreUse(block, true);
+  else await deps.secret(secret).funded(yearAfter(now), document);
   return true;
 }
 
@@ -289,12 +302,25 @@ async function renew(env, deps, secret, { payer, document, ...charge }, now) {
  * @returns {Promise<boolean>} whether the secret is funded
  */
 export async function ensureFunded(env, deps, secret, now) {
-  const due = (await deps.secret(secret).rentDue(now)).find((d) => !d.document);
+  const due = (await deps.secret(secret).rentDue(now)).find((d) => d.kind === 'secret_year');
   return !due || renew(env, deps, secret, due, now);
 }
 
 /**
- * Renews every year that is over, for a secret and its documents (the secret's alarm). What cannot be
+ * Makes sure a secret's use is paid for before a new request adds to it. If the last block is used up,
+ * this buys another, or the new year if that is due (P15).
+ * @param {string} account who asks: someone who is not a custodian learns nothing (404)
+ * @returns {Promise<boolean>} whether it is
+ */
+export async function ensureUse(env, deps, secret, account, now) {
+  const due = (await deps.secret(secret).rentDue(now)).find((d) => d.kind === 'secret_use' || d.spent);
+  if (!due) return true;
+  await deps.secret(secret).accounts(account);
+  return renew(env, deps, secret, due, now);
+}
+
+/**
+ * Renews every year that is over, for a secret and its documents, and pays for more use (the secret's alarm). What cannot be
  * paid for is kept all the same (P7) and tried again in a week; the new year then starts when it is
  * paid, so nobody is charged for the time between.
  */

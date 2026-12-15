@@ -45,6 +45,7 @@ proposed as defaults and accepted by the owner, unchanged, on 2026-12-06. They k
 | P12 | **Role hand-off** (spec/changes.md §5) is a change replacing the proposer with an unnamed custodian for 1–180 days: weakening, so announced, vetoable, and **7 days** (not the 30 of a removal, since the person removed consents). It ends when the role is handed back. | R3.11, T15 |
 | P13 | **Storage is paid a year ahead and renewed when the year ends**, for secrets and documents. If the allowance is short, everything is kept (P7) and notices stop; a new year starts when it is next paid, with no back-charges. | R10.7 |
 | P14 | **Fixed costs are published, and margin covers them.** tally adds card costs at cost, and this service adds no top-up fee. The owner absorbs the shortfall until usage covers it. | T14 |
+| P15 | **Heavy use is paid for** (2026-12-15, `src/vault/use.js`). A secret's paid year covers 3,000 changes or 60,000 reads. Past that its owner's balance pays **$0.17 a block**, at most one a day; if it cannot, new requests are refused until it can, or for at most a year. Approvals, vetoes and open requests always work. Anchors rest until touched, since checking every 3 seconds all year would cost about $15. One person may make 300 reads and 60 changes a minute. | R10.7, T14 |
 
 ## Web gate sign-off
 
