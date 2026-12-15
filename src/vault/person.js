@@ -7,6 +7,7 @@ import { check } from './errors.js';
 import { MAX_SUBSCRIPTIONS } from './push.js';
 import { billingMethods } from './billing.js';
 import { pinMethods } from './duress.js';
+import { tallyClient } from './tally.js';
 
 const MAX_KEYS = 16;
 const HEX_POINT = /^04[0-9a-f]{128}$/;
@@ -15,9 +16,15 @@ export const HARDWARE = ['secure-enclave', 'strongbox', 'tee'];
 const LABEL = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export class PersonRecord {
-  /** @param {{get: Function, put: Function}} storage */
-  constructor(storage) {
+  /**
+   * @param {{get: Function, put: Function}} storage
+   * @param {{tally?: ReturnType<typeof tallyClient>, meter?: any}} [money] tally, and this object's
+   *   meter (src/vault/tally.js); without them nothing can be charged
+   */
+  constructor(storage, { tally = tallyClient({}), meter = tally.meter(storage) } = {}) {
     this.storage = storage;
+    this.tally = tally;
+    this.meter = meter;
   }
 
   async profile(account) {
@@ -96,10 +103,14 @@ export class PersonRecord {
 
   /**
    * Erases everything this record holds about the person (task M2): name, keys, notice
-   * registrations, PINs and balance. The caller checks first that no secret still needs them.
+   * registrations, PINs and history. Money stays in tally, so what is spent is settled and what
+   * is owed is paid back first, or nothing is erased. The caller checks first that no secret still needs them.
    * Records of secrets they took part in stay with those secrets, for as long as P8 keeps them.
    */
   async erase() {
+    const { settled } = await this.settle(Date.now(), { all: true });
+    check(settled, 503, 'ledger_unavailable', 'Your last charges could not be settled yet. Nothing was erased; try again shortly.');
+    await this.storage.deleteAlarm();
     for (const key of (await this.storage.list()).keys()) await this.storage.delete(key);
     return { erased: true };
   }

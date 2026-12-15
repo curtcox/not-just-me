@@ -21,7 +21,19 @@ export class MemoryStorage {
     return this.data.delete(key);
   }
 
-  /** @param {{prefix?: string}} [options] */
+  async getAlarm() {
+    return this.alarm ?? null;
+  }
+
+  async setAlarm(at) {
+    this.alarm = at;
+  }
+
+  async deleteAlarm() {
+    this.alarm = null;
+  }
+
+  /** @param {{prefix?: string, startAfter?: string, limit?: number}} [options] */
   async list({ prefix = '', startAfter, limit } = {}) {
     const keys = [...this.data.keys()].filter((k) => k.startsWith(prefix) && (startAfter === undefined || k > startAfter)).sort().slice(0, limit ?? Infinity);
     return new Map(keys.map((k) => [k, structuredClone(this.data.get(k))]));

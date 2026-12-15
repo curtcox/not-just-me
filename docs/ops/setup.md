@@ -109,32 +109,46 @@ GitHub environment secrets or your own shell.
 3. ~~File the G6 request in device-based-auth's backlog.~~ Done 2026-12-15: DBA built it (device
    statements), and the vault uses them.
 
-## 4. Stripe, for the public launch (PL1)
+## 4. tally, for the public launch (PL1)
 
 Not needed for the family launch: billing stays off (`BILLING` is unset), and the owner pays
 Cloudflare and DBA directly (P7).
 
-1. In Stripe, create a **restricted key** with *Checkout Sessions: Write* only. Test mode first.
-2. Add a **webhook endpoint** at `https://notjustme.us/api/v1/stripe/webhook` (and one for
-   `https://staging.notjustme.us/...` with the test-mode key), listening for
-   `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy its signing
-   secret.
-3. Give each Worker both:
+People's money is in tally (`src/vault/tally.js`), which takes the card payments and handles refunds
+and disputes. The vault has no Stripe account, key or webhook. No balances existed before the move,
+so there are no opening entries to post.
 
-   ```bash
-   npx wrangler secret put STRIPE_SECRET_KEY --env staging
+1. Register the service in tally, with the operator's credential (tally's
+   `docs/ADDING_A_SERVICE.md` §3). Use the id `notjustme`, and weekly settlement with 30-day leases:
+
+   ```json
+   {"id":"notjustme","name":"notjustme.us","settings":{"settle_max_age_ms":604800000,"lease_ttl_ms":2592000000}}
    ```
 
+   The answer shows the service key (`tly_notjustme_…`) once.
+2. Give it to the staging Worker:
+
    ```bash
-   npx wrangler secret put STRIPE_WEBHOOK_SECRET --env staging
+   npx wrangler secret put TALLY_KEY --env staging
    ```
 
-   Repeat without `--env staging` with the live-mode values.
-4. Set the GitHub variable `SPONSORED` to the DBA account ids the owner keeps paying for (the family),
+3. Set the GitHub variable `SPONSORED` to the DBA account ids the owner keeps paying for (the family),
    comma-separated. Founders are never charged either.
-5. On staging, set `BILLING = "on"` under `[env.staging.vars]`, deploy, and add $5 with Stripe's test
-   card. The balance page should show it within a minute. Then do the same in production, with a
-   real card, when the public launch begins (master plan §8, phase 7).
+4. On staging, set `BILLING = "on"` under `[env.staging.vars]` and deploy. With an account that is
+   not a founder, add $5 in tally, give Not Just Me an allowance, create a secret, and check that the
+   balance page shows the charge. Staging and production share one tally service, so do this before
+   production charges anyone. Then set `BILLING` back, deploy, and remove staging's key:
+
+   ```bash
+   npx wrangler secret delete TALLY_KEY --env staging
+   ```
+
+5. Give production the key when the public launch begins (master plan §8, phase 7), and watch the
+   first charge settle on tally's statement within a week:
+
+   ```bash
+   npx wrangler secret put TALLY_KEY
+   ```
 
 ## 5. Firebase, for notices in the native apps (M1)
 

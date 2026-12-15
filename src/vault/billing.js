@@ -1,6 +1,7 @@
 /**
- * Prepaid balance (task PL1, R10.7, P7, decision P10). Amounts are integer micro-dollars
- * (1 USD = 1,000,000), as in devicebasedauth.org. Costs are paid in advance from the payer's balance;
+ * Prepaid use (task PL1, R10.7, P7, decision P10). Amounts are integer micro-dollars
+ * (1 USD = 1,000,000), as in devicebasedauth.org. Costs are paid in advance from the payer's allowance
+ * in tally (src/vault/tally.js), which people see as their balance;
  * a lack of balance only refuses things that cost money (new secrets, documents, paid notices) and
  * never lets a request through, blocks an approval, or destroys a secret (P7).
  *
@@ -9,6 +10,7 @@
  * no paid-until date and stay funded.
  */
 import { check, VaultError } from './errors.js';
+import { LEASE_LOW } from './tally.js';
 
 export const MICRO = 1_000_000;
 
@@ -22,12 +24,10 @@ export const PRICES = Object.freeze({
   document_mb: 50_000,
 });
 
-/** Top-ups through Stripe: whole dollars between these bounds. */
-export const TOP_UP = Object.freeze({ min: 5 * MICRO, max: 500 * MICRO, step: MICRO });
-
 /**
  * List prices of what each thing uses, in micro-dollars per unit, for the price-floor tests
- * (billing.test.js). Cloudflare Workers Paid and Stripe's standard card pricing. The DBA figure is an
+ * (billing.test.js): Cloudflare Workers Paid. tally adds card costs to a top-up at cost, so they are
+ * not here. The DBA figure is an
  * assumption until DBA publishes a per-call price: replace it when it does.
  */
 export const COSTS = Object.freeze({
@@ -40,8 +40,6 @@ export const COSTS = Object.freeze({
   r2_class_a: 4.5,
   r2_class_b: 0.36,
   dba_call: 100,
-  stripe_percent: 2.9,
-  stripe_fixed: 300_000,
 });
 
 /**
@@ -63,9 +61,6 @@ export function modelledCost(item) {
   return Object.entries(USAGE[item]).reduce((sum, [what, n]) => sum + n * COSTS[what], 0);
 }
 
-/** Stripe's fee on a top-up of `amount` micro-dollars. */
-export const stripeFee = (amount) => Math.ceil((amount * COSTS.stripe_percent) / 100) + COSTS.stripe_fixed;
-
 /** Whether charging is on for this deployment. */
 export const billingOn = (env) => env.BILLING === 'on';
 
@@ -81,94 +76,139 @@ export const documentPrice = (bytes) => Math.max(1, Math.ceil(bytes / (1024 * 10
 
 /** The public price list. */
 export function priceList(env) {
-  return { currency: 'usd', unit: 'micro-dollars', billing: billingOn(env) ? 'on' : 'off', prices: PRICES, top_up: TOP_UP };
+  return { currency: 'usd', unit: 'micro-dollars', billing: billingOn(env) ? 'on' : 'off', prices: PRICES };
 }
 
-/** Entries kept with the balance for the statement; every entry is also kept on its own (the ledger). */
+/** Entries kept together for the statement; every entry is also kept on its own (the ledger). */
 const MAX_ENTRIES = 200;
 /** The most ledger entries one export page holds. */
 export const LEDGER_PAGE = 1000;
 const ledgerKey = (seq) => `ledger:${String(seq).padStart(12, '0')}`;
+/** Money to give back that tally has not confirmed yet, by reference. */
+const OWED = 'owed:';
+const OWED_RETRY_MS = 15 * 60_000;
 const YEAR_MS = 365 * 24 * 3600 * 1000;
 
 /** One year after `from` (ms), as ISO. */
 export const yearAfter = (from) => new Date(from + YEAR_MS).toISOString();
 
 /**
- * Balance methods for PersonRecord (one balance per DBA account, in its CustodianDO, so charges and
- * credits run one at a time).
+ * Money methods for PersonRecord (one per DBA account, in its CustodianDO). The money itself is the
+ * person's allowance in tally (src/vault/tally.js); this keeps the history of what it was spent on.
  */
 export const billingMethods = {
-  async billing() {
-    return (await this.storage.get('billing')) || { balance: 0, entries: [] };
+  /** The history: `{ seq, entries }`, the number of the last entry and the recent ones. */
+  async history() {
+    return (await this.storage.get('billing')) || { seq: 0, entries: [] };
+  },
+
+  /** What the person may still spend here, as far as this object knows. */
+  async allowance(account) {
+    return (await this.meter.state(account)).allowance_microdollars;
   },
 
   /**
-   * Adds an entry to the full ledger, numbered from 1, and to the recent entries kept with the
-   * balance. A balance from before the ledger had only its recent entries: they become its start.
-   * @param {any} b the balance record, put back by the caller
-   * @param {{at: string, kind: string, ref: string, amount: number, balance: number}} entry
+   * The allowance left and the recent entries.
+   * @param {string} account
+   * @param {{refresh?: boolean}} [options] refresh asks tally first, because money added there says
+   *   nothing here; `ledger_available` is false when tally did not answer
    */
-  async addEntry(b, entry) {
-    if (b.seq === undefined) {
-      b.seq = 0;
-      for (const old of b.entries) await this.storage.put(ledgerKey((b.seq += 1)), { seq: b.seq, ...old });
-    }
-    b.seq += 1;
-    await this.storage.put(ledgerKey(b.seq), { seq: b.seq, ...entry });
-    b.entries = [...b.entries, entry].slice(-MAX_ENTRIES);
+  async billing(account, { refresh = false } = {}) {
+    const answered = refresh ? (await this.meter.refresh(account)).ok : true;
+    return { balance: await this.allowance(account), entries: (await this.history()).entries, ledger_available: answered };
+  },
+
+  /** Adds an entry to the full ledger, numbered from 1, and to the recent entries. */
+  async addEntry(account, entry) {
+    const balance = await this.allowance(account);
+    const h = await this.history();
+    const seq = h.seq + 1;
+    const full = { ...entry, balance };
+    await this.storage.put(ledgerKey(seq), { seq, ...full });
+    await this.storage.put('billing', { seq, entries: [...h.entries, full].slice(-MAX_ENTRIES) });
+    return { balance };
   },
 
   /**
-   * Every entry of the balance, oldest first, a page at a time (self-serve export, PRINCIPLES §3.1.1).
-   * @param {string} _account
+   * Every entry, oldest first, a page at a time (self-serve export, PRINCIPLES §3.1.1).
+   * @param {string} account
    * @param {{after?: number, limit?: number}} [page] entries after sequence number `after`
    */
-  async ledger(_account, { after = 0, limit = LEDGER_PAGE } = {}) {
-    const b = await this.billing();
-    const n = Math.min(Math.max(1, Math.floor(limit) || LEDGER_PAGE), LEDGER_PAGE);
-    const start = Math.max(0, Math.floor(after) || 0);
-    // Before its first entry since the ledger began, a balance's recent entries are all there is.
-    if (b.seq === undefined) {
-      const entries = b.entries.map((e, i) => ({ seq: i + 1, ...e })).filter((e) => e.seq > start).slice(0, n);
-      return { balance: b.balance, entries, next_after: start + entries.length < b.entries.length ? entries.at(-1).seq : null };
-    }
-    const entries = [...(await this.storage.list({ prefix: 'ledger:', startAfter: ledgerKey(start), limit: n })).values()];
-    const last = entries.at(-1)?.seq ?? start;
-    return { balance: b.balance, entries, next_after: last < b.seq ? last : null };
+  async ledger(account, { after = 0, limit = LEDGER_PAGE } = {}) {
+    const { seq } = await this.history();
+    const entries = [...(await this.storage.list({ prefix: 'ledger:', startAfter: ledgerKey(after), limit: Math.min(limit, LEDGER_PAGE) })).values()];
+    const last = entries.at(-1)?.seq ?? after;
+    return { balance: await this.allowance(account), entries, next_after: last < seq ? last : null };
   },
 
   /**
-   * Takes `amount` from the balance, or refuses with 402 and changes nothing.
-   * @param {string} _account
+   * Takes `amount` from the person's allowance, or refuses and changes nothing: 402 when the
+   * allowance does not cover it, 503 when tally has to be asked and does not answer.
+   * @param {string} account
    * @param {{amount: number, kind: string, ref: string}} charge
    * @param {number} now ms
    */
-  async charge(_account, { amount, kind, ref }, now) {
+  async charge(account, { amount, kind, ref }, now) {
     check(Number.isSafeInteger(amount) && amount > 0, 400, 'bad_amount', 'A charge is a positive whole number of micro-dollars');
-    const b = await this.billing();
-    if (b.balance < amount) throw new VaultError(402, 'insufficient_balance', 'Your balance does not cover this. Add to it, then try again.', { balance: b.balance, needed: amount });
-    b.balance -= amount;
-    await this.addEntry(b, { at: new Date(now).toISOString(), kind, ref, amount: -amount, balance: b.balance });
-    await this.storage.put('billing', b);
-    return { balance: b.balance };
+    const paid = await this.meter.authorize(account, amount);
+    if (!paid.ok) {
+      check(paid.code === 'allowance_exhausted', 503, 'ledger_unavailable', 'Payments cannot be checked right now. Nothing was charged; try again shortly.');
+      throw new VaultError(402, 'insufficient_balance', 'Your balance does not cover this. Add to it, then try again.', { balance: paid.available_microdollars, needed: amount, required_microdollars: amount });
+    }
+    await this.wakeAt(paid.flush_at);
+    // A large charge can use the whole lease. Renew it now, while tally answers, so that a later
+    // outage does not stop notices. The charge stands whether or not this works.
+    const left = await this.meter.state(account);
+    if (left.remaining_microdollars < LEASE_LOW && left.allowance_microdollars >= LEASE_LOW) await this.meter.ensure(account, LEASE_LOW);
+    return this.addEntry(account, { at: new Date(now).toISOString(), kind, ref, amount: -amount });
   },
 
   /**
-   * Adds `amount` to the balance, once per `ref` (a Stripe Checkout session, or a refund).
-   * @param {string} _account
-   * @param {{amount: number, kind: string, ref: string}} credit
+   * Gives back a charge whose action did not happen, once per `ref`: first from what tally has not
+   * been told of yet, then the rest by a credit from this service's revenue, retried until tally
+   * confirms it.
+   * @param {string} account
+   * @param {{amount: number, kind?: string, ref: string}} refund
    * @param {number} now ms
    */
-  async credit(_account, { amount, kind, ref }, now) {
-    check(Number.isSafeInteger(amount) && amount > 0 && typeof ref === 'string' && ref, 400, 'bad_amount', 'A credit is a positive whole number of micro-dollars with a reference');
-    const b = await this.billing();
-    if (await this.storage.get(`credit:${ref}`)) return { balance: b.balance, duplicate: true };
-    b.balance += amount;
-    await this.addEntry(b, { at: new Date(now).toISOString(), kind, ref, amount, balance: b.balance });
-    await this.storage.put('billing', b);
+  async refund(account, { amount, kind = 'refund', ref }, now) {
+    check(Number.isSafeInteger(amount) && amount > 0 && typeof ref === 'string' && ref, 400, 'bad_amount', 'A refund is a positive whole number of micro-dollars with a reference');
+    if (await this.storage.get(`credit:${ref}`)) return { balance: await this.allowance(account), duplicate: true };
     await this.storage.put(`credit:${ref}`, true);
-    return { balance: b.balance };
+    const { remainder_microdollars: owed } = await this.meter.refund(account, amount);
+    if (owed) {
+      await this.storage.put(OWED + ref, { account, amount: owed, kind });
+      await this.payOwed(now);
+    }
+    return this.addEntry(account, { at: new Date(now).toISOString(), kind, ref, amount });
+  },
+
+  /** Asks tally to pay back what is owed; returns when to try again, or null when nothing is left. */
+  async payOwed(now) {
+    let left = false;
+    for (const [key, { account, amount, kind }] of await this.storage.list({ prefix: OWED })) {
+      if (await this.tally.credit(account, amount, `notjustme:${account}:${key}`, kind)) {
+        await this.storage.delete(key);
+        await this.meter.refresh(account);
+      } else left = true;
+    }
+    if (left) await this.wakeAt(now + OWED_RETRY_MS);
+    return left ? now + OWED_RETRY_MS : null;
+  },
+
+  /** Wakes this object by `at` (ms), or sooner if it already planned to. */
+  async wakeAt(at) {
+    if (!Number.isFinite(at)) return;
+    const planned = await this.storage.getAlarm();
+    if (planned === null || planned > at) await this.storage.setAlarm(at);
+  },
+
+  /** The object's alarm: settles what is due with tally and retries what is owed. */
+  async settle(now, { all = false } = {}) {
+    const { next_at } = await this.meter.flush(undefined, { all });
+    await this.wakeAt(next_at ?? NaN);
+    const owed = await this.payOwed(now);
+    return { settled: next_at === null && owed === null };
   },
 };
 

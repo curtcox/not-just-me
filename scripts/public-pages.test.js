@@ -1,10 +1,11 @@
 /**
- * The public pages on notjustme.us (task PL2) say what the code does: prices, top-up limits,
+ * The public pages on notjustme.us (task PL2) say what the code does: prices, where money is kept,
  * change waits and duress hold come from the same constants the vault uses.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MICRO, PRICES, TOP_UP } from '../src/vault/billing.js';
+import { MICRO, PRICES } from '../src/vault/billing.js';
+import { topupUrl } from '../src/vault/tally.js';
 import { requiredWaitDays } from '../packages/core/src/changes.js';
 import { HANDOFF_WAITS } from '../src/vault/handoff.js';
 import { DURESS_HOLD_MS } from '../src/vault/duress.js';
@@ -35,7 +36,7 @@ describe('public pages', () => {
     const shown = Object.fromEntries([...html.matchAll(/data-price="(\w+)">([^<]+)</g)].map((m) => [m[1], m[2]]));
     expect(Object.keys(shown).sort()).toEqual(Object.keys(PRICES).sort());
     for (const [key, micro] of Object.entries(PRICES)) expect(shown[key], key).toBe(dollars(micro));
-    expect(html).toContain(`between $${TOP_UP.min / MICRO} and $${TOP_UP.max / MICRO}`);
+    expect(html).toContain(`href="${topupUrl({})}"`);
   });
 
   it('the published change waits are the ones the vault applies', () => {

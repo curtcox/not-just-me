@@ -33,7 +33,7 @@ export const keptByWitness = (procedure) => !!(procedure.time || procedure.place
 
 const HEX = /^[0-9a-f]+$/;
 const SCALAR = /^[0-9a-f]{64}$/;
-const DOC_ID = /^doc_[0-9a-f]{16}$/;
+export const DOC_ID = /^doc_[0-9a-f]{16}$/;
 /** The largest document (its ciphertext). */
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 

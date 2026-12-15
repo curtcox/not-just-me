@@ -16,7 +16,7 @@ tracking, advertising or analytics, and nothing is sold.
 | Secret labels, procedures, requests and their purposes | User Content, Other User Content | App activity, Other user-generated content | Running each procedure | No |
 | Location, when a procedure needs the person at a place | Location, Precise Location | Location, Precise location | Weak place evidence (spec/anchors.md) | Yes: only for such procedures, and only when asked |
 | FCM registration token | Identifiers, Device ID | Device or other IDs | Notices | Yes |
-| Balance and its entries | Purchases, Purchase History | Financial info, Purchase history | Charging for secrets and notices | Yes. Balance is bought on the web, never in the app |
+| Balance in tally and spending history | Purchases, Purchase History | Financial info, Purchase history | Charging for secrets and notices | Yes. Balance is bought on the web, never in the app |
 
 Bluetooth and NFC are used only to pass an anchor's on-screen codes between devices at a place
 (spec/anchors.md §2), never to find where someone is: Android's Bluetooth scan is declared
@@ -32,7 +32,7 @@ custodians can read them.
 - Data is encrypted in transit: yes (HTTPS only).
 - People can ask for their data to be deleted: yes, in the app (home screen, "Delete your
   account"), and on the web.
-- Data shared with third parties: no. Cloudflare, devicebasedauth.org, Stripe and Google Firebase
+- Data shared with third parties: no. Cloudflare, devicebasedauth.org, tally and Google Firebase
   act as service providers, which Google's form does not count as sharing.
 
 **Apple's questions:**

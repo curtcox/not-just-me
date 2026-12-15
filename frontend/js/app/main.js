@@ -170,7 +170,7 @@ async function showRoute() {
     if (!me.name || !me.keys.length) return setupView();
     if (!opened) { opened = true; keepAlive(me).catch(() => {}); }
     if (parts[0] === 'new') return newView();
-    if (parts[0]?.startsWith('balance')) return balanceView(act);
+    if (parts[0]?.startsWith('balance')) return balanceView();
     if (parts[0] === 'anchor' && parts.length === 3) return anchorView(parts[1], parts[2]);
     if (parts[0] === 'here') return nearbyView(parts.slice(1));
     if (parts[0] === 'join' && parts.length === 3) return joinView(parts[1], parts[2]);

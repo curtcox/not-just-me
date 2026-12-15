@@ -12,6 +12,7 @@ import { BILLING_HANDLERS } from './billing-service.js';
 import { EXPORT_HANDLERS } from './export.js';
 import { cleanNativeToken } from './native-push.js';
 import { charged, documentPrice, PRICES, yearAfter } from './billing.js';
+import { DOC_ID } from './in-place.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
 /** A person's enabled keys, as dealers see them. */
@@ -24,7 +25,6 @@ const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, l
  * @property {{key_id: string, public_key: string}} vault the vault's public key
  * @property {ReturnType<typeof import('./witness-client.js').witnessClient>} witness the time witnesses
  * @property {any} [documents] the R2 bucket for documents' ciphertext (env.DOCUMENTS)
- * @property {ReturnType<typeof import('./stripe.js').stripeClient>} [stripe] payments (PL1)
  * @property {() => import('./reminders.js').ReminderRecord} [reminders] the check-in reminder registry (W3)
  */
 
@@ -94,8 +94,8 @@ export const VAULT_HANDLERS = {
   'me-pins': async ({ auth, body, deps }) => deps.person(auth.account).setPins(auth.account, body || {}, Date.now()),
   'secret-duress': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).setDuressAlert(auth.account, body?.alert),
   // Deleting an account (task M2, store rules) never strands a secret: it waits until the person
-  // has left every secret that is not destroyed, and confirms that any balance left is given up.
-  'me-delete': async ({ auth, body, deps }) => {
+  // has left every secret that is not destroyed. Their money is in tally and stays theirs.
+  'me-delete': async ({ auth, deps }) => {
     const person = deps.person(auth.account);
     const involved = [];
     for (const id of (await person.profile(auth.account)).secrets) {
@@ -108,8 +108,6 @@ export const VAULT_HANDLERS = {
       if (view && view.status !== 'destroyed') involved.push({ id, label: view.label });
     }
     check(!involved.length, 409, 'still_involved', 'Leave or destroy each of your secrets first, so nobody loses them', { secrets: involved });
-    const { balance } = await person.billing(auth.account);
-    check(!balance || body?.forfeit_balance === true, 409, 'balance_remaining', 'Your balance would be lost; confirm to give it up', { balance });
     return person.erase();
   },
   'me-put': async ({ auth, body, deps }) => deps.person(auth.account).setName(auth.account, body?.name),
@@ -152,7 +150,7 @@ export const VAULT_HANDLERS = {
     try {
       view = await deps.secret(id).create({ id, account: auth.account, person: body?.person, name: profile.name, label: body?.label, type: body?.type });
     } catch (error) {
-      if (pays) await deps.person(auth.account).credit(auth.account, { amount: PRICES.secret_year, kind: 'refund', ref: `refund:${id}` }, now);
+      if (pays) await deps.person(auth.account).refund(auth.account, { amount: PRICES.secret_year, ref: `refund:${id}` }, now);
       throw error;
     }
     if (pays) await deps.secret(id).funded(yearAfter(now));
@@ -198,6 +196,7 @@ export const VAULT_HANDLERS = {
     check(typeof body?.content === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(body.content), 400, 'bad_document', 'content is the ciphertext in base64');
     const bytes = Uint8Array.from(atob(body.content), (c) => c.charCodeAt(0));
     check(bytes.length === body.size, 400, 'bad_document', 'size must be the ciphertext length');
+    check(DOC_ID.test(body.id || ''), 400, 'bad_document', 'A document id is doc_ and 16 hex digits');
     documents(deps);
     // Whoever adds a document pays for keeping it (PL1), and is refunded if it is refused.
     const price = charged(env, auth.account) ? documentPrice(bytes.length) : 0;
@@ -208,7 +207,7 @@ export const VAULT_HANDLERS = {
     try {
       doc = await deps.secret(secretId(params)).addDocument(auth.account, { id: body.id, name: body.name, size: body.size, key: body.key });
     } catch (error) {
-      if (price) await deps.person(auth.account).credit(auth.account, { amount: price, kind: 'refund', ref: `refund:${ref}:${crypto.randomUUID()}` }, now);
+      if (price) await deps.person(auth.account).refund(auth.account, { amount: price, ref: `refund:${ref}:${crypto.randomUUID()}` }, now);
       throw error;
     }
     await documents(deps).put(documentKey(params.id, doc.id), bytes);

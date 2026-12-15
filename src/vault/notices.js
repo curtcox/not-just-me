@@ -56,13 +56,18 @@ export async function notify(env, deps, secret, digest, event) {
       const person = deps.person(target.account);
       planned.push({ target, person, subscriptions: (await person.profile(target.account)).subscriptions || [] });
     }
-    // Notices are paid for by the secret's owner (PL1). Without balance they are not sent, and are
+    // Notices are paid for by the secret's owner (PL1). Without balance, or while tally
+    // cannot be asked and the lease has run out, they are not sent, and are
     // recorded as undelivered; nothing else about the request changes (P7).
     // A duress alert is always sent, and never recorded where everyone can read it (src/vault/duress.js).
-    const unfunded = event !== 'duress' && !(await paidFor(env, deps, secret, planned.reduce((n, p) => n + p.subscriptions.length, 0), now));
+    const count = planned.reduce((n, p) => n + p.subscriptions.length, 0);
+    const unpaid = event === 'duress' ? null : await paidFor(env, deps, secret, count, now).then((ok) => (ok ? null : 'unfunded'), (error) => {
+      if (error.code === 'ledger_unavailable') return error.code;
+      throw error;
+    });
     for (const { target, person, subscriptions } of planned) {
-      if (!subscriptions.length || unfunded) {
-        results.push({ person: target.person, event, sent: 0, failed: 0, statuses: [], reason: subscriptions.length ? 'unfunded' : 'no_browser' });
+      if (!subscriptions.length || unpaid) {
+        results.push({ person: target.person, event, sent: 0, failed: 0, statuses: [], reason: subscriptions.length ? unpaid : 'no_browser' });
         continue;
       }
       // The person a dead man's switch watches hears how to stop it: a check-in link.

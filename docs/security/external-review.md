@@ -21,12 +21,13 @@ In scope, in order of importance:
    kept in browser storage (review log N12), and the Content Security Policy in `frontend/_headers`.
 4. **The time witness** in `witness/` and the anchor protocol (`spec/witness.md`, `spec/anchors.md`).
 5. **Billing and duress**: that a lack of balance never lets a request through or loses a secret
-   (P7, `src/vault/billing.js`), Stripe webhook verification (`src/vault/stripe.js`), and that a
+   (P7, `src/vault/billing.js`), that charges fail closed and refunds land once (`src/vault/tally.js`), and that a
    duress approval cannot be told apart by the requester (`src/vault/duress.js`, review log N14,
    N15).
 
 Out of scope: devicebasedauth.org itself (its verifier is vendored, unchanged, in
-`vendor/dba-verify/`), Cloudflare's platform, and Stripe.
+`vendor/dba-verify/`), tally (its client is vendored, unchanged, in `vendor/tally-client/`),
+and Cloudflare's platform.
 
 ## The packet
 

@@ -24,8 +24,8 @@ The saved file is the index with every ledger page joined in `billing.entries` a
   `subscriptions` (where notices go) and `pins_set`. PINs are kept only as hashes, which are not
   exported.
 - **`billing`**: `balance` and `entries`. Each entry has `seq` (from 1, without gaps), `at`, `kind`,
-  `ref`, `amount` (negative for a charge) and the `balance` after it. Every entry is kept. A balance
-  that began before 2026-12-15 starts with the 200 entries it had then.
+  `ref`, `amount` (negative for a charge) and the `balance` after it: what was left of
+  the allowance in tally. Every entry is kept. Money added is on tally's own export, not here.
 - **Each secret**: `secret` (label, people, procedure, the person's own locked pieces), `requests`
   (with their answers), `documents` (with `content`, the route to fetch each from) and `audit`, the
   full audit chain, which `impl/python/` can check independently.

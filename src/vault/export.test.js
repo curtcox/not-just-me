@@ -7,10 +7,11 @@ describe('account export', () => {
   it('holds the account, its ledger and each secret as the person sees it', async () => {
     const w = await world();
     const opened = await w.openRequest(w.p.me, w.id, { purpose: 'At the bank' });
-    await w.deps.person(w.p.wife.account).credit(w.p.wife.account, { amount: 2_000_000, kind: 'top_up', ref: 'stripe:cs_w' }, Date.now());
+    w.tally.fund(w.p.wife.account, 2_000_000);
+    await w.deps.person(w.p.wife.account).charge(w.p.wife.account, { amount: 500_000, kind: 'document', ref: 'doc:x' }, Date.now());
 
     const index = (await w.p.wife.call('GET', '/api/v1/me/export')).body;
-    expect(index).toMatchObject({ format: 'notjustme-export/1', account: { account: 'acct_wife', name: 'Wife', pins_set: false }, secrets: [w.id], billing: { unit: 'micro-dollars', balance: 2_000_000, entries: [{ seq: 1, ref: 'stripe:cs_w' }], next_after: null } });
+    expect(index).toMatchObject({ format: 'notjustme-export/1', account: { account: 'acct_wife', name: 'Wife', pins_set: false }, secrets: [w.id], billing: { unit: 'micro-dollars', balance: 1_500_000, entries: [{ seq: 1, ref: 'doc:x', amount: -500_000 }], next_after: null } });
     expect(index.account.keys).toHaveLength(1);
 
     const one = (await w.p.wife.call('GET', `/api/v1/me/export/secrets/${w.id}`)).body;

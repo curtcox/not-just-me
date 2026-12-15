@@ -184,6 +184,7 @@ terms and privacy pages, the external security review
   `BILLING=on` turns it on; founders and `SPONSORED` accounts are never charged.
   Prices are proposal P10.
   **Left (owner)**: accept P10, set up Stripe (setup §4)
+  Since 2026-12-15 money is in tally, not Stripe (^tally-balances); the owner's setup is ^tally-setup
 - [/] Terms, privacy, user docs, published change classification ^PL2 needs:legal who:curt
   notjustme.us/pricing, /limits (who can defeat what, and the honest limits of the threat model), /changes (the published change classification, R7.6), /help (user guide), /privacy and /terms, linked from the home page.
   `scripts/public-pages.test.js` checks the pages against the prices, top-up limits, change waits and duress hold the vault applies; `frontend/tests/holding-page.spec.js` loads each one.
@@ -273,14 +274,18 @@ parts: `^loss-budget` (PL7).
   §4.2.3, §4.1.6, §4.2.4. Prices are hand-set in `src/vault/billing.js` (decision P10); `k` is not applied; `/api/v1/prices` shows no costs, margins, operator or platform.
 - [ ] A top-up fee that covers card cost plus fixed costs; publish the fixed costs ^topup-fee needs:decide who:curt
   §4.2.2a. The full `amount_total` is credited today (`src/vault/stripe.js`).
+  tally adds card cost at cost, so this service keeps no fee. Left: publish the fixed costs and decide what covers them
 - [ ] Charge storage as rent by time, paid ahead per period ^storage-rent needs:decide who:curt
   §4.1.4, §4.2.3a. Documents are charged once; secrets past `paid_until` stay stored unpaid until next used.
-- [/] Move balances to tally, following tally's `docs/ADDING_A_SERVICE.md` ^tally-balances who:claude
+- [x] Move balances to tally, following tally's `docs/ADDING_A_SERVICE.md` ^tally-balances who:claude done:2026-12-15
   §4.1.1. Balances live in CustodianDO. Scheduled by the owner on 2026-12-09.
+  src/vault/tally.js meters each person's allowance with vendored client-v0.1.1 (hash-pinned); Stripe code removed; charges fail closed, refunds land once, notices keep a lease through an outage; billing.test.js and smoke:local (alarm settlement in the Workers runtime). No balances existed, so no opening entries. Not deployed
 - [x] Self-serve export, and keep or archive the full ledger ^ledger-export who:claude done:2026-12-15
   §3.1.1. The statement keeps only the last 200 entries (`MAX_ENTRIES = 200`).
   GET /me/export, /me/export/secrets/:id and /me/billing/ledger (every entry kept, 1,000 a page); Download your data on the home screen; format in docs/export.md; src/vault/export.test.js, billing.test.js and account.spec.js. Not deployed
 - [ ] Handle refund and dispute events; reconcile against invoices regularly ^refunds-disputes
   §4.1.7. The Stripe webhook handles only `checkout.session.*`.
+  Refunds and disputes are tally's since ^tally-balances. Left: reconcile usage against Cloudflare's invoices
 - [x] Fix the race between mobile/bundle.test.js and the test that rebuilds frontend/lib (ENOENT on frontend/lib/packages/core/witness-protocol.js about one run in three) ^bundle-test-race done:2026-12-15
   build-frontend.test.js builds into a temporary directory (build({ out })), so it no longer empties frontend/lib while mobile/bundle.test.js copies it; 8 full runs clean. Not reproduced on the commit before ^g6-adopt in 6 runs, so whether it predates that change is unknown
+- [ ] Register notjustme in tally, set TALLY_KEY and check a charge on staging (docs/ops/setup.md §4) ^tally-setup who:curt needs:ops

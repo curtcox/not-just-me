@@ -20,8 +20,10 @@ ENVIRONMENT = "production"
 # who has accepted an invitation may create secrets.
 SIGNUP = "invite"
 # Prepaid balance (task PL1, src/vault/billing.js): off during the family launch, which the owner
-# funds (P7). Set BILLING = "on" for the public launch, once Stripe is set up (docs/ops/setup.md §4).
-# STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are Worker secrets; SPONSORED is a GitHub variable.
+# funds (P7). Set BILLING = "on" for the public launch, once tally is set up (docs/ops/setup.md §4).
+# People's money is in tally (src/vault/tally.js). TALLY_KEY, this service's key there, is a Worker
+# secret; without it nothing can be charged. SPONSORED is a GitHub variable.
+TALLY_ORIGIN = "https://tally.devicebasedauth.org"
 
 # One SecretDO per secret, one CustodianDO per DBA account (src/vault/durable-objects.js).
 # VAULT_HPKE_SECRET is a Worker secret (docs/ops/setup.md), never a var.
@@ -63,6 +65,7 @@ routes = [{ pattern = "staging.notjustme.us", custom_domain = true }]
 [env.staging.vars]
 ENVIRONMENT = "staging"
 SIGNUP = "invite"
+TALLY_ORIGIN = "https://tally.devicebasedauth.org"
 
 [[env.staging.durable_objects.bindings]]
 name = "SECRETS"

@@ -339,7 +339,7 @@ staging or production.
 
 ### Phase 7: public web launch (PL)
 
-- Stripe prepaid balance in integer micro-dollars, with price-floor tests (DBA conventions), quotes, and
+- Prepaid balance in integer micro-dollars, kept in tally since 2026-12-15, with price-floor tests (DBA conventions), quotes, and
   a refusal for lack of balance that never lets a request through (R10.7, P7).
 - Terms, privacy policy, pricing and user docs on notjustme.us, including the published change
   classification (R7.6) and honest limits (§4).

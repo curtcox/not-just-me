@@ -9,7 +9,7 @@ import { api } from './session.js';
 
 const SHOWN = 12;
 /** Why a notice was not sent (R10.2). */
-const REASONS = { no_browser: 'no browser set up for notices', unfunded: 'not sent: the owner’s balance is empty' };
+const REASONS = { no_browser: 'no browser set up for notices', unfunded: 'not sent: the owner’s balance is empty', ledger_unavailable: 'not sent: payments could not be checked' };
 const remembered = (secret) => `njm-head-${secret}`;
 
 function readHead(secret) {

@@ -10,6 +10,8 @@ import { verifierFor } from '../src/auth.js';
 import { handle } from '../src/router.js';
 import { MemoryStorage } from '../src/vault/memory-storage.js';
 import { MemoryBucket } from './memory-bucket.js';
+import { fakeTally, FAKE_TALLY_KEY } from './fake-tally.js';
+import { tallyClient } from '../src/vault/tally.js';
 import { PersonRecord } from '../src/vault/person.js';
 import { SecretRecord } from '../src/vault/secret.js';
 import { vaultKey } from '../src/vault/vault-key.js';
@@ -31,9 +33,11 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
   const stores = new Map();
   const store = (key) => stores.get(key) || stores.set(key, new MemoryStorage()).get(key);
   let vault = vaultKey(env);
+  const tally = fakeTally({ now: () => clock });
+  const ledger = tallyClient({ TALLY: tally, TALLY_KEY: FAKE_TALLY_KEY });
   const deps = {
     secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault, witness: witness.client }),
-    person: (account) => new PersonRecord(store(`p:${account}`)),
+    person: (account) => new PersonRecord(store(`p:${account}`), { tally: ledger, meter: ledger.meter(store(`p:${account}`), () => clock) }),
     vault,
     witness: witness.client,
     documents: new MemoryBucket(),
@@ -67,5 +71,5 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
     vault = vaultKey({ ...env, ...keys });
     deps.vault = vault;
   };
-  return { ...c, p, id, later, view, veto, stores, deps, traffic, setVaultKeys, env: extraEnv };
+  return { ...c, p, id, later, view, veto, stores, deps, tally, traffic, setVaultKeys, env: extraEnv };
 }

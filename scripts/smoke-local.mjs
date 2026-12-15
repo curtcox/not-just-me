@@ -3,7 +3,7 @@
  * Runs the reveal flow against the real Workers runtime: a fake DBA issuer on 127.0.0.1:8790,
  * `wrangler dev --env local` on :8787 and the time witness (witness/wrangler.toml) on :8788, both
  * pointed at it, and three scripted people (test-utils/vault-client.js). It proves the Durable
- * Objects, RPC, bindings and the vault-to-witness calls work, which the Vitest suite replaces with
+ * Objects, RPC, bindings, alarms (settling charges with a fake tally on :8792) and the vault-to-witness calls work, which the Vitest suite replaces with
  * memory storage. Exit 0 on success.
  *
  *   node scripts/smoke-local.mjs            start the servers, run, stop them
@@ -11,10 +11,14 @@
  */
 import { spawn } from 'node:child_process';
 import { startFakeDba } from './fake-dba-server.mjs';
+import { startFakeTally } from './fake-tally-server.mjs';
+import { FAKE_TALLY_KEY } from '../test-utils/fake-tally.js';
+import { PRICES } from '../src/vault/billing.js';
 import { vaultClient } from '../test-utils/vault-client.js';
 
 const ISSUER = 'http://127.0.0.1:8790';
 const ORIGIN = 'http://localhost:8787';
+const TALLY_PORT = 8792;
 const WITNESS = 'http://localhost:8788';
 
 async function waitFor(url, ms = 60000) {
@@ -33,11 +37,13 @@ async function waitFor(url, ms = 60000) {
 async function main(argv) {
   const issuer = await startFakeDba({ port: 8790 });
   const { dba } = issuer;
+  const ledger = await startFakeTally({ port: TALLY_PORT, settle_count: 1 });
+  const { tally } = ledger;
 
   const workers = [];
   if (!argv.includes('--running')) {
     for (const args of [
-      ['--env', 'local', '--port', '8787', '--inspector-port', '9230'],
+      ['--env', 'local', '--port', '8787', '--inspector-port', '9230', '--var', `TALLY_ORIGIN:http://127.0.0.1:${TALLY_PORT}`, '--var', `TALLY_KEY:${FAKE_TALLY_KEY}`, '--var', 'BILLING:on'],
       ['-c', 'witness/wrangler.toml', '--env', 'local', '--port', '8788', '--inspector-port', '9231'],
     ]) {
       const child = spawn('npx', ['wrangler', 'dev', ...args, '--var', `DBA_ISSUER:${ISSUER}`], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
@@ -57,6 +63,10 @@ async function main(argv) {
     const me = await c.person(`acct_me_${run}`, 'Me');
     const wife = await c.person(`acct_wife_${run}`, 'Wife');
     const brother = await c.person(`acct_brother_${run}`, 'Brother');
+    // Billing is on: only the creator pays, from an allowance in the fake tally.
+    const unpaid = await me.call('POST', '/api/v1/secrets', { body: { label: 'Unpaid', person: 'me' } });
+    if (unpaid.status !== 402) throw new Error(`a secret without an allowance: ${unpaid.status} ${JSON.stringify(unpaid.body)}`);
+    tally.fund(me.account, 2 * PRICES.secret_year);
     const procedure = { format: 'notjustme-procedure/1', id: 'everyday', require: { threshold: 2, of: [{ person: 'me' }, { person: 'wife' }, { person: 'brother' }] } };
     const { id, committed } = await c.createSecret(me, { wife, brother }, { procedure, value: 'correct horse' });
     if (committed.status !== 200) throw new Error(`commit: ${JSON.stringify(committed.body)}`);
@@ -81,9 +91,16 @@ async function main(argv) {
     // 23:59–00:00 in Chicago is outside the window; anything else must reveal.
     if (withWitness.value !== 'battery staple') throw new Error(`reveal with witness: ${JSON.stringify(withWitness.released.body)}`);
     console.log(`✓ revealed with the time witness's share (${second.id})`);
+
+    // Both first years were charged, and the Durable Object's alarm settled them with tally.
+    for (let i = 0; i < 40 && tally.revenue < 2 * PRICES.secret_year; i += 1) await new Promise((r) => setTimeout(r, 250));
+    const billing = (await me.call('GET', '/api/v1/me/billing')).body;
+    if (tally.revenue !== 2 * PRICES.secret_year || billing.balance !== 0) throw new Error(`settlement: revenue ${tally.revenue}, ${JSON.stringify(billing)}`);
+    console.log(`✓ two secrets charged and settled with tally (${tally.revenue} micro-dollars)`);
     return 0;
   } finally {
     await issuer.close();
+    await ledger.close();
     for (const child of workers) process.kill(-child.pid, 'SIGTERM');
   }
 }

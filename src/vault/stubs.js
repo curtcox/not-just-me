@@ -5,7 +5,6 @@
 import { VaultError } from './errors.js';
 import { vaultKey } from './vault-key.js';
 import { witnessClient } from './witness-client.js';
-import { stripeClient } from './stripe.js';
 
 function record(stub) {
   return new Proxy({}, {
@@ -28,7 +27,6 @@ export function stubs(env) {
     vault: vaultKey(env),
     witness: witnessClient(env),
     documents: env.DOCUMENTS,
-    stripe: stripeClient(env),
     // One registry for every check-in reminder (src/vault/reminders.js).
     ...(env.REMINDERS ? { reminders: () => record(env.REMINDERS.get(env.REMINDERS.idFromName('reminders'))) } : {}),
   };

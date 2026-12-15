@@ -225,7 +225,7 @@ Open it only when all of these hold:
 
 - [ ] The external review is done and has no open high or critical finding (PL5,
       [`../security/external-review.md`](../security/external-review.md)).
-- [ ] Stripe is set up and a real top-up worked on production (setup §4), and P10 (prices) is
+- [ ] tally is set up and a real charge worked on staging (setup §4), and P10 (prices) is
       accepted.
 - [ ] The terms and privacy pages have had legal review, and their "Draft" notes are removed.
 - [ ] Founders and family who should never pay are in `FOUNDERS` or `SPONSORED`.
@@ -234,7 +234,7 @@ Then:
 
 1. In `wrangler.toml`, set `BILLING = "on"` and `SIGNUP = "open"` under `[env.staging.vars]`, deploy
    staging, and check with a new account that the app asks for a balance before creating a secret,
-   and creates one after a test top-up.
+   and creates one after they give Not Just Me an allowance in tally.
 2. Make the same change under `[vars]`, update the test in `src/vault/signup.test.js` that checks
    these settings, and deploy production (§1).
 3. Change the status line on the home page (`frontend/index.html`) to say signup is open.

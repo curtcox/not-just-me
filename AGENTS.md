@@ -13,7 +13,7 @@ and their devices.
 their lifecycle, keys used in place with documents ([`spec/inplace.md`](spec/inplace.md)), the family
 launch's runbooks ([`docs/ops/runbooks.md`](docs/ops/runbooks.md)), and the public launch's prepaid
 balance, public pages, duress PINs, hand-off, second implementation (`impl/python/`) and web gate.
-Deploying, the drills, Stripe, legal and external security review, and the web gate's sign-off wait
+Deploying, the drills, tally's registration, legal and external security review, and the web gate's sign-off wait
 on owner steps ([`docs/ops/setup.md`](docs/ops/setup.md)). Phase 8 (native apps) waits on the web gate.
 
 ## Start here
@@ -47,8 +47,8 @@ packages/core/       Procedure, sharing, HPKE and leaf keys, audit chain, change
 spec/                Protocol drafts and vectors/ (spec/vectors.test.js checks them)
 src/                 Worker: index.js (entry; exports handlers and DO classes), router.js (ROUTES, the only
                      dispatch table), auth.js (DBA credentials), vault/ (records, DOs, API handlers)
-vendor/dba-verify/   Pinned copy of DBA's verifier (not on npm yet); do not edit
-test-utils/          Fake DBA issuer, scripted vault clients (values and keys), for tests and the smoke run
+vendor/              Pinned copies of DBA's verifier and tally's client (not on npm); do not edit
+test-utils/          Fake DBA issuer and tally, scripted vault clients (values and keys), for tests and the smoke run
 frontend/            Static site with no framework, served as Workers assets: public pages (*.html) and the
                      app (app/, js/); frontend/tests/ holds Playwright tests
 mobile/              Capacitor shells (android/, ios/, native key and nearby plugins), bundle.mjs, store screenshots
@@ -72,7 +72,7 @@ Node 22+. `npm install` (an `.npmrc` sets `legacy-peer-deps`, and `prepare` enab
 | `npm run check:file-sizes` | Per-type file size limits and the ratchet (also run by the pre-push hook and CI). |
 | `npm run test:e2e` | Playwright against `wrangler dev --env local`. Set `PW_CHROMIUM_PATH` to use a preinstalled Chromium. |
 | `npx wrangler dev --env local` | The site locally at http://localhost:8787. |
-| `npm run smoke:local` | The whole reveal flow against `wrangler dev` with a fake DBA issuer (also in CI). |
+| `npm run smoke:local` | The whole reveal flow against `wrangler dev` with a fake DBA issuer and tally (also in CI). |
 | `node scripts/collect-checks.mjs && node scripts/live-check.mjs && npm run status-site` | Build the status site locally into `_site/`. |
 | `node scripts/register-audience.mjs --env production --dry-run` | Show the DBA audience registration (docs/ops/setup.md §3). |
 | `npm run vectors:generate` / `npm run vectors:check` | Rewrite / check `spec/vectors/` from `packages/core`. CI fails on drift. |
@@ -143,20 +143,17 @@ this repository; rules not yet checked are listed separately. Remove an entry wh
   not generated from a cost file, and `k` is not applied. `/api/v1/prices` shows no costs, margins,
   operator or platform. Plan: adopt SubEtha's generator with a costs file, and publish margins and
   labels. Task: `^generated-prices`.
-- **§4.2.2a** There is no top-up fee: the full `amount_total` is credited (`src/vault/stripe.js`), so
-  Stripe's fee is absorbed, and fixed costs are not published. Plan: add a top-up fee that covers
-  card cost plus fixed costs, and publish the fixed costs. Task: `^topup-fee`.
+- **§4.2.2a** Fixed costs are not published. tally adds card costs to a top-up at cost, so this
+  service has no top-up fee of its own. Plan: publish the fixed costs and what covers them.
+  Task: `^topup-fee`.
 - **§4.1.4** Documents are charged once and kept "for as long as its key exists". Secrets whose
   `paid_until` has passed stay stored unpaid until next used. Plan: charge storage as rent by
   time, paid ahead per period as HashBin's retention is (§4.1.4, §4.2.3a). Task: `^storage-rent`.
-- **§4.1.1** Balances live in the service's own CustodianDO, not in tally. Plan: migrate them to
-  tally, as the owner scheduled on 2026-12-09, following tally's `docs/ADDING_A_SERVICE.md`. Task: `^tally-balances`.
-- **§4.1.7** The Stripe webhook handles only `checkout.session.*`, so refunds and disputes are never
-  deducted, and nothing is reconciled against invoices. Plan: handle refund and dispute events and
-  reconcile regularly. Task: `^refunds-disputes`.
+- **§4.1.7** Nothing is reconciled against the provider's invoices. (Refunds and disputes are
+  tally's.) Plan: reconcile regularly. Task: `^refunds-disputes`.
 - **§4.3.1, §4.3.3, §4.3.4, §4.3.5** There is no loss budget, no provider caps or alerts, no reserve
   target, no published books and no review log. Plan: add these before `BILLING=on` and open
   sign-up (task PL7). Task: `^loss-budget`.
 
-Not yet audited: §3.3.2 (`stripeClient` is injectable but has no provider interface), §3.3.3,
+Not yet audited: §3.3.2, §3.3.3,
 §4.3.2, §8.3.2, §10.2.

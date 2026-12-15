@@ -31,7 +31,7 @@
         <tr><td>Your browsers' push addresses, and in the apps your phones' notice tokens</td><td>To send notices</td></tr>
         <tr><td>Place names, anchor device keys, and for places checked by phone location a list of scrambled map squares and the place sealed to each person's keys (we cannot open it), with the scrambled square each phone reports</td><td>To check presence without knowing where the place is</td></tr>
         <tr><td>Hashes of your approval and duress PINs, and who you chose to alert</td><td>To check a PIN and send duress alerts</td></tr>
-        <tr><td>Your balance and its entries, with Stripe's payment reference</td><td>To charge and credit correctly</td></tr>
+        <tr><td>What you were charged and refunded here, and how much of your allowance in tally is left</td><td>To charge and credit correctly</td></tr>
       </tbody>
     </table>
     <p>The people involved in a secret see its label, procedure, requests and activity. A duress
@@ -42,7 +42,8 @@
       <li><strong>Cloudflare</strong> hosts the vault and the time witness, and stores documents.</li>
       <li><strong>devicebasedauth.org</strong> identifies people and devices. It learns that you use
         Not Just Me, not what for.</li>
-      <li><strong>Stripe</strong> takes card payments and learns the amount and your account id.</li>
+      <li><strong>tally</strong> (tally.devicebasedauth.org) keeps your money. It learns your account id and
+        how much you spend here, not on what. Its card payments go through <strong>Stripe</strong>.</li>
       <li><strong>Your browser's push service</strong> (Google, Apple or Mozilla) carries notices.
         Notices name who asks and which secret, never the purpose or anything secret. In the iOS
         and Android apps, <strong>Google Firebase</strong> (and Apple, for iOS) carries notices, and
@@ -62,7 +63,7 @@
       screen saves everything we hold about you as one file. To delete your account, use "Delete your
       account" on the app's home screen, on the web or in the iOS and Android apps. It waits until you
       have left or destroyed each secret you are in, so that nobody else loses one, and then erases
-      your name, keys, PINs, notice settings and balance. Records of the secrets you took part in stay
+      your name, keys, PINs, notice settings and spending history. Your money stays in tally. Records of the secrets you took part in stay
       with them, as above.</p>
   </main>
 </body>

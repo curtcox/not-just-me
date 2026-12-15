@@ -10,6 +10,7 @@ import { VaultError } from './errors.js';
 import { PersonRecord } from './person.js';
 import { ReminderRecord } from './reminders.js';
 import { SecretRecord } from './secret.js';
+import { tallyClient } from './tally.js';
 import { vaultKey } from './vault-key.js';
 import { witnessClient } from './witness-client.js';
 
@@ -40,8 +41,20 @@ export class ReminderDO extends DurableObject {
 }
 
 export class CustodianDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    const tally = tallyClient(env);
+    // One meter for the object's life: its locks keep charges for one person in order.
+    this.record = new PersonRecord(ctx.storage, { tally, meter: tally.meter(ctx.storage) });
+  }
+
   /** @param {string} method @param {unknown[]} args */
   async call(method, args) {
-    return envelope(new PersonRecord(this.ctx.storage), method, args);
+    return envelope(this.record, method, args);
+  }
+
+  /** Settles spending with tally (src/vault/billing.js). */
+  async alarm() {
+    await this.record.settle(Date.now());
   }
 }
