@@ -63,9 +63,10 @@ terms and privacy pages, the external security review
 - [/] Vault Worker, Durable Objects, `API_ROUTES`, policy share ^V1 needs:ops who:curt
   Reveal and drill flow works end to end with DBA credentials, in Vitest (`src/vault/flow.test.js`) and in workerd (`npm run smoke:local`).
   Routes are in `src/router.js`, the records in `src/vault/`.
-  Approvals are signed through the DPoP nonce until G6.
+  Approvals are DBA device statements (DBA-Statement header, spec/statements.md §2).
   **Left (owner)**: `VAULT_HPKE_SECRET` per environment ([setup §2.5](docs/ops/setup.md))
-  - [/] Sign approvals as DBA device statements (dba-statement+jwt, DBA ^g6-statements, SDK v1.8.0) instead of the DPoP-nonce fallback; re-vendor dba-verify ^g6-adopt who:claude
+  - [x] Sign approvals as DBA device statements (dba-statement+jwt, DBA ^g6-statements, SDK v1.8.0) instead of the DPoP-nonce fallback; re-vendor dba-verify ^g6-adopt who:claude done:2026-12-15
+    Statements are DBA device statements in the DBA-Statement header (signed payload = body, key of the call's credential); evidence {payload, credential, statement}, checked again by the witness; vendor at DBA 456b347; web app on SDK v1.8.0. vitest 356, e2e 25, smoke:local pass
 - [/] Web app: sign-in, authenticators, secrets, invitations, procedure builder, request, approve, reveal, re-key ^V2
   At `/app/`, with no framework: DBA sign-in (browser SDK, or a test device locally), WebAuthn PRF leaf keys, invitations by link, an all / at-least-N / any-one builder with a live plain-language preview, requests with matching numbers, one-screen approval, reveal with immediate re-key, drills.
   **Left**: try it with the real DBA SDK once F5 is done; usability pass on phones
@@ -269,3 +270,4 @@ parts: `^loss-budget` (PL7).
   §3.1.1. The statement keeps only the last 200 entries (`MAX_ENTRIES = 200`).
 - [ ] Handle refund and dispute events; reconcile against invoices regularly ^refunds-disputes
   §4.1.7. The Stripe webhook handles only `checkout.session.*`.
+- [ ] Fix the race between mobile/bundle.test.js and the test that rebuilds frontend/lib (ENOENT on frontend/lib/packages/core/witness-protocol.js about one run in three) ^bundle-test-race

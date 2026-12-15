@@ -14,7 +14,7 @@ import { requestState } from '../../packages/core/src/requests.js';
 import { changeRules } from '../../packages/core/src/changes.js';
 import { digestOf, receiptPayload, witnessReleasePayload, witnessSign } from '../../packages/core/src/witness-protocol.js';
 import { check } from '../../src/vault/errors.js';
-import { isVersionUrl, statementUrl, verifyEvidence } from '../../src/evidence.js';
+import { verifyEvidence } from '../../src/evidence.js';
 
 const pad = (n) => String(n).padStart(6, '0');
 const sameDoc = (a, b) => JSON.stringify({ p: a.procedure, c: a.custodians }) === JSON.stringify({ p: b.procedure, c: b.custodians });
@@ -59,7 +59,7 @@ export class WitnessRecord {
     check(doc.procedure.time?.witness === this.context.keys.id, 400, 'not_mine', 'The procedure does not name this witness');
     check(!(await this.storage.get(`v:${pad(doc.version)}`)), 409, 'exists', 'That version is already accepted');
     const digest = digestOf(doc);
-    const signed = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest, url: isVersionUrl(this.context.vaultOrigin, doc.secret) });
+    const signed = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest });
     check(signed.ok, 403, 'bad_evidence', `The version statement does not check out: ${signed.reason}`);
     check(evidence.payload.typ === 'notjustme-version/1' && doc.custodians[evidence.payload.person] === signed.account, 403, 'not_custodian', 'The version must be signed by one of its custodians');
     const previous = doc.version > 1 ? await this.storage.get(`v:${pad(doc.version - 1)}`) : null;
@@ -95,9 +95,7 @@ export class WitnessRecord {
 
   /** Checks evidence against the version's custodians; returns the payload or null. */
   async checked(evidence, r, doc, digest) {
-    const urls = [statementUrl(this.context.vaultOrigin, r.request.secret, digest), statementUrl(this.context.origin, r.request.secret, digest)];
-    const url = urls.includes(evidence?.url) ? evidence.url : urls[0];
-    const result = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest, url });
+    const result = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest });
     if (!result.ok || doc.custodians[evidence.payload.person] !== result.account) return null;
     if (evidence.payload.typ === 'notjustme-answer/1' && result.device === r.request.requester_device) return null;
     return evidence.payload;

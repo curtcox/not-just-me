@@ -194,7 +194,7 @@ requirements assumed:
 |------|-----------|--------|
 | Audience `notjustme.us` (namespace `notjustme`; staging `staging.notjustme.us`, namespace `notjustme-staging`) with actions `notjustme:request`, `notjustme:approve`, `notjustme:manage`, and a catalog floor (`fail_open: false`; gates required to approve or manage) | Supported | Register in phase 0 (`config/dba-audience.json`, `scripts/register-audience.mjs`) |
 | Device credentials, DPoP, attestation and revocation for browsers and phones | Built | Use `@devicebasedauth/verify` and the browser SDK |
-| A device-signed statement over an arbitrary request digest (G6) | `dba-device` answers sign; there is no general statement API in the SDK | **DBA backlog item** (file in phase 0). Needed for phase 2. Fallback: a DPoP proof whose nonce is the request digest. |
+| A device-signed statement over an arbitrary request digest (G6) | Built 2026-12-15: device statements (`dba-statement+jwt`), SDK v1.8.0 `signStatement`, `verifyStatement` | Used for every statement (spec/statements.md §2). |
 | Online decision for approver gates without keys (TOTP, webhook) | Built | Use the metered check |
 | G1 circles, G2 approver-gated answers, G3 and G4 thresholds and conditions, G5 waits, G7 device-bound gates, G8 co-presence | Planned or new | **Not blocking.** The vault does these itself. Re-evaluate after DBA B19 lands, if moving logic into DBA would reduce code without reducing independence. |
 | Detect an approver re-issuing a credential with fewer gates | Credentials are readable | The vault diffs credentials and treats a reduction as a weakening (R7.3) |
@@ -448,7 +448,6 @@ todo/ done/       Plans in progress and finished plans
 | Synced passkeys make "device-bound" untrue | Read the backup flags; label bindings honestly; only security keys or native keys back non-transferable bindings |
 | Witness downtime makes secrets unusable (T5, T6) | Health checks, multiple witnesses per procedure as an `any` choice, a break-glass path (D8) |
 | Elderly approvers struggle (R10.6) | One-screen approval, a usability session with family in phase 6, UI gallery review |
-| DBA G6 slips | DPoP-nonce fallback (§5) |
 | App store rejection, for payments or crypto | Web-managed balance, demo account, review notes written in phase 7 |
 | Operator sees metadata | Minimise what is stored; state the limit in docs |
 

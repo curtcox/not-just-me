@@ -3,7 +3,7 @@
  * with the vendored DBA library, and its `fetch` serves the JWKS and status list that a verifier
  * reads. Devices make real DPoP proofs, so tests exercise the same checks as production.
  */
-import { createProof, exportPublicJwk, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, signCredential, signStatusList } from '../vendor/dba-verify/src/index.js';
+import { createProof, createStatement, exportPublicJwk, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, signCredential, signStatusList } from '../vendor/dba-verify/src/index.js';
 
 export const ISSUER = 'https://dba.test';
 
@@ -60,12 +60,20 @@ export async function fakeDba({ issuer = ISSUER, audience = 'notjustme.us', name
       const { id, idx, credential } = await this.enrollKey(account, publicJwk, options);
       return {
         id, account, credential, idx,
-        /** A Request signed like the DBA browser SDK signs one; `nonce` goes into the DPoP proof. */
-        async request(method, url, { body, nonce } = {}) {
+        /**
+         * A Request signed like the DBA browser SDK signs one; `statement` (a payload) is signed as a
+         * device statement (dba.signStatement) and sent as the DBA-Statement header.
+         */
+        async request(method, url, { body, nonce, statement } = {}) {
           const proof = await createProof({ privateKey: devicePair.privateKey, publicJwk, method, url, credential, nonce, now: now() });
           const headers = { Authorization: `DBA ${credential}`, DPoP: proof };
+          if (statement) headers['DBA-Statement'] = await this.sign(statement);
           if (body !== undefined) headers['content-type'] = 'application/json';
           return new Request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+        },
+        /** A device statement over `payload`, signed as of its own iat. */
+        sign(payload) {
+          return createStatement({ privateKey: devicePair.privateKey, publicJwk, credential, aud: payload.aud, payload, now: payload.iat });
         },
       };
     },

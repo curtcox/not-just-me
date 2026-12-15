@@ -1,17 +1,13 @@
 /**
  * The signed-in session: this deployment's config, a DBA device (the real browser SDK, or a test
- * device in local development only), and API calls signed with it. Statements are signed by putting
- * their digest in the DPoP proof's nonce (spec/statements.md §2).
+ * device in local development only), and API calls signed with it. Statements are DBA device
+ * statements (dba-statement+jwt) sent as the DBA-Statement header (spec/statements.md §2).
  */
 import { sha256 } from '@noble/hashes/sha2.js';
-import { canonicalJson } from '/lib/packages/core/audit.js';
 
-const SDK_VERSION = '1.6.0';
+const SDK_VERSION = '1.8.0';
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 const payloadOf = (jwt) => JSON.parse(atob(jwt.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
-
-/** The digest a statement is signed by. */
-export const statementDigest = (payload) => b64u(sha256(new TextEncoder().encode(canonicalJson(payload))));
 
 /**
  * Where the vault is. The web app is served by the vault, so it is this page's origin. The native
@@ -42,16 +38,11 @@ async function sdkDevice(cfg) {
     signIn: () => dba.enroll({ aud: [cfg.audience], grants: [{ actions }] }),
     signOut: () => dba.forget(),
     /** Gated actions (approve, manage) may need an online DBA decision first; the SDK waits for it. */
-    async fetch(url, init, nonce) {
-      const origin = new URL(url, location.href).origin;
-      const before = dba.nonces.get(origin);
-      if (nonce) dba.nonces.set(origin, nonce);
-      try {
-        return await dba.fetchWithGates(url, init);
-      } finally {
-        if (before) dba.nonces.set(origin, before);
-        else dba.nonces.delete(origin);
-      }
+    fetch: (url, init) => dba.fetchWithGates(url, init),
+    /** A device statement over `payload` (the SDK sets its iat). Resolves with { jws, payload }. */
+    async sign(payload) {
+      const jws = await dba.signStatement({ aud: payload.aud, payload });
+      return { jws, payload: payloadOf(jws) };
     },
   };
   return device;
@@ -65,6 +56,11 @@ async function devDevice() {
   // The key cannot outlive the tab, so neither does the test session.
   let state = null;
   let key = null;
+  const enc = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const jws = async (header, payload) => {
+    const input = `${enc({ ...header, alg: 'ES256' })}.${enc(payload)}`;
+    return `${input}.${b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key.privateKey, new TextEncoder().encode(input)))}`;
+  };
   const device = {
     kind: 'dev',
     get id() { return state && payloadOf(state.credential).sub; },
@@ -82,17 +78,17 @@ async function devDevice() {
       state = null;
       key = null;
     },
-    async fetch(url, init = {}, nonce) {
+    async fetch(url, init = {}) {
       const target = new URL(url, location.href);
-      const enc = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
       const payload = { jti: b64u(crypto.getRandomValues(new Uint8Array(16))), htm: (init.method || 'GET').toUpperCase(), htu: `${target.origin}${target.pathname}`, iat: Math.floor(Date.now() / 1000), ath: b64u(sha256(new TextEncoder().encode(state.credential))) };
-      if (nonce) payload.nonce = nonce;
-      const input = `${enc({ typ: 'dpop+jwt', alg: 'ES256', jwk: key.jwk })}.${enc(payload)}`;
-      const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key.privateKey, new TextEncoder().encode(input));
       const headers = new Headers(init.headers);
       headers.set('Authorization', `DBA ${state.credential}`);
-      headers.set('DPoP', `${input}.${b64u(signature)}`);
+      headers.set('DPoP', await jws({ typ: 'dpop+jwt', jwk: key.jwk }, payload));
       return fetch(target, { ...init, headers });
+    },
+    /** A device statement over `payload`, as the SDK's signStatement makes one (DBA spec/credential.md §10). */
+    async sign(payload) {
+      return { jws: await jws({ typ: 'dba-statement+jwt', cid: payloadOf(state.credential).cid, jwk: key.jwk }, payload), payload };
     },
   };
   return device;
@@ -121,12 +117,13 @@ export class ApiError extends Error {
  * A signed call to the vault API.
  * @param {string} method
  * @param {string} path
- * @param {{body?: any, nonce?: string}} [options]
+ * @param {{body?: any, statement?: string, headers?: Record<string, string>}} [options] statement: a device statement JWS
  */
-export async function api(method, path, { body, nonce, headers = {} } = {}) {
+export async function api(method, path, { body, statement, headers = {} } = {}) {
   const d = await getDevice();
-  const init = { method, headers: body === undefined ? { ...headers } : { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) };
-  const response = await d.fetch(`${vaultOrigin()}/api/v1${path}`, init, nonce);
+  const sent = { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(statement ? { 'DBA-Statement': statement } : {}), ...headers };
+  const init = { method, headers: sent, body: body === undefined ? undefined : JSON.stringify(body) };
+  const response = await d.fetch(`${vaultOrigin()}/api/v1${path}`, init);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(response.status, data);
   return data;
@@ -142,8 +139,8 @@ export async function api(method, path, { body, nonce, headers = {} } = {}) {
 export async function sendStatement(secret, digest, fields, { pin } = {}) {
   const cfg = await getConfig();
   const d = await getDevice();
-  const payload = { aud: cfg.audience, request: digest, iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, ...fields };
-  return api('POST', `/secrets/${secret}/requests/${digest}/statements`, { body: payload, nonce: statementDigest(payload), headers: pin ? { 'x-njm-pin': pin } : {} });
+  const signed = await d.sign({ aud: cfg.audience, request: digest, iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, ...fields });
+  return api('POST', `/secrets/${secret}/requests/${digest}/statements`, { body: signed.payload, statement: signed.jws, headers: pin ? { 'x-njm-pin': pin } : {} });
 }
 
 /**
@@ -160,6 +157,6 @@ export async function commitVersion(path, { secret, version, procedure, value, p
   const keys = await api('GET', `/secrets/${secret}/keys`);
   const dealt = deal({ secret, version, procedure, value, keys, ...(fingerprintKey ? { fingerprintKey } : {}) });
   const doc = versionDocument({ secret, version, procedure, custodians: keys.custodians, fingerprint: dealt.fingerprint });
-  const statement = { typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person };
-  return api('POST', path, { body: { procedure, ...dealt, statement }, nonce: statementDigest(statement) });
+  const signed = await d.sign({ typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person });
+  return api('POST', path, { body: { procedure, ...dealt, statement: signed.payload }, statement: signed.jws });
 }

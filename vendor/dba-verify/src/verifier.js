@@ -5,11 +5,13 @@
 import { verifyJws, decodeJws } from './jose.js';
 import { verifyCredential, verifyProof, verifyConfirmation, ReplayCache, VerificationError, DEFAULT_ISSUER, STATUS_LIST_TYP, CLOCK_SKEW } from './credential.js';
 import { evaluateGrants } from './grants.js';
+import { verifyStatement as checkStatement } from './statement.js';
 import { decodeStatusList, getBit } from './status-list.js';
 import { verifyEvent } from './events.js';
 import { createRttChallenger, rttChallengeNeeded } from './rtt.js';
 import { createDohResolver, grantDnsNames } from './dns.js';
 import { createAddressListResolver, grantAddressLists } from './address-lists.js';
+import { routeFromHeaders, verifyRoute } from './route.js';
 
 /** Bitwise OR of two status lists (the longer length). */
 function unionBits(a, b) {
@@ -20,10 +22,17 @@ function unionBits(a, b) {
   return out;
 }
 
-/** Read Cloudflare's request.cf (when present) into a network location. */
-export function networkLocation(request) {
-  const cf = request.cf || {};
-  const ip = request.headers.get('CF-Connecting-IP') || undefined;
+/**
+ * Read Cloudflare's request.cf (when present) into a network location. The client address comes
+ * from the CF-Connecting-IP header only where Cloudflare set it: on Cloudflare Workers, whose
+ * requests carry `request.cf`, or when the caller says a proxy it trusts sets the header
+ * (`trustProxyHeaders`). Anywhere else a client could send the header itself and pass an address
+ * rule, so it is ignored; pass the socket's address as check.location.network.ip instead.
+ */
+export function networkLocation(request, { trustProxyHeaders = false } = {}) {
+  const onCloudflare = request.cf !== null && typeof request.cf === 'object';
+  const cf = onCloudflare ? request.cf : {};
+  const ip = (onCloudflare || trustProxyHeaders === true) ? request.headers.get('CF-Connecting-IP') || undefined : undefined;
   const lat = cf.latitude !== undefined ? Number(cf.latitude) : undefined;
   const lon = cf.longitude !== undefined ? Number(cf.longitude) : undefined;
   if (!cf.country && !ip && lat === undefined) return undefined;
@@ -100,7 +109,7 @@ export function credentialFromRequest(request) {
  *               [{ action, gates: { require, kinds, fail_open } }]. Actions whose entry requires
  *               gates are then online only, and confirmations that passed by timeout are refused
  *               where fail_open is false. Without it, an audience's policy is enforced online only.
- *   rtt       — { secret } to measure round trips for net.client.latency (todo/network_constraints.md
+ *   rtt       — { secret } to measure round trips for net.client.latency (done/network_constraints.md
  *               §7.1): verifyRequest then answers 401 use_dpop_nonce with a timed nonce in
  *               result.headers, and the device's retry is timed. Without it, pass
  *               check.location.network.rtt_ms yourself or such grants deny with rtt_required.
@@ -108,6 +117,13 @@ export function credentialFromRequest(request) {
  *               1.1.1.1 through this verifier's fetch), { endpoint, … } for another resolver
  *               (see createDohResolver), or a resolver of your own ({ resolveAll(names) }).
  *               Without it, such names are unresolved and match nothing.
+ *   trustProxyHeaders — true when every request reaches this server through Cloudflare (or a
+ *               proxy that sets CF-Connecting-IP and strips a client's own), so the header may give
+ *               the client's address off Workers. On Workers it is trusted anyway (request.cf);
+ *               elsewhere, without this, it is ignored and address rules need check.location.network.
+ *   relayAudience — the audience relay credentials name (default devicebasedauth.org; a
+ *               self-hosted issuer passes its own). Relay hops are checked for grants with
+ *               net.client.route (spec/relays.md).
  *   addressLists — named address lists in net.client.addresses.lists are fetched from the URI the
  *               grant names, checked against the issuer's keys and cached (createAddressListResolver:
  *               60 s fresh, 10 minutes stale while fetches fail, never an older ver). Pass options
@@ -128,6 +144,8 @@ export function createVerifier(options = {}) {
   if (!audience) throw new Error('createVerifier needs an audience');
   const fetcher = options.fetch || ((...args) => globalThis.fetch(...args));
   const clock = options.now || (() => Math.floor(Date.now() / 1000));
+  const where = request => networkLocation(request, { trustProxyHeaders: options.trustProxyHeaders === true });
+  const relayAudience = options.relayAudience || 'devicebasedauth.org';
   const jwksTtl = options.jwksTtl ?? 3600; const statusTtl = options.statusTtl ?? 300;
   const replay = options.replay === false ? null : options.replay || new ReplayCache();
   let jwksCache = null; const statusCache = new Map();
@@ -235,18 +253,27 @@ export function createVerifier(options = {}) {
   }
 
   /** Verify signature, claims and revocation. */
-  async function verify(credential, { typ = 'device' } = {}) {
+  async function verify(credential, { typ = 'device', aud = audience } = {}) {
     // Reject malformed input before any network fetch.
     try { decodeJws(credential); } catch { throw new VerificationError('invalid_format', 'Not a compact JWS'); }
     let keys = await jwks(); let result;
-    try { result = await verifyCredential(credential, { jwks: keys, issuer, audience, now: clock(), typ }); }
+    try { result = await verifyCredential(credential, { jwks: keys, issuer, audience: aud, now: clock(), typ }); }
     catch (error) {
       // A new signing key may have been published since the cache was filled.
       if (error.code !== 'unknown_kid') throw error;
-      keys = await jwks(true); result = await verifyCredential(credential, { jwks: keys, issuer, audience, now: clock(), typ });
+      keys = await jwks(true); result = await verifyCredential(credential, { jwks: keys, issuer, audience: aud, now: clock(), typ });
     }
     if (await isRevoked(result.payload)) throw new VerificationError('revoked', 'Credential has been revoked');
     return result;
+  }
+
+  /**
+   * Verify a device statement (spec/credential.md §10) and the credential it names: signature,
+   * revocation, audience and freshness. Returns { credential, statement } (each { header, payload }).
+   */
+  async function verifyStatement(statement, credential, { maxAgeSeconds } = {}) {
+    const verified = await verify(credential);
+    return { credential: verified, statement: await checkStatement(statement, { credential: verified.payload, audience, maxAgeSeconds, now: clock() }) };
   }
 
   /**
@@ -305,14 +332,27 @@ export function createVerifier(options = {}) {
     const names = dns ? grantDnsNames(auth.payload.grants) : [];
     const lists = addressLists ? grantAddressLists(auth.payload.grants) : [];
     const [dnsAnswers, listCopies] = await Promise.all([names.length ? dns.resolveAll(names) : null, lists.length ? addressLists.resolveAll(lists) : null]);
-    const resolved = { ...(dnsAnswers ? { dns: dnsAnswers } : {}), ...(listCopies ? { address_lists: listCopies } : {}) };
+    const resolved = { ...(dnsAnswers ? { dns: dnsAnswers } : {}), ...(listCopies ? { address_lists: listCopies } : {}), ...await checkRoute(auth, check, request) };
     if (!rtt || auth.kind !== 'device') return decide(auth.payload, check, { request, proof: auth.proof, confirmation: auth.confirmation, resolved, clientCert: auth.clientCert });
     return decideTimed(auth, check, request, resolved);
   }
 
+  /**
+   * Relay hops (net.client.route, spec/relays.md): checked only when a grant asks for a route and
+   * the request carries DBA-Route; relay credentials are verified like any credential, for the
+   * issuer's own audience (relayAudience, default devicebasedauth.org). { route } or { route_error }.
+   */
+  async function checkRoute(auth, check, request) {
+    if (auth.kind !== 'device' || !auth.payload.grants?.some(g => g?.net?.client?.route || g?.net?.client?.addresses?.of === 'origin')) return {};
+    const carried = routeFromHeaders(request.headers);
+    if (!carried) return {};
+    const peer = (check.location?.network ?? where(request))?.ip;
+    return verifyRoute({ ...carried, proof: request.headers.get('DPoP'), peer, audience, account: auth.payload.acct, now: clock(), verifyRelay: async jws => (await verify(jws, { aud: relayAudience })).payload });
+  }
+
   /** decide, with the device's round trip measured by a timed DPoP nonce (net.client.latency). */
   async function decideTimed(auth, check, request, resolved) {
-    const network = check.location?.network ?? networkLocation(request) ?? {};
+    const network = check.location?.network ?? where(request) ?? {};
     const bind = { jkt: auth.payload.cnf.jkt, peer: network.ip };
     const reuseKey = `${bind.jkt} ${bind.peer ?? ''}`; const now = clock();
     const remembered = rttReuse.get(reuseKey);
@@ -344,7 +384,7 @@ export function createVerifier(options = {}) {
    * `resolved` holds what the verifier looked up for net (spec/evaluation.md §3.10), e.g. { dns }.
    */
   function decide(payload, check, { request, proof, confirmation, resolved, clientCert } = {}) {
-    const location = { network: check.location?.network ?? (request ? networkLocation(request) : undefined), device: check.location?.device ?? proof?.loc };
+    const location = { network: check.location?.network ?? (request ? where(request) : undefined), device: check.location?.device ?? proof?.loc };
     // OA10 §13.2: ChatGPT workspace metadata is trusted only on mTLS CA-bound connector calls.
     const workspace = (payload.svc === 'connector' && !clientCert?.verified) ? undefined : check.chatgpt_workspace;
     const result = evaluateGrants(payload.grants, { now: clock(), action: check.action, resource: check.resource, location, online: false, attestation: payload.device?.attestation, confirmation: confirmation ?? undefined, policy: catalog.get(check.action), ...(workspace !== undefined ? { chatgpt_workspace: workspace } : {}), ...resolved });
@@ -357,15 +397,18 @@ export function createVerifier(options = {}) {
 
   /**
    * Ask devicebasedauth.org (metered; billed to your audience account). Needed for grants with
-   * usage limits, step-up or require.online, and for instant revocation.
+   * usage limits, step-up or require.online, and for instant revocation. `check.body_sha256`
+   * (base64url SHA-256 of the body) binds a gate request to this exact request; webhook gates are
+   * told it.
    */
   async function verifyOnline(request, check) {
     if (!options.online?.apiKey) throw new Error('verifyOnline needs options.online.apiKey');
     const found = credentialFromRequest(request);
     if (!found) return { allow: false, status: 401, code: 'credential_required', reasons: [] };
-    const response = await fetcher(`${issuer}/api/v1/authorize`, {
+    const endpoint = check.service_circle?.mode === 'bind' ? 'service-circles/bind' : 'authorize';
+    const response = await fetcher(`${issuer}/api/v1/${endpoint}`, {
       method: 'POST', headers: { Authorization: `ApiKey ${options.online.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ credential: found.credential, proof: found.proof, request: { method: request.method, url: request.url }, audience, action: check.action, resource: check.resource, context: { network: check.location?.network ?? networkLocation(request) } })
+      body: JSON.stringify({ credential: found.credential, proof: found.proof, request: { method: request.method, url: request.url, ...(check.body_sha256 ? { body_sha256: check.body_sha256 } : {}) }, audience, action: check.action, resource: check.resource, ...(check.service_circle ? { service_circle: check.service_circle } : {}), ...(routeFromHeaders(request.headers) ? { route: routeFromHeaders(request.headers) } : {}), context: { network: check.location?.network ?? where(request) } })
     });
     const body = await response.json();
     if (!response.ok) return { allow: false, status: response.status === 402 ? 503 : response.status, code: body.code, message: body.error, reasons: [] };
@@ -402,5 +445,5 @@ export function createVerifier(options = {}) {
     return { ok: true, type: payload.type, payload, duplicate };
   }
 
-  return { jwks, verify, isRevoked, loadCatalog, handleEvent, authenticateRequest, verifyRequest, allowedActions, verifyOnline, decide, issuer, audience };
+  return { jwks, verify, verifyStatement, isRevoked, loadCatalog, handleEvent, authenticateRequest, verifyRequest, allowedActions, verifyOnline, decide, issuer, audience };
 }

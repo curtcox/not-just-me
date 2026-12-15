@@ -326,7 +326,7 @@ B and C, DBA authenticates the people and DBA's own compromise yields at most on
 | G3 | k-of-n across gate entries; more than 3 entries | additional_gates.md §12 (open) |
 | G4 | Time and place conditions on each *approval*, not only on the requester's grant | additional_gates.md §12 (open) |
 | G5 | Minimum waits; weakening that is delayed and announced for gates, circles and device bindings | B19 C2, C3 |
-| G6 | Approval receipts the vault can check on its own: the approver's device signs the specific request (dba-device answers already do; owner, TOTP and circle answers are only DBA's record) | New |
+| G6 | Approval receipts the vault can check on its own: the approver's device signs the specific request (dba-device answers already do; owner, TOTP and circle answers are only DBA's record) | Built 2026-12-15 (DBA device statements, `dba-statement+jwt`; SDK v1.8.0); the vault uses them |
 | G7 | A gate bound to one device for good: DBA refuses to point it at another device, and re-pointing a transferable one is delayed | New (gates name a device id; re-pointing is currently a gate edit) |
 | G8 | Co-presence or place anchored by a fixed device: an anchor device at the place, plus a proof that an approver's device was near it (round trip, or a code shown by the anchor) | Partly: `net` latency (B10), `dba-device` gate; co-presence is new |
 

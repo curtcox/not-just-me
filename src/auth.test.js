@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDba } from '../test-utils/fake-dba.js';
-import { ACCESS, authorize, dbaSettings, signsStatement, statementDigest, verifierFor } from './auth.js';
+import { ACCESS, authorize, dbaSettings, signsStatement, verifierFor } from './auth.js';
 
 const env = { ENVIRONMENT: 'production', DBA_ISSUER: 'https://dba.test' };
 const URL_ = 'https://notjustme.us/api/v1/secrets';
@@ -38,13 +38,17 @@ describe('authorize', () => {
   });
 });
 
-describe('statements signed by DPoP nonce', () => {
+describe('statements signed as DBA device statements (G6)', () => {
   it('binds the statement to the device key', async () => {
-    const { verifier, device } = await setup();
-    const payload = { typ: 'notjustme-answer/1', device: device.id, person: 'wife', answer: 'approve' };
-    const auth = await authorize(await device.request('POST', URL_, { body: payload, nonce: statementDigest(payload) }), env, ACCESS.APPROVE, verifier);
-    expect(signsStatement(auth, payload)).toBe(true);
-    expect(signsStatement(auth, { ...payload, answer: 'deny' })).toBe(false);
-    expect(signsStatement(auth, { ...payload, device: 'dev_other0000' })).toBe(false);
+    const { verifier, device, dba } = await setup();
+    const audience = dbaSettings(env).audience;
+    const payload = { typ: 'notjustme-answer/1', aud: audience, iat: 1796570000, device: device.id, person: 'wife', answer: 'approve' };
+    const auth = await authorize(await device.request('POST', URL_, { body: payload, statement: payload }), env, ACCESS.APPROVE, verifier);
+    expect(await signsStatement(auth, payload, auth.statement, audience)).toBe(true);
+    expect(await signsStatement(auth, { ...payload, answer: 'deny' }, auth.statement, audience)).toBe(false);
+    expect(await signsStatement(auth, { ...payload, device: 'dev_other0000' }, await device.sign({ ...payload, device: 'dev_other0000' }), audience)).toBe(false);
+    expect(await signsStatement(auth, payload, null, audience)).toBe(false);
+    const other = await dba.device('acct_other');
+    expect(await signsStatement(auth, payload, await other.sign(payload), audience)).toBe(false);
   });
 });

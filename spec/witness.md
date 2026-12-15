@@ -30,11 +30,11 @@ POST /v1/secrets/:secret/versions   { "doc": <version document>, "evidence": <ev
   `fingerprint` is the value's fingerprint (spec/keys.md §6).
 - The committing custodian's device signs it: a `notjustme-version/1` statement
   (spec/statements.md) whose `request` is the document's digest and whose `person` is the signer's
-  own id. The statement travels in the body of the dealing call (`statement`), and that call's DPoP
-  proof carries its digest as the nonce.
-- **Evidence** is what the vault stores for every statement: `{ payload, credential, proof_jws, url }`.
-  Anyone can check it again later: the credential and the proof as of `payload.iat`, the proof's
-  nonce against the payload's digest, and the credential's revocation status now
+  own id. The statement travels in the body of the dealing call (`statement`), and that call's
+  `DBA-Statement` header is the device statement signing it (spec/statements.md §2).
+- **Evidence** is what the vault stores for every statement: `{ payload, credential, statement }`.
+  Anyone can check it again later: the credential and the device statement as of `payload.iat`, that
+  the statement's signed payload is the payload, and the credential's revocation status now
   (`src/evidence.js`).
 - The witness accepts a version only if the signer is one of its custodians and the procedure names
   this witness. A later version keeps the fingerprint, and keeps the procedure and the custodians

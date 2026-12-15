@@ -106,8 +106,8 @@ GitHub environment secrets or your own shell.
    DBA_API_KEY=dbak_… node scripts/register-audience.mjs --env staging
    ```
 
-3. File the G6 request in device-based-auth's backlog. The text is ready in
-   [`docs/dba-requests/g6-device-statements.md`](../dba-requests/g6-device-statements.md).
+3. ~~File the G6 request in device-based-auth's backlog.~~ Done 2026-12-15: DBA built it (device
+   statements), and the vault uses them.
 
 ## 4. Stripe, for the public launch (PL1)
 

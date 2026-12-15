@@ -8,7 +8,7 @@ import { localWitness } from '../../test-utils/witness.js';
 import { generateKeyPair } from '../../packages/core/src/hpke.js';
 import { deal, rewrapForRequest } from '../../packages/core/src/vault-crypto.js';
 import { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from '../../packages/core/src/presence.js';
-import { statementDigest, verifierFor } from '../auth.js';
+import { verifierFor } from '../auth.js';
 import { handle } from '../router.js';
 import { MemoryStorage } from './memory-storage.js';
 import { PersonRecord } from './person.js';
@@ -87,8 +87,8 @@ describe('phase 2 vault flow', () => {
     const path = `/api/v1/secrets/${id}/requests/${digest}/statements`;
     const own = { typ: 'notjustme-answer/1', aud: 'notjustme.us', request: digest, iat: Math.floor(Date.parse('2026-12-07T16:01:00Z') / 1000), jti: 'j-1', device: brother.device.id, person: 'brother', answer: 'approve' };
     expect((await brother.call('POST', path, { body: own, nonce: 'something-else' })).body.code).toBe('statement_not_signed');
-    expect((await brother.call('POST', path, { body: own, nonce: statementDigest(own) })).status).toBe(200);
-    expect((await brother.call('POST', path, { body: own, nonce: statementDigest(own) })).body.error).toBe('statement replayed');
+    expect((await brother.call('POST', path, { body: own, statement: own })).status).toBe(200);
+    expect((await brother.call('POST', path, { body: own, statement: own })).body.error).toBe('statement replayed');
     // A stranger learns nothing about the secret.
     const stranger = await w.person('acct_stranger', 'Stranger');
     expect((await stranger.call('GET', `/api/v1/secrets/${id}`)).status).toBe(404);

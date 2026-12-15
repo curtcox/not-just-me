@@ -14,7 +14,7 @@ export const custodianAccounts = (meta) => Object.fromEntries(Object.entries(met
  * The version document for a new version, and the evidence that the committing custodian's device
  * signed it (on this very call: the router checked the proof's nonce). Returns null when the
  * procedure needs no witness and no statement was sent.
- * @param {{meta: any, version: number, procedure: any, fingerprint?: string, statement: any, by: string, auth: {device: string, credential: string, proof_jws: string, url: string}, audience: string, now: number}} input now in seconds
+ * @param {{meta: any, version: number, procedure: any, fingerprint?: string, statement: any, by: string, auth: {device: string, credential: string, statement: string}, audience: string, now: number}} input now in seconds
  */
 export function versionEvidence({ meta, version, procedure, fingerprint, statement, by, auth, audience, now }) {
   if (!statement && !procedure.time) return null;
@@ -23,7 +23,7 @@ export function versionEvidence({ meta, version, procedure, fingerprint, stateme
   const ok = checkStatement(statement, { digest: digestOf(doc), audience, now });
   check(ok.ok && statement.typ === 'notjustme-version/1', 400, 'bad_statement', `The version statement does not check out: ${ok.reason || 'wrong type'}`);
   check(statement.person === by && statement.device === auth?.device, 403, 'not_you', 'The version statement must be your own, from this device');
-  return { doc, evidence: { payload: statement, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url } };
+  return { doc, evidence: { payload: statement, credential: auth.credential, statement: auth.statement } };
 }
 
 /**
@@ -48,4 +48,4 @@ export function checkWitnessRelease(out, { id, digest, path, signKey, drill }) {
 }
 
 /** The statements the witness needs to judge a request: everything but share releases. */
-export const evidenceForWitness = (statements) => statements.filter((s) => s.payload.typ !== 'notjustme-release/1').map(({ payload, credential, proof_jws, url }) => ({ payload, credential, proof_jws, url }));
+export const evidenceForWitness = (statements) => statements.filter((s) => s.payload.typ !== 'notjustme-release/1').map(({ payload, credential, statement }) => ({ payload, credential, statement }));

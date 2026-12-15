@@ -33,9 +33,11 @@ number from the one the requester read out denies the request.
 
 ## 2. Statements
 
-A statement is a payload that a device signs with its DBA device key: a DBA statement JWS (G6)
-over the canonical JSON of the payload. Until G6 lands, it is a DPoP proof whose nonce is the digest
-of the payload. Every payload has:
+A statement is a payload that a device signs with its DBA device key: a DBA device statement
+(`dba-statement+jwt`, DBA's spec/credential.md §10, from the browser SDK's `signStatement` or
+`dba statement`), sent as the `DBA-Statement` header of the call that carries the payload. Its signed
+payload must be the payload exactly (canonical JSON, §1), and it must be signed by the key of the
+call's own credential. Every payload has:
 
 | Member | Meaning |
 |--------|---------|

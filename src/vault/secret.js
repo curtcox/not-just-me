@@ -228,7 +228,7 @@ export class SecretRecord {
    * @param {string} account the owner
    * @param {{procedure: any, ciphertext: {iv: string, ct: string}, shares: any[]}} dealing
    * @param {Record<string, any[]>} peopleKeys each joined custodian's registered keys
-   * @param {{device: string, credential: string, proof_jws: string, url: string}} [auth] the call's DBA proof, for the version statement
+   * @param {{device: string, credential: string, statement: string}} [auth] the call's device statement, for the version statement
    */
   async commitFirst(account, dealing, peopleKeys, auth) {
     const meta = await this.meta();
@@ -362,10 +362,10 @@ export class SecretRecord {
   }
 
   /**
-   * Accepts a statement already authenticated by the router: the DPoP proof on the call carries the
-   * statement's digest (src/auth.js signsStatement). Checks everything else itself (D3).
+   * Accepts a statement already authenticated by the router: the call's DBA-Statement header signs
+   * it (src/auth.js signsStatement). Checks everything else itself (D3).
    * @param {string} account
-   * @param {{device: string, credential: string, proof: any, proof_jws: string, url: string}} auth
+   * @param {{device: string, credential: string, statement: string}} auth
    * @param {string} digest
    * @param {any} payload
    */
@@ -399,7 +399,7 @@ export class SecretRecord {
       // Large, so each is kept on its own, with its evidence; it does not count towards judging.
       check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can contribute only your own shares');
       for (const c of checkContributions({ r, version, holder: payload.holder, payload, group: groupOf(meta) })) {
-        await this.storage.put(`c:${digest}:${c.from}`, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url } });
+        await this.storage.put(`c:${digest}:${c.from}`, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, statement: auth.statement } });
         (r.contributed ||= {})[c.from] = payload.jti;
       }
     } else {
@@ -407,7 +407,7 @@ export class SecretRecord {
       if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 403, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
       if (duress && payload.typ === 'notjustme-answer/1' && payload.answer === 'approve') await this.markDuress(meta, r, me);
     }
-    if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url });
+    if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, statement: auth.statement });
     // Once approvals and nonce commitments allow it, the vault fixes the signing session (spec/inplace.md §3).
     if (r.request.kind === 'sign') await this.advanceSigning(meta, r, digest);
     await this.storage.put(`r:${digest}`, r);

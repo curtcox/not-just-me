@@ -2,7 +2,7 @@
  * Requests and the signed statements about them (spec/statements.md). A request's digest binds every
  * statement to one request (R2.9). The vault checks every statement itself (D3): this module holds the
  * checks that do not depend on how the signature is made. Signatures are checked by a verifier that
- * the caller passes in: DBA statement JWS in production (docs/dba-requests/g6-device-statements.md),
+ * the caller passes in: DBA device statements in production (src/auth.js, spec/statements.md §2),
  * P-256 keys in tests.
  */
 import { sha256 } from '@noble/hashes/sha2.js';

@@ -10,15 +10,14 @@ import { contribute } from '../packages/core/src/reshare.js';
 import { openShare } from '../packages/core/src/keys.js';
 import { proveShare } from '../packages/core/src/possession.js';
 import { GROUPS } from '../packages/core/src/vss.js';
-import { statementDigest } from '../src/auth.js';
 import { digestOf, versionDocument } from '../packages/core/src/witness-protocol.js';
 
 /**
  * @param {{dba: any, origin: string, transport: (request: Request) => Promise<Response>, audience: string, now?: () => number}} options now in seconds
  */
 export function vaultClient({ dba, origin, transport, audience, now = () => Math.floor(Date.now() / 1000) }) {
-  const call = async (device, method, path, { body, nonce, headers } = {}) => {
-    let request = await device.request(method, `${origin}${path}`, { body, nonce });
+  const call = async (device, method, path, { body, nonce, statement, headers } = {}) => {
+    let request = await device.request(method, `${origin}${path}`, { body, nonce, statement });
     if (headers) {
       const merged = new Headers(request.headers);
       for (const [k, v] of Object.entries(headers)) merged.set(k, v);
@@ -67,7 +66,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const dealt = deal({ secret: id, version, procedure, value, keys, fingerprintKey: key });
     const doc = versionDocument({ secret: id, version, procedure, custodians: keys.custodians, fingerprint: dealt.fingerprint });
     const statement = { typ: 'notjustme-version/1', aud: audience, request: digestOf(doc), iat: now(), jti: crypto.randomUUID(), device: who.device.id, person: personId };
-    return who.call('POST', path, { body: { procedure, ...dealt, statement }, nonce: statementDigest(statement) });
+    return who.call('POST', path, { body: { procedure, ...dealt, statement }, statement });
   }
 
   /** Opens a request with a fresh ephemeral key, which the caller keeps for recovery. */
@@ -102,7 +101,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
   /** Signs and sends one statement for a request. */
   async function statement(who, id, digest, payload, { pin } = {}) {
     const full = { aud: audience, request: digest, iat: now(), jti: crypto.randomUUID(), device: who.device.id, ...payload };
-    return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/statements`, { body: full, nonce: statementDigest(full), headers: pin ? { 'x-njm-pin': pin } : undefined });
+    return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/statements`, { body: full, statement: full, headers: pin ? { 'x-njm-pin': pin } : undefined });
   }
 
   /**

@@ -65,11 +65,11 @@ const secretId = (params) => {
   return params.id;
 };
 
-/** The call's proof, for a version statement sent with a dealing (its nonce must sign the statement). */
-function signedVersion(auth, body) {
+/** The call's device statement, for a version statement sent with a dealing (it must sign the statement). */
+async function signedVersion(auth, body, env) {
   if (!body?.statement) return undefined;
-  check(signsStatement(auth, body.statement), 401, 'statement_not_signed', "The DPoP proof's nonce must be the version statement's digest (spec/witness.md §1)");
-  return { device: auth.device, credential: auth.credential, proof_jws: auth.proof_jws, url: auth.url };
+  check(await signsStatement(auth, body.statement, auth.statement, dbaSettings(env).audience), 401, 'statement_not_signed', 'The DBA-Statement header must sign the version statement (spec/witness.md §1)');
+  return { device: auth.device, credential: auth.credential, statement: auth.statement };
 }
 
 /**
@@ -177,9 +177,9 @@ export const VAULT_HANDLERS = {
   'secret-consent': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).consentFinalLoss(auth.account, body?.procedure),
   'secret-checkin': async ({ auth, params, deps }) => deps.secret(secretId(params)).checkIn(auth.account),
   'secret-anchor': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addAnchor(auth.account, auth.device, body || {}, (await deps.person(auth.account).profile(auth.account)).keys),
-  'secret-version': async ({ auth, params, body, deps }) => {
+  'secret-version': async ({ auth, params, body, deps, env }) => {
     const record = deps.secret(secretId(params));
-    return record.commitFirst(auth.account, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
+    return record.commitFirst(auth.account, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), await signedVersion(auth, body, env));
   },
   'secret-generate': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
@@ -230,11 +230,11 @@ export const VAULT_HANDLERS = {
   },
   'request-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).requestView(auth.account, params.digest),
   'request-statement': async ({ auth, params, body, headers, deps, env, defer }) => {
-    check(signsStatement(auth, body), 401, 'statement_not_signed', "The DPoP proof's nonce must be the statement's digest (spec/statements.md §2)");
+    check(await signsStatement(auth, body, auth.statement, dbaSettings(env).audience), 401, 'statement_not_signed', 'The DBA-Statement header must sign the statement (spec/statements.md §2)');
     // An approval asks for the person's PIN once they have set one; the duress PIN marks it (PL3).
     const approving = body?.typ === 'notjustme-answer/1' && body.answer === 'approve';
     const pin = approving ? await deps.person(auth.account).checkPin(auth.account, headers?.get('x-njm-pin'), Date.now()) : 'none';
-    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, proof: auth.proof, proof_jws: auth.proof_jws, url: auth.url }, params.digest, body, { duress: pin === 'duress' });
+    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, statement: auth.statement }, params.digest, body, { duress: pin === 'duress' });
     if (pin === 'duress') defer(notify(env, deps, params.id, params.digest, 'duress'));
     // Tell the requester when the request becomes ready, or ends.
     if (view.state === 'ready' && ['notjustme-release/1', 'notjustme-contribution/1'].includes(body.typ)) defer(notify(env, deps, params.id, params.digest, 'ready'));
@@ -248,17 +248,17 @@ export const VAULT_HANDLERS = {
     defer(notify(env, deps, params.id, params.digest, 'released'));
     return released;
   },
-  'request-change': async ({ auth, params, body, deps }) => {
+  'request-change': async ({ auth, params, body, deps, env }) => {
     const record = deps.secret(secretId(params));
-    return record.applyChange(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
+    return record.applyChange(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), await signedVersion(auth, body, env));
   },
   'request-reshare': async ({ auth, params, deps }) => {
     const record = deps.secret(secretId(params));
     return record.reshare(auth.account, params.digest, await peopleKeys(deps, await record.accounts(auth.account)));
   },
-  'request-rotate': async ({ auth, params, body, deps }) => {
+  'request-rotate': async ({ auth, params, body, deps, env }) => {
     const record = deps.secret(secretId(params));
-    return record.rotate(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
+    return record.rotate(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), await signedVersion(auth, body, env));
   },
   'request-destroy': async ({ auth, params, deps }) => {
     const record = deps.secret(secretId(params));
@@ -268,9 +268,9 @@ export const VAULT_HANDLERS = {
     for (const object of listed) await deps.documents.delete(object.key);
     return view;
   },
-  'request-rekey': async ({ auth, params, body, deps }) => {
+  'request-rekey': async ({ auth, params, body, deps, env }) => {
     const record = deps.secret(secretId(params));
-    return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), signedVersion(auth, body));
+    return record.rekey(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), await signedVersion(auth, body, env));
   },
   ...BILLING_HANDLERS,
 };

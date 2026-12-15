@@ -1,14 +1,11 @@
 /**
  * Who is calling: devicebasedauth.org device credentials with DPoP proofs, verified offline with
  * the vendored DBA library (vendor/dba-verify). The vault never trusts a DBA "allow" for an approval
- * (D3): an approval is a statement whose digest is the DPoP proof's nonce, so the device key signs
- * the statement itself (spec/statements.md §2, the fallback until DBA ships G6).
+ * (D3): an approval is a DBA device statement (dba-statement+jwt, sent as the DBA-Statement header)
+ * that the device key signs over the statement itself (spec/statements.md §2).
  */
-import { sha256 } from '@noble/hashes/sha2.js';
-import { createVerifier } from '../vendor/dba-verify/src/index.js';
+import { createVerifier, decodeJws, verifyStatement } from '../vendor/dba-verify/src/index.js';
 import { statementBytes } from '../packages/core/src/statements.js';
-
-const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 
 /** Route access levels besides `public`: any signed-in device, or one of the audience's actions. */
 /**
@@ -70,7 +67,7 @@ export function verifierFor(env, options = {}) {
  * @param {ReturnType<typeof createVerifier>} verifier
  * @param {{secret?: string, app?: boolean}} [scope] the route's secret id, when it names one; `app` when a
  *   secret-scoped (app) credential may use the route at all
- * @returns {Promise<{ok: true, account: string, device: string, proof: any, credential: string, proof_jws: string, url: string} | {ok: false, status: number, code: string, message?: string}>}
+ * @returns {Promise<{ok: true, account: string, device: string, proof: any, credential: string, statement: string | null} | {ok: false, status: number, code: string, message?: string}>}
  */
 export async function authorize(request, env, access, verifier, { secret, app = false } = {}) {
   const auth = await verifier.authenticateRequest(request);
@@ -90,21 +87,54 @@ export async function authorize(request, env, access, verifier, { secret, app = 
     const decision = verifier.decide(auth.payload, { action, ...(resource ? { resource } : {}) }, { request, proof: auth.proof, confirmation: auth.confirmation });
     if (!decision.allow) return { ok: false, status: decision.status || 403, code: decision.code || 'forbidden', message: `This device may not ${access}`, reasons: decision.reasons };
   }
-  return { ok: true, scoped: Boolean(scoped), account: auth.payload.acct, device: auth.payload.sub, proof: auth.proof, credential: auth.credential, proof_jws: request.headers.get('DPoP'), url: `${new URL(request.url).origin}${new URL(request.url).pathname}` };
+  return { ok: true, scoped: Boolean(scoped), account: auth.payload.acct, device: auth.payload.sub, proof: auth.proof, credential: auth.credential, statement: request.headers.get(STATEMENT_HEADER) };
+}
+
+/** The header a device statement travels in, beside the call's own credential and DPoP proof. */
+export const STATEMENT_HEADER = 'DBA-Statement';
+
+/**
+ * Whether two statement payloads are the same statement (canonical JSON, spec/statements.md §1).
+ * @param {any} a
+ * @param {any} b
+ */
+export function sameStatement(a, b) {
+  try {
+    const x = statementBytes(a), y = statementBytes(b);
+    return x.length === y.length && x.every((v, i) => v === y[i]);
+  } catch {
+    return false;
+  }
 }
 
 /**
- * The digest a device puts in its DPoP proof's nonce to sign a statement.
- * @param {any} payload
+ * Checks a device statement (DBA's dba-statement+jwt) against a credential: the credential's device
+ * key signed exactly `payload`, for `audience`, and `payload.device` is that device. Freshness is
+ * the caller's (checkStatement), so the statement is judged as of its own iat. Returns a reason when
+ * it does not check out, else null.
+ * @param {string} jws
+ * @param {{credential: any, audience: string, payload: any}} input credential: the verified credential's payload
+ * @returns {Promise<string | null>}
  */
-export const statementDigest = (payload) => b64url(sha256(statementBytes(payload)));
+export async function statementProblem(jws, { credential, audience, payload }) {
+  if (typeof jws !== 'string') return 'statement_missing';
+  try {
+    const signed = await verifyStatement(jws, { credential, audience, now: Number.isSafeInteger(payload?.iat) ? payload.iat : 0 });
+    if (!sameStatement(signed.payload, payload)) return 'statement_mismatch';
+    if (payload.device !== credential.sub) return 'statement names another device';
+    return null;
+  } catch (error) {
+    return error.code || error.message;
+  }
+}
 
 /**
- * Whether an authorized request signs this statement: its proof's nonce is the statement's digest,
- * and the statement names the signing device.
- * @param {{device: string, proof: any}} auth
+ * Whether an authorized call carries a device statement signing this payload.
+ * @param {{credential: string}} auth from authorize
  * @param {any} payload
+ * @param {string | null | undefined} jws the DBA-Statement header
+ * @param {string} audience
  */
-export function signsStatement(auth, payload) {
-  return payload?.device === auth.device && auth.proof?.nonce === statementDigest(payload);
+export async function signsStatement(auth, payload, jws, audience) {
+  return !await statementProblem(jws, { credential: decodeJws(auth.credential).payload, audience, payload });
 }

@@ -1,5 +1,9 @@
 # Request to DBA: device-signed statements over a caller's digest (G6)
 
+**Built 2026-12-15** in DBA (task `^g6-statements`; its spec/credential.md §10, SDK v1.8.0), with
+the key in the header (`cid`, `jwk`) rather than `kid`. The vault signs every statement with it
+(spec/statements.md §2); the fallback below is retired.
+
 Draft for device-based-auth's `status/backlog.md` and a `todo/` plan. It is filed by the owner, who
 works on both repositories (task F5). The gap G6 is defined in
 [`docs/requirements.md`](../requirements.md) §5.

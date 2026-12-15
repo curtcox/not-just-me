@@ -181,7 +181,7 @@ export async function readBody(request, max = MAX_BODY, { raw = false } = {}) {
 }
 
 /** Request headers a cross-origin caller may send: DBA's frame signs with these (task K1). */
-export const CORS_HEADERS = ['authorization', 'dpop', 'dba-confirmation', 'content-type', 'idempotency-key', 'x-njm-pin'];
+export const CORS_HEADERS = ['authorization', 'dpop', 'dba-confirmation', 'dba-statement', 'content-type', 'idempotency-key', 'x-njm-pin'];
 
 /**
  * CORS preflight for API routes, so devicebasedauth.org's frame can call the vault from its own origin.

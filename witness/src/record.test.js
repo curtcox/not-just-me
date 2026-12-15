@@ -8,8 +8,7 @@ import { requestDigest } from '../../packages/core/src/statements.js';
 import { digestOf, receiptPayload, versionDocument, witnessVerify } from '../../packages/core/src/witness-protocol.js';
 import { wrapShare, unwrapShare } from '../../packages/core/src/keys.js';
 import { releaseKey } from '../../packages/core/src/vault-crypto.js';
-import { statementDigest, verifierFor } from '../../src/auth.js';
-import { statementUrl, versionUrl } from '../../src/evidence.js';
+import { verifierFor } from '../../src/auth.js';
 import { MemoryStorage } from '../../src/vault/memory-storage.js';
 import { witnessKeys } from './keys.js';
 import { WitnessRecord } from './record.js';
@@ -37,20 +36,19 @@ async function world(e = env) {
   const record = new WitnessRecord(storage, { now: () => clock, keys, verifier, audience: 'notjustme.us', vaultOrigin: VAULT, origin: 'https://witness.test' }, SECRET);
   const people = { me: await dba.device('acct_me'), wife: await dba.device('acct_wife'), brother: await dba.device('acct_brother') };
   const custodians = { me: 'acct_me', wife: 'acct_wife', brother: 'acct_brother' };
-  /** Evidence as the vault stores it: the payload, credential and DPoP proof for the URL it went to. */
-  const evidence = async (who, url, payload) => {
+  /** Evidence as the vault stores it: the payload, credential and device statement signing it. */
+  const evidence = async (who, payload) => {
     const full = { aud: 'notjustme.us', iat: seconds(), jti: crypto.randomUUID(), device: people[who].id, ...payload };
-    const request = await people[who].request('POST', url, { body: full, nonce: statementDigest(full) });
-    return { payload: full, credential: request.headers.get('Authorization').slice(4), proof_jws: request.headers.get('DPoP'), url };
+    return { payload: full, credential: people[who].credential, statement: await people[who].sign(full) };
   };
   const doc = versionDocument({ secret: SECRET, version: 1, procedure, custodians, fingerprint: 'f1'.repeat(32) });
-  const accept = async (d = doc, who = 'me') => record.acceptVersion({ doc: d, evidence: await evidence(who, versionUrl(VAULT, SECRET), { typ: 'notjustme-version/1', person: who, request: digestOf(d) }) });
+  const accept = async (d = doc, who = 'me') => record.acceptVersion({ doc: d, evidence: await evidence(who, { typ: 'notjustme-version/1', person: who, request: digestOf(d) }) });
   const eph = generateKeyPair();
   const partial = { format: 'notjustme-request/1', secret: SECRET, procedure_version: 1, kind: 'reveal', purpose: 'Pay the tax', requester: 'me', requester_device: people.me.id, ephemeral_key: bytesToHex(eph.publicKey), nonce: 'n'.repeat(22) };
   const share = 123456789n;
   const path = 'r.1';
   const wrapped = bytesToHex(wrapShare(hexToBytes(keys.hpke_key), share, { secret: SECRET, version: 1, path, key: 'time:clock' }));
-  const answer = (who, digest, a = 'approve') => evidence(who, statementUrl(VAULT, SECRET, digest), { typ: 'notjustme-answer/1', person: who, answer: a, request: digest });
+  const answer = (who, digest, a = 'approve') => evidence(who, { typ: 'notjustme-answer/1', person: who, answer: a, request: digest });
   return { record, storage, keys, dba, people, evidence, accept, doc, partial, eph, share, path, wrapped, answer, tick: (ms) => (clock += ms), set: (iso) => (clock = Date.parse(iso)) };
 }
 
@@ -64,7 +62,7 @@ describe('time witness', () => {
     expect(await w.accept()).toMatchObject({ accepted: 1, digest: digestOf(w.doc) });
     await expect(w.accept()).rejects.toMatchObject({ code: 'exists' });
     // A tampered document does not match what the device signed.
-    const ev = await w.evidence('me', versionUrl(VAULT, SECRET), { typ: 'notjustme-version/1', person: 'me', request: digestOf(w.doc) });
+    const ev = await w.evidence('me', { typ: 'notjustme-version/1', person: 'me', request: digestOf(w.doc) });
     await expect(w.record.acceptVersion({ doc: { ...w.doc, version: 2, procedure: noWait }, evidence: ev })).rejects.toMatchObject({ code: 'bad_evidence' });
   });
 
@@ -126,7 +124,7 @@ describe('time witness', () => {
     await w.accept();
     const { digest } = await w.record.receipt(w.partial);
     const approval = await w.answer('wife', digest);
-    const veto = await w.evidence('brother', statementUrl('https://witness.test', SECRET, digest), { typ: 'notjustme-veto/1', person: 'brother', request: digest });
+    const veto = await w.evidence('brother', { typ: 'notjustme-veto/1', person: 'brother', request: digest });
     expect(await w.record.statement(digest, veto)).toEqual({ ok: true });
     w.tick(2 * 3600e3);
     await expect(w.record.release(digest, { statements: [approval], wrapped: w.wrapped })).rejects.toMatchObject({ message: expect.stringMatching(/vetoed/) });
