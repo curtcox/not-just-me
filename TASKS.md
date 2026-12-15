@@ -32,6 +32,7 @@ terms and privacy pages, the external security review
 - [/] Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) ^F5 needs:ops who:curt
   Audience definitions, a validated registration script and the G6 request text are ready.
   **Left (owner)**: API key, register both audiences, file G6 in DBA (setup §3)
+  2026-12-15: G6 filed in DBA as ^g6-statements (todo/g6_device_statements.md). Left (owner): Cloudflare first deploys (F4; notjustme.us does not answer yet), API key, register both audiences
 
 ## Phase 1: spec, threat model, crypto core, spikes
 
