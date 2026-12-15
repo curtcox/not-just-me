@@ -147,10 +147,11 @@ export async function sendStatement(secret, digest, fields, { pin } = {}) {
  * Deals a version of a secret and signs its version document (spec/witness.md §1) on the same call,
  * so a time witness holds the procedure this device chose, not one the vault reports.
  * @param {string} path the API path: the secret's versions, or a request's rekey
- * @param {{secret: string, version: number, procedure: any, value: Uint8Array, person: string, fingerprintKey?: Uint8Array}} input
- *   fingerprintKey: the key recovered with the value, which a re-key or change keeps (spec/keys.md §6)
+ * @param {{secret: string, version: number, procedure: any, value: Uint8Array, person: string, fingerprintKey?: Uint8Array, placeSeals?: Record<string, string>}} input
+ *   fingerprintKey: the key recovered with the value, which a re-key or change keeps (spec/keys.md §6);
+ *   placeSeals: a new weak place sealed to the custodians (spec/procedure.md §3.1)
  */
-export async function commitVersion(path, { secret, version, procedure, value, person, fingerprintKey }) {
+export async function commitVersion(path, { secret, version, procedure, value, person, fingerprintKey, placeSeals }) {
   const [{ deal }, { digestOf, versionDocument }] = await Promise.all([import('/lib/packages/core/vault-crypto.js'), import('/lib/packages/core/witness-protocol.js')]);
   const cfg = await getConfig();
   const d = await getDevice();
@@ -158,5 +159,5 @@ export async function commitVersion(path, { secret, version, procedure, value, p
   const dealt = deal({ secret, version, procedure, value, keys, ...(fingerprintKey ? { fingerprintKey } : {}) });
   const doc = versionDocument({ secret, version, procedure, custodians: keys.custodians, fingerprint: dealt.fingerprint });
   const signed = await d.sign({ typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person });
-  return api('POST', path, { body: { procedure, ...dealt, statement: signed.payload }, statement: signed.jws });
+  return api('POST', path, { body: { procedure, ...dealt, statement: signed.payload, ...(placeSeals ? { place_seals: placeSeals } : {}) }, statement: signed.jws });
 }

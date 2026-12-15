@@ -65,7 +65,9 @@ export function judging(current, r, payloads) {
 /** What custodians see of a proposal (R2.7, R7.6). */
 export function proposalView(proposal, names) {
   if (!proposal) return null;
-  return { ...proposal, description: describeProcedure(proposal.procedure, names) };
+  // Its sealed place copies are kept for when it applies; custodians see the place once it does.
+  const { place_seals: _sealed, ...shown } = proposal;
+  return { ...shown, description: describeProcedure(proposal.procedure, names) };
 }
 
 /** How long a destruction waits after it is proposed, at least. */

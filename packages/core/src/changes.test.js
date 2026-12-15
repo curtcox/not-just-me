@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changeRules, classifyChange, requiredWaitDays } from './changes.js';
 import { validateProcedure } from './procedure.js';
+import { placeDefinition, weakPlace } from './place.js';
 
 const people = (...ids) => ids.map((person) => ({ person }));
 const p = (require, extra = {}) => {
@@ -109,12 +110,21 @@ describe('classifyChange: conditions', () => {
 
   it('classifies place changes', () => {
     const witnessed = { strength: 'witnessed', anchor: 'house', who: 'requester' };
-    const weak = (lat, radius_m, who = 'requester') => ({ strength: 'weak', who, weak: { lat_e6: Math.round(lat * 1e6), lon_e6: -87600000, radius_m } });
+    // Weak places are salted cells (spec/procedure.md §3.1); a change made from the old place keeps its grid.
+    const first = placeDefinition({ lat_e6: 41900000, lon_e6: -87600000, radius_m: 500 }, { salt: 'ab'.repeat(32) });
+    const def = (lat, radius_m) => placeDefinition({ lat_e6: Math.round(lat * 1e6), lon_e6: -87600000, radius_m }, { like: first });
+    const weak = (lat, radius_m) => ({ strength: 'weak', who: 'requester', weak: weakPlace(def(lat, radius_m)) });
     expect(cls(p(base, { place: witnessed }), p(base, { place: weak(41.9, 100) }))).toBe('weakening');
     expect(cls(p(base, { place: weak(41.9, 100) }), p(base, { place: witnessed }))).toBe('strengthening');
     expect(cls(p(base, { place: witnessed }), p(base, { place: { ...witnessed, anchor: 'new-house' } }))).toBe('weakening');
     expect(cls(p(base, { place: weak(41.9, 500) }), p(base, { place: weak(41.9, 200) }))).toBe('strengthening');
+    expect(classifyChange(p(base, { place: weak(41.9, 500) }), p(base, { place: weak(41.9, 200) })).strengthens).toContain('the place area is smaller');
     expect(cls(p(base, { place: weak(41.9, 200) }), p(base, { place: weak(41.95, 200) }))).toBe('weakening');
+    expect(cls(p(base, { place: weak(41.9, 200) }), p(base, { place: weak(41.9, 500) }))).toBe('weakening');
+    expect(cls(p(base, { place: weak(41.9, 200) }), p(base, { place: weak(41.9, 200) }))).toBe('neutral');
+    // The same circle under a new salt shares no cell names, so it reads as moved: weakening.
+    const resalted = { strength: 'weak', who: 'requester', weak: weakPlace(placeDefinition({ lat_e6: 41900000, lon_e6: -87600000, radius_m: 200 })) };
+    expect(cls(p(base, { place: weak(41.9, 200) }), p(base, { place: resalted }))).toBe('weakening');
     expect(cls(p(base, { place: witnessed }), p(base, { place: { ...witnessed, who: 'everyone' } }))).toBe('strengthening');
     expect(cls(p(base, { place: witnessed }), p(base))).toBe('weakening');
   });

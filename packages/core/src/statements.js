@@ -30,7 +30,7 @@ export const STATEMENT_TYPES = {
   'notjustme-version/1': ['person'],
   // Weak place evidence: where the person's phone says it is (R5.2), in microdegrees and whole metres
   // (canonical JSON has no fractions). The phone can be made to lie.
-  'notjustme-place/1': ['person', 'lat_e6', 'lon_e6', 'accuracy_m'],
+  'notjustme-place/1': ['person', 'cell', 'accuracy_m'],
   // A code the person read on an anchor's screen (packages/core/src/presence.js).
   'notjustme-presence/1': ['person', 'anchor', 'code'],
 };
@@ -103,8 +103,8 @@ export function checkStatement(payload, { digest, audience, now, seen }) {
   if (!Number.isSafeInteger(payload.iat) || payload.iat > now + 30 || now - payload.iat > MAX_STATEMENT_AGE_S) return { ok: false, reason: 'statement is stale or from the future' };
   if (payload.typ === 'notjustme-answer/1' && !ANSWERS.includes(payload.answer)) return { ok: false, reason: 'unknown answer' };
   if (payload.typ === 'notjustme-place/1') {
-    const { lat_e6: lat, lon_e6: lon, accuracy_m: acc } = payload;
-    if (![lat, lon, acc].every(Number.isSafeInteger) || Math.abs(lat) > 90e6 || Math.abs(lon) > 180e6 || acc < 0 || acc > 100000) return { ok: false, reason: 'not a location' };
+    const { cell, accuracy_m: acc } = payload;
+    if (typeof cell !== 'string' || !/^[0-9a-f]{32}$/.test(cell) || !Number.isSafeInteger(acc) || acc < 0 || acc > 100000) return { ok: false, reason: 'not a location' };
   }
   if (payload.typ === 'notjustme-presence/1' && !(typeof payload.code === 'string' && payload.code.length <= 32 && typeof payload.anchor === 'string' && payload.anchor.length <= 64)) return { ok: false, reason: 'not a presence code' };
   if (payload.typ === 'notjustme-presence/1' && payload.via !== undefined && !['typed', 'nfc', 'ble', 'qr'].includes(payload.via)) return { ok: false, reason: 'unknown way of reading the code' };

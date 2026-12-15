@@ -53,8 +53,8 @@ Compared by authenticator, in the same way.
 
 | Change | Class |
 |--------|-------|
-| Add a place; weak → witnessed; `who` → `everyone`; a weak area that lies inside the old one | Strengthening |
-| Remove the place; witnessed → weak; change the anchor; any other change of `who`; a weak area reaching outside the old one | Weakening |
+| Add a place; weak → witnessed; `who` → `everyone`; a weak area whose cells are all among the old ones (spec/procedure.md §3.1), fewer of them; a smaller radius | Strengthening |
+| Remove the place; witnessed → weak; change the anchor; any other change of `who`; a weak area with any cell not among the old ones (a moved area, a wider one, or one under a new salt); a larger radius | Weakening |
 
 ## Other conditions
 

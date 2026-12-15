@@ -10,6 +10,7 @@ import { effectiveTree } from '../../packages/core/src/procedure.js';
 import { reconstruct } from '../../packages/core/src/sharing.js';
 import { importSeed } from '../../packages/core/src/threshold-sign.js';
 import { GROUPS } from '../../packages/core/src/vss.js';
+import { placeDefinition, weakPlace } from '../../packages/core/src/place.js';
 import { inPlaceClient } from '../../test-utils/in-place-client.js';
 import { world } from '../../test-utils/vault-world.js';
 
@@ -82,6 +83,19 @@ describe('keys used in place', () => {
     expect(seen).not.toContain(text);
     const audit = (await w.p.brother.call('GET', `/api/v1/secrets/${id}/audit`)).body.entries.map((e) => e.kind);
     expect(audit).toEqual(expect.arrayContaining(['key.generation_started', 'key.part_added', 'version.committed', 'document.added', 'request.released']));
+  });
+
+  it('generates a key under a private weak place, keeping its sealed copies (R5.4)', async () => {
+    const w = await world();
+    const k = inPlaceClient(w);
+    const place = placeDefinition({ lat_e6: 41878100, lon_e6: -87629800, radius_m: 250 });
+    const procedure = { ...twoOfThree, place: { strength: 'weak', who: 'requester', weak: weakPlace(place) } };
+    expect((await k.createKey(w.p.me, others(w), { type: 'signing-key', procedure })).committed.body.code).toBe('bad_place_seals');
+    const { id, committed } = await k.createKey(w.p.me, others(w), { type: 'signing-key', procedure, place, label: 'Placed key' });
+    expect(committed.status, JSON.stringify(committed.body)).toBe(200);
+    const view = (await w.p.wife.call('GET', `/api/v1/secrets/${id}`)).body;
+    expect(view.status).toBe('active');
+    expect(Object.keys(view.place.seals)).toContain(w.p.wife.keyId);
   });
 
   it('signs with a generated Ed25519 key in two rounds, coordinated by the vault (U2, U3)', async () => {

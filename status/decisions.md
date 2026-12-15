@@ -20,6 +20,7 @@ proposed as defaults and accepted by the owner, unchanged, on 2026-12-06. They k
 | D10 | **Weakening** needs approval under the procedure as it stands, an announcement to every custodian, and a **7-day** wait during which any custodian can veto. **Removing an approver** (death, incapacity, divorce) is approved by the *remaining* custodians without that approver, after a **30-day** announced wait. The approver being removed can contest the removal and is notified, but cannot veto it alone. A secret may fix longer waits for its whole life (R7.5), never shorter ones. | Q7, Q8, T9, T10 |
 | D11 | **Stack:** Cloudflare Workers, Durable Objects and R2, with Stripe for prepaid balance, as in DBA, hashbin and cronly. notjustme.us is registered, and its DNS is on Cloudflare. | — |
 | D12 | **GitHub Pages hosts build and status information** that does not belong on the production site (master plan §10). | — |
+| D13 | **Weak places are salted cells** (decided 2026-12-15). A weak place is kept from the vault as the names of grid cells, keyed hashes under a salt only custodians hold; its definition is sealed to custodians' keys, and phones send their cell's name, never coordinates. The vault still enforces it. Costs accepted: the area is squares, not a circle; a custodian who reveals the salt lets the vault find the place; a change keeps the salt so a smaller area still classifies as strengthening (spec/procedure.md §3.1). | R5.4 |
 
 ## Accepted proposals (2026-12-06)
 

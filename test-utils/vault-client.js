@@ -8,6 +8,7 @@ import { generateKeyPair } from '../packages/core/src/hpke.js';
 import { deal, recover, rewrapForRequest } from '../packages/core/src/vault-crypto.js';
 import { contribute } from '../packages/core/src/reshare.js';
 import { openShare } from '../packages/core/src/keys.js';
+import { sealPlaceTo } from '../packages/core/src/place.js';
 import { proveShare } from '../packages/core/src/possession.js';
 import { GROUPS } from '../packages/core/src/vss.js';
 import { digestOf, versionDocument } from '../packages/core/src/witness-protocol.js';
@@ -38,11 +39,12 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     if (named.status !== 200) throw new Error(`naming ${account}: ${JSON.stringify(named.body)}`);
     const key = await p.call('POST', '/api/v1/me/keys', { body: { public_key: bytesToHex(leaf.publicKey), label: 'phone', backup_eligible: true, backup_state: true } });
     if (key.status !== 200) throw new Error(`key for ${account}: ${JSON.stringify(key.body)}`);
+    p.keyId = key.body.key_id;
     return p;
   }
 
   /** The owner creates a secret, invites the others (who accept), and deals the first version. */
-  async function createSecret(owner, others, { procedure, value, label = 'Bank PIN', ownerId = 'me' }) {
+  async function createSecret(owner, others, { procedure, value, label = 'Bank PIN', ownerId = 'me', place }) {
     const created = await owner.call('POST', '/api/v1/secrets', { body: { label, person: ownerId } });
     if (created.status !== 200) throw new Error(JSON.stringify(created.body));
     const id = created.body.id;
@@ -51,22 +53,23 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
       const accepted = await who.call('POST', '/api/v1/invites/accept', { body: { secret: id, code: invite.body.code } });
       if (accepted.status !== 200) throw new Error(JSON.stringify(accepted.body));
     }
-    const committed = await commitVersion(owner, ownerId, `/api/v1/secrets/${id}/versions`, { id, version: 1, procedure, value: utf8ToBytes(value) });
+    const committed = await commitVersion(owner, ownerId, `/api/v1/secrets/${id}/versions`, { id, version: 1, procedure, value: utf8ToBytes(value), place });
     return { id, committed };
   }
 
   /**
    * Deals a version and signs its version document (spec/witness.md §1) on the same call. The
-   * fingerprint key is the one this client knows for the secret, unless one is given.
+   * fingerprint key is the one this client knows for the secret, unless one is given. `place` is a
+   * weak place's definition, sealed to every custodian key (spec/procedure.md §3.1).
    */
-  async function commitVersion(who, personId, path, { id, version, procedure, value, fingerprintKey }) {
+  async function commitVersion(who, personId, path, { id, version, procedure, value, fingerprintKey, place }) {
     const keys = (await who.call('GET', `/api/v1/secrets/${id}/keys`)).body;
     const key = fingerprintKey || fingerprintKeys.get(id) || crypto.getRandomValues(new Uint8Array(32));
     if (!fingerprintKeys.has(id)) fingerprintKeys.set(id, key);
     const dealt = deal({ secret: id, version, procedure, value, keys, fingerprintKey: key });
     const doc = versionDocument({ secret: id, version, procedure, custodians: keys.custodians, fingerprint: dealt.fingerprint });
     const statement = { typ: 'notjustme-version/1', aud: audience, request: digestOf(doc), iat: now(), jti: crypto.randomUUID(), device: who.device.id, person: personId };
-    return who.call('POST', path, { body: { procedure, ...dealt, statement }, statement });
+    return who.call('POST', path, { body: { procedure, ...dealt, statement, ...(place ? { place_seals: sealPlaceTo(keys.people, place, { secret: id }) } : {}) }, statement });
   }
 
   /** Opens a request with a fresh ephemeral key, which the caller keeps for recovery. */
@@ -76,10 +79,11 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     return { ...opened, eph };
   }
 
-  /** Proposes a procedure change (spec/changes.md §2). */
-  async function proposeChange(who, id, procedure, { purpose = 'A change', handoff } = {}) {
+  /** Proposes a procedure change (spec/changes.md §2); `place` seals a new weak place to the custodians. */
+  async function proposeChange(who, id, procedure, { purpose = 'A change', handoff, place } = {}) {
     const eph = generateKeyPair();
-    const opened = await who.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'change', purpose, ephemeral_key: bytesToHex(eph.publicKey), proposal: procedure, ...(handoff ? { handoff } : {}) } });
+    const seals = place ? { place_seals: sealPlaceTo((await who.call('GET', `/api/v1/secrets/${id}/keys`)).body.people, place, { secret: id }) } : {};
+    const opened = await who.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'change', purpose, ephemeral_key: bytesToHex(eph.publicKey), proposal: procedure, ...(handoff ? { handoff } : {}), ...seals } });
     return { ...opened, eph, procedure };
   }
 

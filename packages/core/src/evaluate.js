@@ -5,7 +5,7 @@
  * its own. Signatures on approvals and the anchor's proximity proof are checked before this, by the
  * caller: this function receives evidence already verified.
  */
-import { effectiveTree, placeCentre } from './procedure.js';
+import { effectiveTree } from './procedure.js';
 import { satisfiedBy } from './sharing.js';
 
 const DAY = 86400000;
@@ -47,12 +47,6 @@ export function checkTime(time, iso) {
   return { ok: true };
 }
 
-const distanceMetres = (p, q) => {
-  const rad = Math.PI / 180;
-  const h = Math.sin(((q.lat - p.lat) * rad) / 2) ** 2 + Math.cos(p.lat * rad) * Math.cos(q.lat * rad) * Math.sin(((q.lon - p.lon) * rad) / 2) ** 2;
-  return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
-};
-
 function peopleIn(node, out = []) {
   if ('person' in node) out.push(node.person);
   for (const child of node.all || node.any || node.of || []) peopleIn(child, out);
@@ -68,7 +62,7 @@ function peopleIn(node, out = []) {
  * @property {{person: string, answer: 'approve' | 'deny', at: string}[]} [approvals] verified answers for this request
  * @property {{person: string, at: string}[]} [vetoes] vetoes during the wait
  * @property {string[]} [uses] times this secret was used under this procedure before
- * @property {{anchor?: boolean, locations?: Record<string, {lat: number, lon: number}>}} [place] verified place evidence
+ * @property {{anchor?: boolean, cells?: Record<string, string>}} [place] verified place evidence: each person's cell (spec/procedure.md §3.1)
  * @property {Record<string, string>} [last_seen] when each person last checked in (for liveness)
  * @property {Record<string, string>} [names] display names for messages
  */
@@ -128,8 +122,8 @@ export function evaluateRequest(procedure, evidence) {
   } else if (place?.strength === 'weak') {
     const who = place.who === 'requester' ? [evidence.requester] : place.who === 'each_approver' ? approved : [...new Set([evidence.requester, ...approved])];
     const away = who.filter((p) => {
-      const at = evidence.place?.locations?.[p];
-      return !at || distanceMetres(at, placeCentre(place.weak)) > place.weak.radius_m;
+      const cell = evidence.place?.cells?.[p];
+      return !cell || !place.weak.cells.includes(cell);
     });
     if (away.length) fail('place', 'not_at_place', `Not at the chosen place: ${away.map(name).join(', ')}`);
   }

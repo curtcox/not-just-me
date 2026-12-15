@@ -15,6 +15,7 @@ import { api, sendStatement } from './session.js';
 import { forget, unlockLeafKey } from './leaf.js';
 import { deleteRequestKey, loadRequestKey, saveRequestKey } from './store.js';
 import { act, route } from './main.js';
+import { sealsFor } from './place.js';
 
 const MAX_DOCUMENT = 8 * 1024 * 1024 - 28;
 const groupOf = (type) => (type === 'signing-key' ? 'ed25519' : 'p256');
@@ -50,7 +51,11 @@ export function keyBuilder(secret, form) {
   const seed = h('input#seed', { pattern: '[0-9a-fA-F]{64}', autocomplete: 'off', spellcheck: 'false', placeholder: '64 hex digits' });
   const generate = h('form', { onsubmit: async (e) => {
     e.preventDefault();
-    await act('Starting', () => api('POST', `/secrets/${secret.id}/generate`, { body: { procedure: form.current() } }));
+    await act('Starting', async () => {
+      const definition = form.placeDefinition();
+      const seals = definition ? { place_seals: await sealsFor(secret.id, definition) } : {};
+      return api('POST', `/secrets/${secret.id}/generate`, { body: { procedure: form.current(), ...seals } });
+    });
     route();
   } }, form.nodes, h('p.small', null, 'Everyone the procedure names then adds a part from their own device.'), h('button.primary', { type: 'submit' }, 'Make the key together'));
   if (secret.type !== 'signing-key') return generate;
@@ -65,7 +70,9 @@ export function keyBuilder(secret, form) {
         bytes.fill(0);
         const keys = await api('GET', `/secrets/${secret.id}/keys`);
         const dealt = deal({ secret: secret.id, version: 1, procedure: form.current(), value: new Uint8Array(0), keys, group: 'ed25519', dataKey: scalar });
-        await api('POST', `/secrets/${secret.id}/versions`, { body: { procedure: form.current(), ...dealt } });
+        const definition = form.placeDefinition();
+        const seals = definition ? { place_seals: await sealsFor(secret.id, definition) } : {};
+        await api('POST', `/secrets/${secret.id}/versions`, { body: { procedure: form.current(), ...dealt, ...seals } });
       });
       route();
     } },

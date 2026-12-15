@@ -14,14 +14,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 GENESIS = "0" * 64
 DAY_MS = 86_400_000
 DEFAULT_REQUEST_TTL_S = 72 * 3600
-EARTH_RADIUS_M = 6371008.8
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
@@ -118,12 +116,6 @@ def people_in(node: dict) -> list[str]:
     return out
 
 
-def distance_m(p: dict, q: dict) -> float:
-    rad = math.pi / 180
-    h = math.sin((q["lat"] - p["lat"]) * rad / 2) ** 2 + math.cos(p["lat"] * rad) * math.cos(q["lat"] * rad) * math.sin((q["lon"] - p["lon"]) * rad / 2) ** 2
-    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
-
-
 # ---- evaluation -----------------------------------------------------------------------------
 
 
@@ -176,9 +168,9 @@ def evaluate(procedure: dict, evidence: dict) -> dict:
         who = {"requester": [evidence["requester"]], "each_approver": approved}.get(place["who"])
         if who is None:
             who = list(dict.fromkeys([evidence["requester"], *approved]))
-        centre = {"lat": place["weak"]["lat_e6"] / 1e6, "lon": place["weak"]["lon_e6"] / 1e6}
-        locations = (evidence.get("place") or {}).get("locations") or {}
-        if any(p not in locations or distance_m(locations[p], centre) > place["weak"]["radius_m"] for p in who):
+        # A weak place is a set of salted cell names (spec/procedure.md §3.1): membership is all.
+        cells = (evidence.get("place") or {}).get("cells") or {}
+        if any(cells.get(p) not in place["weak"]["cells"] for p in who):
             fail("place", "not_at_place")
 
     people_only = {"vault", *[h for h in holders if h.startswith("person:")]}
@@ -234,12 +226,12 @@ def request_state(procedure: dict, request: dict, statements: list[dict], now: i
         elif s["typ"] == "notjustme-veto/1":
             vetoes.append({"person": s["person"], "at": iso(s["iat"])})
     radius = ((procedure.get("place") or {}).get("weak") or {}).get("radius_m")
-    locations = {}
+    cells = {}
     if radius:
         for s in sorted(statements, key=lambda s: s["iat"]):
             if s["typ"] == "notjustme-place/1" and s["accuracy_m"] <= radius:
-                locations[s["person"]] = {"lat": s["lat_e6"] / 1e6, "lon": s["lon_e6"] / 1e6}
-    evidence = {"now": iso(now), "opened_at": iso(request["opened_at"]), "requester": request["requester"], "purpose": request.get("purpose"), "approvals": list(latest.values()), "vetoes": vetoes, "place": {"locations": locations}}
+                cells[s["person"]] = s["cell"]
+    evidence = {"now": iso(now), "opened_at": iso(request["opened_at"]), "requester": request["requester"], "purpose": request.get("purpose"), "approvals": list(latest.values()), "vetoes": vetoes, "place": {"cells": cells}}
     result = evaluate(procedure, evidence)
 
     def out(state: str) -> dict:

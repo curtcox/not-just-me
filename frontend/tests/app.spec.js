@@ -111,15 +111,22 @@ test('a secret kept by the time witness, with a wait anyone can stop (W1)', asyn
   for (const p of [me, wife]) await p.context.close();
 });
 
-test('a secret usable only near a place, by weak phone evidence (W2)', async ({ browser }) => {
+test('a secret usable only near a private place, by weak phone evidence (W2, R5.4)', async ({ browser }) => {
   test.setTimeout(90000);
   const home = { latitude: 41.8781, longitude: -87.6298, accuracy: 20 };
   const me = await person(browser, 'acct_pme', 'Fay', { geolocation: home, permissions: ['geolocation'] });
-  const wife = await person(browser, 'acct_pwife', 'Gus');
+  const wife = await person(browser, 'acct_pwife', 'Gus', { geolocation: home, permissions: ['geolocation'] });
   await createAndInvite(me, 'Shed key', [['wife', wife, 'Gus']]);
+  // Everything sent to and from the vault, to check it never sees the place's coordinates.
+  const answers = [];
+  for (const p of [me, wife]) {
+    p.page.on('request', (r) => { if (r.url().includes('/api/v1/')) answers.push(r.postData() || ''); });
+    p.page.on('response', async (r) => { if (r.url().includes('/api/v1/')) answers.push(await r.text().catch(() => '')); });
+  }
 
   await me.page.getByLabel('How many of them').selectOption('any');
   await me.page.getByLabel('Only near a chosen place').check();
+  await me.page.getByLabel('Who must be there').selectOption('everyone');
   await me.page.getByRole('button', { name: 'Use where I am now' }).click();
   await expect(me.page.locator('.preview')).toContainText('weak evidence');
   await me.page.getByLabel(/The secret/).fill('0420');
@@ -141,12 +148,26 @@ test('a secret usable only near a place, by weak phone evidence (W2)', async ({ 
   await expect(me.page.locator('#state')).toHaveText('State: open');
   await expect(me.page.locator('ul.small')).toContainText('Not at the chosen place');
 
-  // At the shed, it is ready.
+  // At the shed. Gus is there too: his phone opens his own sealed copy of the place to name its cell.
   await me.context.setGeolocation(home);
   await me.page.getByRole('button', { name: 'Share where I am' }).click();
+  await refresh(wife.page);
+  await wife.page.getByRole('button', { name: 'Share where I am' }).click();
+  await expect(wife.page.locator('#notice')).toBeEmpty();
+  await refresh(me.page);
   await expect(me.page.locator('#state')).toHaveText('State: ready');
   await me.page.getByRole('button', { name: 'Reveal' }).click();
   await expect(me.page.locator('#revealed')).toHaveText('0420');
+
+  // Fay narrows the place: the form keeps its salt and grid, so the smaller area reads as stronger.
+  await me.page.getByRole('link', { name: 'Back to Shed key' }).click();
+  await me.page.getByText('Change what it takes').click();
+  await me.page.getByLabel('How near').selectOption('100');
+  await expect(me.page.locator('.change .preview')).toContainText('harder to use');
+  await me.page.getByLabel(/Why\?/).fill('Only at the shed itself');
+  await me.page.getByRole('button', { name: 'Propose the change' }).click();
+  await expect(me.page.locator('#change-class')).toHaveText(/harder to use/);
+  expect(answers.join('\n')).not.toMatch(/41\.?878|87\.?629/);
   for (const p of [me, wife]) await p.context.close();
 });
 

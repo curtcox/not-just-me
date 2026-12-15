@@ -45,3 +45,13 @@ export const deleteRequestKey = (digest) => run('readwrite', (s) => s.delete(dig
 export const saveAnchorKey = (secret, anchor, secretKey) => run('readwrite', (s) => s.put(secretKey, `anchor:${secret}:${anchor}`));
 /** @param {string} secret @param {string} anchor @returns {Promise<Uint8Array | undefined>} */
 export const loadAnchorKey = (secret, anchor) => run('readonly', (s) => s.get(`anchor:${secret}:${anchor}`));
+
+/**
+ * A weak place's definition (spec/procedure.md §3.1), once this person has opened their sealed copy,
+ * so sharing a location does not ask for their key every time. It is the custodian's own copy of
+ * their own secret's place, kept on their own device; the vault never holds it in the clear.
+ * @param {string} secret @param {string} digest the place's digest @param {any} definition
+ */
+export const savePlace = (secret, digest, definition) => run('readwrite', (s) => s.put(definition, `place:${secret}:${digest}`));
+/** @param {string} secret @param {string} digest @returns {Promise<any>} */
+export const loadPlace = (secret, digest) => run('readonly', (s) => s.get(`place:${secret}:${digest}`));

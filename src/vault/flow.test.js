@@ -7,6 +7,7 @@ import { vaultClient } from '../../test-utils/vault-client.js';
 import { localWitness } from '../../test-utils/witness.js';
 import { generateKeyPair } from '../../packages/core/src/hpke.js';
 import { deal, rewrapForRequest } from '../../packages/core/src/vault-crypto.js';
+import { cellAt, openPlace, placeDefinition, sealPlace, weakPlace } from '../../packages/core/src/place.js';
 import { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from '../../packages/core/src/presence.js';
 import { verifierFor } from '../auth.js';
 import { handle } from '../router.js';
@@ -145,24 +146,59 @@ describe('phase 2 vault flow', () => {
     expect((await me.call('POST', `/api/v1/secrets/${id}/requests`, { body: { kind: 'sign', purpose: 'x', ephemeral_key: bytesToHex(generateKeyPair().publicKey) } })).body.code).toBe('bad_kind');
   });
 
-  it('judges weak place evidence, and names the place when it fails (R5.2, R2.8)', async () => {
+  it('judges weak place evidence by salted cells, and names the place when it fails (R5.2, R5.4, R2.8)', async () => {
     const w = await world();
     const me = await w.person('acct_me', 'Me');
     const wife = await w.person('acct_wife', 'Wife');
-    const near = { format: 'notjustme-procedure/1', id: 'home', require: { person: 'wife' }, place: { strength: 'weak', who: 'requester', weak: { lat_e6: 41878100, lon_e6: -87629800, radius_m: 200 } } };
-    const { id, committed } = await w.createSecret(me, { wife }, { procedure: near, value: 'shed key' });
+    const def = placeDefinition({ lat_e6: 41878100, lon_e6: -87629800, radius_m: 200 });
+    const near = { format: 'notjustme-procedure/1', id: 'home', require: { person: 'wife' }, place: { strength: 'weak', who: 'requester', weak: weakPlace(def) } };
+    // The vault keeps no coordinates, so a weak place must come sealed to the custodians.
+    const bare = await w.createSecret(me, { wife }, { procedure: near, value: 'x', label: 'Bare' });
+    expect(bare.committed.body.code).toBe('place_seals_needed');
+    const { id, committed } = await w.createSecret(me, { wife }, { procedure: near, value: 'shed key', place: def });
     expect(committed.body.description.join(' ')).toMatch(/weak evidence/);
+    expect(JSON.stringify(committed.body)).not.toMatch(/41\.?878|87\.?629/);
+    // Each custodian opens their own copy, checked against the procedure's cells.
+    const view = (await wife.call('GET', `/api/v1/secrets/${id}`)).body;
+    const opened0 = openPlace(wife.leaf.secretKey, view.place.seals[wife.keyId], { secret: id, weak: view.procedure.place.weak });
+    expect(opened0).toEqual(def);
     const opened = await w.openRequest(me, id);
     const { digest } = opened.body;
     await w.approve(wife, id, digest);
-    const where = (lat, lon, accuracy_m) => w.statement(me, id, digest, { typ: 'notjustme-place/1', person: 'me', lat_e6: Math.round(lat * 1e6), lon_e6: Math.round(lon * 1e6), accuracy_m });
+    const where = (lat, lon, accuracy_m) => w.statement(me, id, digest, { typ: 'notjustme-place/1', person: 'me', cell: cellAt(def, { lat, lon }), accuracy_m });
     expect((await me.call('GET', `/api/v1/secrets/${id}/requests/${digest}`)).body.failures).toContainEqual(expect.objectContaining({ requirement: 'place', code: 'not_at_place' }));
     // Two kilometres away, then close but too blurry to count, then close.
     expect((await where(41.896, -87.6298, 20)).body.state).toBe('open');
     expect((await where(41.8785, -87.6298, 900)).body.state).toBe('open');
     expect((await where(41.8785, -87.6298, 25)).body.state).toBe('ready');
-    expect((await w.statement(me, id, digest, { typ: 'notjustme-place/1', person: 'me', lat_e6: 91e6, lon_e6: 0, accuracy_m: 5 })).body.code).toBe('bad_statement');
+    expect((await w.statement(me, id, digest, { typ: 'notjustme-place/1', person: 'me', lat_e6: 41878100, lon_e6: -87629800, accuracy_m: 5 })).body.code).toBe('bad_statement');
     expect((await w.reveal(me, id, opened)).value).toBe('shed key');
+  });
+
+  it('lets custodians seal the place to keys that joined later, never replacing a copy (R5.4)', async () => {
+    const w = await world();
+    const me = await w.person('acct_me', 'Me');
+    const wife = await w.person('acct_wife', 'Wife');
+    const def = placeDefinition({ lat_e6: 41878100, lon_e6: -87629800, radius_m: 250 });
+    const procedure = { format: 'notjustme-procedure/1', id: 'home', require: { person: 'wife' }, place: { strength: 'weak', who: 'requester', weak: weakPlace(def) } };
+    const { id } = await w.createSecret(me, { wife }, { procedure, value: 'v', place: def });
+    const { digest, seals } = (await me.call('GET', `/api/v1/secrets/${id}`)).body.place;
+    // Wife adds a second key; it has no copy until a custodian who can open the place seals one.
+    const added = generateKeyPair();
+    const key = (await wife.call('POST', '/api/v1/me/keys', { body: { public_key: bytesToHex(added.publicKey), label: 'tablet', backup_eligible: true, backup_state: true } })).body;
+    expect(seals[key.key_id]).toBeUndefined();
+    const sealed = sealPlace(added.publicKey, def, { secret: id });
+    const path = `/api/v1/secrets/${id}/place-seals`;
+    expect((await me.call('POST', path, { body: { digest: 'f'.repeat(64), seals: { [key.key_id]: sealed } } })).body.code).toBe('stale_place');
+    expect((await me.call('POST', path, { body: { digest, seals: { [key.key_id]: sealed } } })).body.seals[key.key_id]).toBe(sealed);
+    expect(openPlace(added.secretKey, sealed, { secret: id, weak: procedure.place.weak })).toEqual(def);
+    // A copy is never replaced by someone else; its key's holder may drop it to have it sealed again.
+    const wrong = sealPlace(added.publicKey, placeDefinition({ lat_e6: 0, lon_e6: 0, radius_m: 250 }), { secret: id, weak: procedure.place.weak });
+    expect((await me.call('POST', path, { body: { digest, seals: { [key.key_id]: wrong } } })).body.seals[key.key_id]).toBe(sealed);
+    expect((await me.call('POST', path, { body: { digest, drop: [key.key_id] } })).body.code).toBe('not_your_key');
+    expect((await wife.call('POST', path, { body: { digest, drop: [key.key_id] } })).body.seals[key.key_id]).toBeUndefined();
+    const audit = (await me.call('GET', `/api/v1/secrets/${id}/audit`)).body.entries;
+    expect(audit.filter((e) => e.kind === 'place.sealed').length).toBe(2);
   });
 
   it('releases the place share only through its anchor, after a fresh code from the right person', async () => {

@@ -18,6 +18,7 @@ import { check } from './errors.js';
 import { TYPES, groupOf, pad, people } from './util.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
 import { applying } from './applying.js';
+import { checkSeals, needsSeals, placeAfter, placeView, placing } from './places.js';
 import { releasing } from './releasing.js';
 import { KINDS_BY_TYPE, generationView, inPlace, inPlaceMethods, keptByWitness, signingView } from './in-place.js';
 import { binding, checkFinalLoss, receivingKeys } from './bindings.js';
@@ -89,7 +90,7 @@ export class SecretRecord {
       description: current ? describeProcedure(current.procedure, names) : null,
       my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}` && !meta.disabled_keys?.includes(s.key_id)) : [],
       health: current ? pathHealth(meta, current) : null,
-      handoff: meta.handoff || null, my_duress_alert: await this.duressAlertOf(me),
+      handoff: meta.handoff || null, my_duress_alert: await this.duressAlertOf(me), place: placeView(meta),
     };
   }
 
@@ -240,6 +241,7 @@ export class SecretRecord {
   async commit(meta, version, dealing, peopleKeys, account, reason, auth, { rotation = false } = {}) {
     check(!inPlace(meta) || !keptByWitness(dealing.procedure || {}), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
     const shares = await this.checkDealing(meta, version, dealing, peopleKeys, rotation);
+    placeAfter(meta, dealing.procedure, dealing.place_seals);
     const by = this.personOf(meta, account);
     const signed = versionEvidence({ meta, version, procedure: dealing.procedure, fingerprint: dealing.fingerprint, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) });
     // The witness must hold the version before it exists here, or its share could never be used.
@@ -281,6 +283,8 @@ export class SecretRecord {
       handoff = input.handoff ? checkHandoff({ meta, current: current.procedure, proposed: proposal, handoff: input.handoff, me, now: this.context.now() }) : null;
       proposed = checkProposal({ meta, current: current.procedure, proposed: proposal, witnesses: this.context.witness.list().map((w) => w.id), waits: handoff ? HANDOFF_WAITS : undefined });
       check(!inPlace(meta) || !keptByWitness(proposed.procedure), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
+      // A new weak place comes sealed to the custodians, to be kept once the change applies (R5.4).
+      if (needsSeals(meta, proposed.procedure)) proposed.place_seals = checkSeals(input.place_seals);
     }
     let open = 0;
     for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
@@ -463,4 +467,4 @@ export class SecretRecord {
 }
 
 // Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying, binding, visibility, releasing, inPlaceMethods, fundingMethods, duressMethods);
+Object.assign(SecretRecord.prototype, applying, placing, binding, visibility, releasing, inPlaceMethods, fundingMethods, duressMethods);

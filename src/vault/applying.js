@@ -8,6 +8,7 @@ import { check } from './errors.js';
 import { reshares, reshareVersion } from './changes.js';
 import { groupOf, pad, people } from './util.js';
 import { checkFinalLoss, receivingKeys } from './bindings.js';
+import { placeAfter } from './places.js';
 
 const REKEY_WINDOW_MS = 3600 * 1000;
 /** How long records are kept after a secret is destroyed (P8). */
@@ -52,6 +53,7 @@ export const applying = {
     const keys = { vault: this.context.vault, people: receiving, witnesses: {}, anchors: await this.anchorKeys(meta.owner) };
     const { quorum, ...next } = reshareVersion({ secret: meta.id, version, next: meta.version + 1, procedure: r.proposal.procedure, contributions, vault: this.context.vault, keys, group: groupOf(meta) });
     const reason = `change ${digest} (re-shared)`;
+    placeAfter(meta, next.procedure, r.proposal.place_seals);
     trackHandoff(meta, r);
     await this.storage.put(`v:${pad(meta.version + 1, 6)}`, { version: meta.version + 1, ...next, statement: null, created_at: new Date(this.context.now()).toISOString(), created_by: me, reason });
     // Retire every earlier version's shares, so a removed holder's old share opens nothing.
@@ -78,7 +80,7 @@ export const applying = {
     check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
     check(digestOf(dealing.procedure || {}) === r.request.proposal, 400, 'not_the_proposal', 'The new version must use exactly the procedure that was approved');
     trackHandoff(meta, r);
-    return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `change ${digest}`, auth);
+    return this.commit(meta, meta.version + 1, { ...dealing, place_seals: dealing.place_seals || r.proposal.place_seals }, peopleKeys, account, `change ${digest}`, auth);
   },
 
   /**

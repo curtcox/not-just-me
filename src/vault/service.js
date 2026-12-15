@@ -176,6 +176,10 @@ export const VAULT_HANDLERS = {
   'secret-remove': async ({ auth, params, deps }) => deps.secret(secretId(params)).removeCustodian(auth.account, params.person),
   'secret-consent': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).consentFinalLoss(auth.account, body?.procedure),
   'secret-checkin': async ({ auth, params, deps }) => deps.secret(secretId(params)).checkIn(auth.account),
+  'secret-place-seals': async ({ auth, params, body, deps }) => {
+    const own = (await deps.person(auth.account).profile(auth.account)).keys.map((k) => k.key_id);
+    return deps.secret(secretId(params)).updatePlaceSeals(auth.account, body || {}, own);
+  },
   'secret-anchor': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addAnchor(auth.account, auth.device, body || {}, (await deps.person(auth.account).profile(auth.account)).keys),
   'secret-version': async ({ auth, params, body, deps, env }) => {
     const record = deps.secret(secretId(params));
@@ -183,7 +187,7 @@ export const VAULT_HANDLERS = {
   },
   'secret-generate': async ({ auth, params, body, deps }) => {
     const record = deps.secret(secretId(params));
-    return record.startGeneration(auth.account, body?.procedure, await peopleKeys(deps, await record.accounts(auth.account)));
+    return record.startGeneration(auth.account, body?.procedure, await peopleKeys(deps, await record.accounts(auth.account)), body?.place_seals);
   },
   'secret-generate-part': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addPart(auth.account, body?.part),
   // Documents (spec/inplace.md §5): the record keeps who added what; R2 keeps the ciphertext.

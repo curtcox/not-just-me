@@ -63,13 +63,54 @@ is refused; write `any(all(me, brother), all(wife, me), all(wife, brother))` or
 | `time.not_before`, `time.not_after` | ISO 8601 instants (validity period) | |
 | `place.strength` | `witnessed` (adds a `place-anchor` holder named by `place.anchor`) or `weak` | Anchor or vault |
 | `place.who` | `requester`, `each_approver` or `everyone` (co-presence, flagged by T11 warnings) | |
-| `place.weak` | For `weak`: `{ lat_e6, lon_e6, radius_m }`: the centre in microdegrees (canonical JSON has only integers) and a radius of 50–5000 m, stored encrypted to custodians (R5.4) | Vault |
+| `place.weak` | For `weak`: `{ radius_m, cells }`: a radius of 50–5000 m and 1–512 sorted, distinct cell names (§3.1). No coordinates (R5.4). | Vault |
 | `wait.min_seconds` | 0 – 31,536,000 (one year). Measured from the time witness's timestamp of the request when there is one. | Witness, else vault |
 | `wait.veto` | `any_custodian` (default) or `none` | Vault |
 | `rate` | `{ max: 1–100, per_days: 1–3650 }` | Vault |
 | `liveness` | `{ person, after_days: 1–3650 }`: a dead man's switch. Usable only if that custodian has not checked in for `after_days` (R2.6). The secret's creation counts as a check-in; with no record at all it denies (R2.10). A check-in during a request stops it. | Vault |
 | `purpose` | `required` (default) or `optional` | Vault |
 | `self_approval` | `false` (default, P1) or `true` | Vault |
+
+### 3.1 Private weak places (R5.4, D13)
+
+A weak place's definition is private to the custodians: the vault checks it without learning where
+it is. `packages/core/src/place.js` implements this section.
+
+- **Definition** `{ v: 1, lat_e6, lon_e6, radius_m, salt, lat_step, lon_step }`: the centre in
+  microdegrees, the radius, a random 32-byte salt (hex), and a grid of cells `lat_step` by
+  `lon_step` microdegrees. A new grid's cells are about a quarter of the radius across (`lon_step`
+  is widened by the centre's latitude so cells are roughly square).
+- **Cells.** Cell `(i, j)` holds the points with `floor(lat_e6 / lat_step) = i` and
+  `floor(lon_e6 / lon_step) = j`. Its **name** is the first 16 bytes, in hex, of
+  HMAC-SHA256(salt, `notjustme-place-cell/1|<lat_step>|<lon_step>|<i>|<j>`). The procedure lists the
+  names of the cells whose centres lie within the radius of the centre, and of the centre's own cell,
+  sorted. The area is therefore the circle to within a cell, as squares.
+- **Sealed copies.** Whoever sets the place seals the definition's canonical JSON with HPKE
+  (spec/keys.md) to each custodian key, with info `notjustme-place/1` and aad
+  `<secret id>|<place digest>`, where the place digest is SHA-256 of the canonical JSON of
+  `{ radius_m, cells }`. They travel as `place_seals` (key id to hex) with the first version, a
+  generated key's `POST …/generate`, a change proposal, or a dealing. The vault keeps them per secret
+  under the place digest, keeps them while versions keep the place, replaces them all when the place
+  changes, and drops them when it is removed. It shows every copy to every custodian (each opens only
+  with its key) as `place: { digest, seals }`.
+- **Opening.** A custodian's device opens its own copy and recomputes the cells. It refuses a copy
+  whose cells or radius differ from the procedure's, so nobody can pass off another place. It may keep
+  the definition on the device.
+- **Keys that join later.** Any custodian whose device holds the definition seals it to keys with no
+  copy (`POST /secrets/:id/place-seals { digest, seals }`). The vault never replaces a copy. A key's
+  holder may drop copies sealed to their own keys (`drop: [key_id]`) so they can be sealed again.
+- **Evidence.** A phone sends `notjustme-place/1` with the name of the cell it is in and its
+  accuracy (spec/statements.md). The vault counts a person as there when their latest statement
+  whose accuracy is no worse than the radius names one of the procedure's cells.
+- **Changes.** A change made from a place the proposer has opened keeps its salt and grid (unless the
+  new area would need more than 512 cells), so a smaller area is a subset of the old cells and
+  classifies as strengthening (spec/changes.md). Under a new salt no names are shared, so any change
+  reads as weakening, the safe direction.
+
+**What the vault still learns.** The radius; how many cells; whether two statements name the same
+cell, so it can link visits to the same square; and, with the help of any custodian who reveals the
+salt or a definition, the place itself. A phone that lies about its location defeats a weak place
+as before (D9).
 
 ## 4. Effective holders
 

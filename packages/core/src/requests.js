@@ -47,18 +47,19 @@ export function answersFrom(statements) {
 }
 
 /**
- * Weak place evidence from location statements: each person's latest location whose accuracy is no
- * worse than the place's radius. A blurrier fix proves nothing.
+ * Weak place evidence from location statements: the cell (spec/procedure.md §3.1) each person's
+ * latest location is in, when its accuracy is no worse than the place's radius. A blurrier fix
+ * proves nothing.
  * @param {any} procedure
  * @param {any[]} statements accepted payloads
- * @returns {Record<string, {lat: number, lon: number}>}
+ * @returns {Record<string, string>} person -> cell name
  */
-export function locationsFrom(procedure, statements) {
+export function cellsFrom(procedure, statements) {
   const radius = procedure.place?.weak?.radius_m;
   const out = {};
   if (!radius) return out;
   for (const s of [...statements].sort((a, b) => a.iat - b.iat)) {
-    if (s.typ === 'notjustme-place/1' && s.accuracy_m <= radius) out[s.person] = { lat: s.lat_e6 / 1e6, lon: s.lon_e6 / 1e6 };
+    if (s.typ === 'notjustme-place/1' && s.accuracy_m <= radius) out[s.person] = s.cell;
   }
   return out;
 }
@@ -67,13 +68,13 @@ export function locationsFrom(procedure, statements) {
  * The state of a request.
  * @param {{procedure: any, request: any, statements: any[], now: number, uses?: string[], place?: any, released?: boolean, cancelled?: boolean, ttl_seconds?: number, names?: Record<string, string>, last_seen?: Record<string, string>}} input
  *   now in seconds; `place` is {anchor: true} once the place's anchor released its share; weak
- *   locations come from the statements. `released` and `cancelled` are the vault's own recorded events
+ *   cells come from the statements. `released` and `cancelled` are the vault's own recorded events
  * @returns {{state: 'open' | 'ready' | 'released' | 'rehearsed' | 'denied' | 'vetoed' | 'expired' | 'cancelled', expires_at: number, failures: any[], approved: string[]}}
  */
 export function requestState({ procedure, request, statements, now, uses, place, released, cancelled, ttl_seconds, names, last_seen }) {
   const expires_at = expiresAt(procedure, request, { ttl_seconds });
   const { approvals, vetoes } = answersFrom(statements);
-  const evidence = { now: iso(now), opened_at: iso(request.opened_at), requester: request.requester, purpose: request.purpose, approvals, vetoes, uses, place: { ...place, locations: locationsFrom(procedure, statements) }, names, last_seen };
+  const evidence = { now: iso(now), opened_at: iso(request.opened_at), requester: request.requester, purpose: request.purpose, approvals, vetoes, uses, place: { ...place, cells: cellsFrom(procedure, statements) }, names, last_seen };
   const result = evaluateRequest(procedure, evidence);
   const out = (state) => ({ state, expires_at, failures: result.failures, approved: result.approved });
   if (released) return out(request.kind === 'drill' ? 'rehearsed' : 'released');

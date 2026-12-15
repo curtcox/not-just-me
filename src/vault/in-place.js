@@ -17,6 +17,7 @@ import { actorOf } from './visibility.js';
 import { receivingKeys } from './bindings.js';
 import { groupOf, people } from './util.js';
 import { keyFor } from './vault-key.js';
+import { checkSeals, needsSeals, placeAfter } from './places.js';
 
 /** The requests each type of secret allows. A key used in place is never revealed or rotated. */
 export const KINDS_BY_TYPE = {
@@ -70,8 +71,9 @@ export const inPlaceMethods = {
    * @param {string} account the owner
    * @param {any} procedure
    * @param {Record<string, any[]>} peopleKeys
+   * @param {any} [placeSeals] a weak place sealed to the custodians (R5.4)
    */
-  async startGeneration(account, procedure, peopleKeys) {
+  async startGeneration(account, procedure, peopleKeys, placeSeals) {
     const meta = await this.meta();
     check(meta.owner === account, 403, 'owner_only', 'Only the owner starts generating the key');
     check(meta.status === 'draft' && !meta.generating, 409, 'not_draft', 'The key is generated once, before the first version');
@@ -80,7 +82,7 @@ export const inPlaceMethods = {
     check(!keptByWitness(procedure), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
     const receiving = receivingKeys(peopleKeys, null, this.context.now(), meta.key_announced);
     const keys = { vault: { key_id: this.context.vault.key_id, public_key: this.context.vault.public_key }, people: receiving, witnesses: {}, anchors: {} };
-    meta.generating = { procedure, keys, people: people(procedure), contributed: [], started_at: new Date(this.context.now()).toISOString() };
+    meta.generating = { procedure, keys, people: people(procedure), contributed: [], started_at: new Date(this.context.now()).toISOString(), ...(needsSeals(meta, procedure) ? { place_seals: checkSeals(placeSeals) } : {}) };
     await this.log(meta, 'key.generation_started', { people: meta.generating.people });
     await this.storage.put('meta', meta);
     return this.view(account);
@@ -132,6 +134,7 @@ export const inPlaceMethods = {
     });
     await this.storage.put('v:000001', { version: 1, procedure: g.procedure, ciphertext: null, shares, commitments: combined.commitments, fingerprint: null, statement: null, created_at: new Date(this.context.now()).toISOString(), created_by: 'generated', reason: 'generated' });
     for (const p of g.people) await this.storage.delete(`g:${p}`);
+    placeAfter(meta, g.procedure, g.place_seals);
     delete meta.generating;
     meta.version = 1;
     meta.status = 'active';

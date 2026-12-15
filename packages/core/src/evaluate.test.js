@@ -109,12 +109,14 @@ describe('evaluateRequest', () => {
   });
 
   it('checks weak place evidence for the right people', () => {
-    const weak = { ...OWNER, place: { strength: 'weak', who: 'everyone', weak: { lat_e6: 41880000, lon_e6: -87630000, radius_m: 200 } } };
-    const near = { lat: 41.8805, lon: -87.6305 };
-    const locations = { me: near, wife: near, brother: { lat: 41.95, lon: -87.63 } };
-    const result = evaluateRequest(weak, ok({ place: { locations } }));
+    // Cells are named by keyed hashes (spec/procedure.md §3.1); the evaluator only checks membership.
+    const [inside, other, away] = ['a', 'b', 'c'].map((x) => x.repeat(32));
+    const weak = { ...OWNER, place: { strength: 'weak', who: 'everyone', weak: { radius_m: 200, cells: [inside, other] } } };
+    const cells = { me: inside, wife: other, brother: away };
+    const result = evaluateRequest(weak, ok({ place: { cells } }));
     expect(result.failures).toEqual([{ requirement: 'place', code: 'not_at_place', message: 'Not at the chosen place: brother' }]);
-    expect(evaluateRequest(weak, ok({ place: { locations: { ...locations, brother: near } } })).ok).toBe(true);
+    expect(evaluateRequest(weak, ok({ place: { cells: { ...cells, brother: inside } } })).ok).toBe(true);
+    expect(evaluateRequest(weak, ok({ place: { cells: { me: inside, wife: inside } } })).ok).toBe(false);
   });
 
   it('gives the same result for the same evidence', () => {

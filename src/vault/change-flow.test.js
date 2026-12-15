@@ -3,6 +3,7 @@
 // no wait. Real DBA credentials from a fake issuer, records over memory storage.
 import { describe, expect, it } from 'vitest';
 import { world } from '../../test-utils/vault-world.js';
+import { cellAt, openPlace, placeDefinition, weakPlace } from '../../packages/core/src/place.js';
 
 const DAY = 86400e3;
 const people = (...ids) => ids.map((person) => ({ person }));
@@ -23,6 +24,43 @@ describe('procedure changes', () => {
     const opened = await w.openRequest(w.p.wife, w.id);
     await w.approve(w.p.brother, w.id, opened.body.digest);
     expect((await w.view(opened.body.digest)).failures).toContainEqual(expect.objectContaining({ requirement: 'people' }));
+  });
+
+  it('moves to a smaller private place with its sealed copies, as a strengthening (R5.4)', async () => {
+    const w = await world();
+    const two = { threshold: 2, of: people('me', 'wife', 'brother') };
+    const old = placeDefinition({ lat_e6: 41878100, lon_e6: -87629800, radius_m: 1000 });
+    const first = proc(two, { place: { strength: 'weak', who: 'requester', weak: weakPlace(old) } });
+    const add = await w.proposeChange(w.p.me, w.id, first, { place: old });
+    expect(add.body.proposal.class).toBe('strengthening');
+    await w.approve(w.p.wife, w.id, add.body.digest);
+    const added = await w.reshare(w.p.me, w.id, add);
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    const before = (await w.p.wife.call('GET', `/api/v1/secrets/${w.id}`)).body.place;
+    // The proposer keeps the old salt and grid, so the smaller circle's cells are among the old ones.
+    const smaller = placeDefinition({ lat_e6: 41878100, lon_e6: -87629800, radius_m: 400 }, { like: old });
+    const next = proc(two, { place: { strength: 'weak', who: 'requester', weak: weakPlace(smaller) } });
+    expect((await w.proposeChange(w.p.me, w.id, next)).body.code).toBe('bad_place_seals');
+    const change = await w.proposeChange(w.p.me, w.id, next, { place: smaller });
+    expect(change.body.proposal).toMatchObject({ class: 'strengthening', strengthens: expect.arrayContaining(['the place area is smaller']) });
+    expect(JSON.stringify(change.body)).not.toContain('place_seals');
+    await w.approve(w.p.wife, w.id, change.body.digest);
+    // Changes are judged under the procedure in force, so the proposer shows they are at the place.
+    const here = { lat: 41.8782, lon: -87.6297 };
+    await w.statement(w.p.me, w.id, change.body.digest, { typ: 'notjustme-place/1', person: 'me', cell: cellAt(old, here), accuracy_m: 20 });
+    const moved = await w.reshare(w.p.me, w.id, change);
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const after = (await w.p.wife.call('GET', `/api/v1/secrets/${w.id}`)).body;
+    expect(after.place.digest).not.toBe(before.digest);
+    expect(openPlace(w.p.wife.leaf.secretKey, after.place.seals[w.p.wife.keyId], { secret: w.id, weak: after.procedure.place.weak })).toEqual(smaller);
+    // Removing the place drops the sealed copies.
+    const none = await w.proposeChange(w.p.me, w.id, proc(two));
+    await w.approve(w.p.wife, w.id, none.body.digest);
+    await w.later(7 * DAY + 60e3);
+    await w.statement(w.p.me, w.id, none.body.digest, { typ: 'notjustme-place/1', person: 'me', cell: cellAt(smaller, here), accuracy_m: 20 });
+    const removed = await w.reshare(w.p.me, w.id, none);
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+    expect((await w.p.wife.call('GET', `/api/v1/secrets/${w.id}`)).body.place).toBeNull();
   });
 
   it('holds a weakening for 7 announced days, during which anyone can veto it', async () => {

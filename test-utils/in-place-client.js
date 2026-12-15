@@ -3,6 +3,7 @@
  * a key by dealing, importing or generating it, decrypt with partial decryptions, sign in two rounds,
  * and add and open documents. The web app performs the same steps.
  */
+import { sealPlaceTo } from '../packages/core/src/place.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { gcm } from '@noble/ciphers/aes.js';
 import { generateKeyPair } from '../packages/core/src/hpke.js';
@@ -28,7 +29,7 @@ export function inPlaceClient(c) {
    * @param {Record<string, any>} others id -> person
    * @param {{type: string, procedure: any, mode?: string, scalar?: bigint, label?: string}} options
    */
-  async function createKey(owner, others, { type, procedure, mode = 'generate', scalar, label = 'Family key' }) {
+  async function createKey(owner, others, { type, procedure, mode = 'generate', scalar, label = 'Family key', place }) {
     const created = await owner.call('POST', '/api/v1/secrets', { body: { label, person: 'me', type } });
     if (created.status !== 200) throw new Error(JSON.stringify(created.body));
     const { id } = created.body;
@@ -41,7 +42,8 @@ export function inPlaceClient(c) {
       const dealt = deal({ secret: id, version: 1, procedure, value: new Uint8Array(0), keys, group: groupOf(type), ...(scalar ? { dataKey: scalar } : {}) });
       return { id, committed: await owner.call('POST', `/api/v1/secrets/${id}/versions`, { body: { procedure, ...dealt } }) };
     }
-    const started = await owner.call('POST', `/api/v1/secrets/${id}/generate`, { body: { procedure } });
+    const seals = place ? { place_seals: sealPlaceTo((await get(owner, `/api/v1/secrets/${id}/keys`)).people, place, { secret: id }) } : {};
+    const started = await owner.call('POST', `/api/v1/secrets/${id}/generate`, { body: { procedure, ...seals } });
     if (started.status !== 200) return { id, committed: started };
     let last = started;
     for (const [personId, who] of [['me', owner], ...Object.entries(others)]) {

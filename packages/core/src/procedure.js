@@ -2,6 +2,7 @@
  * Procedure documents (spec/procedure.md): validation, the effective holder tree, and the plain
  * language summary. Pure functions with no I/O, shared by the Worker, the witness and clients.
  */
+import { MAX_CELLS, isWeakPlace } from './place.js';
 
 export const FORMAT = 'notjustme-procedure/1';
 export const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -18,13 +19,6 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** @typedef {{path: string, code: string, message: string}} Problem */
 /** @typedef {{type: 'threshold', k: number, factors?: boolean, children: Node[]} | {type: 'leaf', holder: string, key: string}} Node */
-
-/**
- * The centre of a weak place in degrees (the procedure keeps microdegrees: canonical JSON has only
- * integers).
- * @param {{lat_e6: number, lon_e6: number}} weak
- */
-export const placeCentre = (weak) => ({ lat: weak.lat_e6 / 1e6, lon: weak.lon_e6 / 1e6 });
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -109,10 +103,8 @@ function checkPlace(place, problems) {
     if (!ID.test(place.anchor ?? '')) fail('.anchor', 'invalid_id', 'a witnessed place names its anchor');
     if (place.weak !== undefined) fail('.weak', 'unknown_member', 'weak applies only to strength weak');
   } else if (place.strength === 'weak') {
-    const w = place.weak;
     if (place.anchor !== undefined) fail('.anchor', 'unknown_member', 'anchor applies only to strength witnessed');
-    const ok = isObject(w) && Object.keys(w).sort().join() === 'lat_e6,lon_e6,radius_m' && [w.lat_e6, w.lon_e6, w.radius_m].every(Number.isSafeInteger) && Math.abs(w.lat_e6) <= 90e6 && Math.abs(w.lon_e6) <= 180e6 && w.radius_m >= 50 && w.radius_m <= 5000;
-    if (!ok) fail('.weak', 'invalid_place', 'weak is { lat_e6, lon_e6, radius_m }: microdegrees and a radius of 50–5000 m');
+    if (!isWeakPlace(place.weak)) fail('.weak', 'invalid_place', `weak is { radius_m, cells }: a radius of 50–5000 m and 1–${MAX_CELLS} sorted cell names (packages/core/src/place.js)`);
   } else fail('.strength', 'invalid_value', 'strength must be witnessed or weak');
 }
 

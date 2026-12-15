@@ -54,7 +54,7 @@ call's own credential. Every payload has:
 | `notjustme-withdraw/1` | `person` | Cancels that person's earlier answers until they answer again (R3.7) |
 | `notjustme-veto/1` | `person` | Stops the request during its wait (D10, R2.11) |
 | `notjustme-version/1` | `person` | Signs a version document; `request` is its digest, not a request's (spec/witness.md §1) |
-| `notjustme-place/1` | `person`, `lat_e6`, `lon_e6`, `accuracy_m` | Weak place evidence: where the person's phone says it is, in microdegrees and whole metres. It counts only if `accuracy_m` is no more than the place's radius. Shown as weak: a phone can be made to lie (R5.2) |
+| `notjustme-place/1` | `person`, `cell`, `accuracy_m` | Weak place evidence: the name of the cell the person's phone says it is in (32 hex digits, spec/procedure.md §3.1), and its accuracy in whole metres. It counts only if `accuracy_m` is no more than the place's radius. No coordinates (R5.4). Shown as weak: a phone can be made to lie (R5.2) |
 | `notjustme-release/1` | `holder`, `wrapped` | A holder's leaf share, re-wrapped to `E` with the digest as AAD (spec/keys.md §3) |
 
 Changes to procedures use the same envelope, with `request` set to the digest of the change

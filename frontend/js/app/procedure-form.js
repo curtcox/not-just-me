@@ -4,6 +4,7 @@
  */
 import { describeProcedure, validateProcedure } from '/lib/packages/core/procedure.js';
 import { classifyChange, requiredWaitDays } from '/lib/packages/core/changes.js';
+import { placeDefinition, weakPlace } from '/lib/packages/core/place.js';
 import { h } from './dom.js';
 
 const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
@@ -11,7 +12,7 @@ const WAITS = [[0, 'No wait'], [3600, '1 hour'], [86400, '1 day'], [3 * 86400, '
 
 /**
  * The procedure a builder form describes.
- * @param {{people: string[], rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, anchor?: string, lat_e6?: number, lon_e6?: number, radius_m?: number} | null, liveness?: {person: string, after_days: number} | null}} form
+ * @param {{people: string[], rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, anchor?: string, weak?: {radius_m: number, cells: string[]}} | null, liveness?: {person: string, after_days: number} | null}} form
  */
 export function buildProcedure({ people, rule, k, selfApproval, time, wait, place, liveness }) {
   const of = people.map((person) => ({ person }));
@@ -21,7 +22,7 @@ export function buildProcedure({ people, rule, k, selfApproval, time, wait, plac
     ...(time ? { time: { witness: time.witness, tz: time.tz, windows: [{ days: time.days, from: time.from, to: time.to }] } } : {}),
     ...(wait ? { wait: { min_seconds: wait, veto: 'any_custodian' } } : {}),
     ...(place?.anchor ? { place: { strength: 'witnessed', anchor: place.anchor, who: place.who } } : {}),
-    ...(place && !place.anchor ? { place: { strength: 'weak', who: place.who, weak: { lat_e6: place.lat_e6, lon_e6: place.lon_e6, radius_m: place.radius_m } } } : {}),
+    ...(place && !place.anchor ? { place: { strength: 'weak', who: place.who, weak: place.weak } } : {}),
     ...(liveness ? { liveness } : {}),
     ...(selfApproval ? { self_approval: true } : {}),
   };
@@ -43,37 +44,71 @@ export function formOf(p) {
     selfApproval: !!p.self_approval,
     time: p.time ? { witness: p.time.witness, tz: p.time.tz, ...p.time.windows[0] } : null,
     wait: p.wait?.min_seconds || 0,
-    place: p.place ? { who: p.place.who, anchor: p.place.anchor, ...(p.place.weak || {}) } : null,
+    place: p.place ? { who: p.place.who, anchor: p.place.anchor, weak: p.place.weak } : null,
     liveness: p.liveness || null,
   };
 }
 
-/** A place: seen by a paired anchor, or (weak) here, by this phone's location, within a radius. */
-function placeControls(update, anchors, initial) {
+/**
+ * A place: seen by a paired anchor, or (weak) here, by this phone's location, within a radius. A
+ * weak place leaves this device only as salted cells (spec/procedure.md §3.1); `definition` is what
+ * gets sealed to the custodians. A change starts from the place in force, and keeps its salt and grid
+ * once `opened` gives its definition, so a smaller area reads as strengthening.
+ * @param {() => void} update
+ * @param {any[]} anchors
+ * @param {any} initial the form's place, if any
+ * @param {() => Promise<any>} [opened] the definition of the place in force (may ask for a key)
+ */
+function placeControls(update, anchors, initial, opened) {
   const on = h('input#place-on', { type: 'checkbox', checked: !!initial });
   const how = h('select#place-how', { 'aria-label': 'How the place is checked' }, anchors.map((a) => h('option', { value: `anchor:${a.id}`, selected: initial?.anchor === a.id }, `Seen by the anchor at ${a.name}`)), h('option', { value: 'weak', selected: !!initial && !initial.anchor }, "By each phone's location (weak)"));
-  const radius = h('select#place-radius', { 'aria-label': 'How near' }, [[100, '100 m'], [250, '250 m'], [1000, '1 km'], [5000, '5 km']].map(([m, label]) => h('option', { value: m, selected: m === (initial?.radius_m || 250) }, label)));
+  const radius = h('select#place-radius', { 'aria-label': 'How near' }, [[100, '100 m'], [250, '250 m'], [1000, '1 km'], [5000, '5 km']].map(([m, label]) => h('option', { value: m, selected: m === (initial?.weak?.radius_m || 250) }, label)));
   const who = h('select#place-who', { 'aria-label': 'Who must be there' }, [['requester', 'The person asking'], ['each_approver', 'Each person approving'], ['everyone', 'Everyone involved']].map(([v, label]) => h('option', { value: v, selected: initial?.who === v }, label)));
-  const status = h('span.small', null, initial?.lat_e6 !== undefined ? ' Using the place chosen before.' : '');
-  let centre = initial?.lat_e6 !== undefined ? { lat_e6: initial.lat_e6, lon_e6: initial.lon_e6 } : null;
-  const here = h('button', { type: 'button', onclick: () => navigator.geolocation.getCurrentPosition((p) => {
-    centre = { lat_e6: Math.round(p.coords.latitude * 1e6), lon_e6: Math.round(p.coords.longitude * 1e6) };
-    status.textContent = ` Using where you are now (within about ${Math.round(p.coords.accuracy)} m).`;
+  const status = h('span.small', null, initial?.weak ? ' Using the place chosen before.' : '');
+  let centre = null;
+  let base = null; // the definition of the place in force, once opened
+  const made = new Map(); // one definition (and salt) per centre and radius, so the preview and the seal agree
+  const definition = () => {
+    const at = centre || base;
+    if (!at) return null;
+    const key = `${at.lat_e6}|${at.lon_e6}|${radius.value}`;
+    if (!made.has(key)) made.set(key, placeDefinition({ lat_e6: at.lat_e6, lon_e6: at.lon_e6, radius_m: Number(radius.value) }, { like: base }));
+    return made.get(key);
+  };
+  const openBase = async () => {
+    if (base || !initial?.weak || !opened) return;
+    base = await opened().catch(() => null);
+  };
+  const here = h('button', { type: 'button', onclick: async () => {
+    await openBase();
+    navigator.geolocation.getCurrentPosition((p) => {
+      centre = { lat_e6: Math.round(p.coords.latitude * 1e6), lon_e6: Math.round(p.coords.longitude * 1e6) };
+      status.textContent = ` Using where you are now (within about ${Math.round(p.coords.accuracy)} m).`;
+      update();
+    }, (e) => { status.textContent = ` No location: ${e.message}`; }, { enableHighAccuracy: true, timeout: 20000 });
+  } }, 'Use where I am now');
+  radius.addEventListener('input', async () => {
+    await openBase();
+    if (!centre && !base && initial?.weak) status.textContent = ' Choose the place again to change how near.';
     update();
-  }, (e) => { status.textContent = ` No location: ${e.message}`; }, { enableHighAccuracy: true, timeout: 20000 }) }, 'Use where I am now');
+  });
   const weakBox = h('div', null, here, status, h('div', null, ' within ', radius));
   const sync = () => (weakBox.hidden = how.value !== 'weak');
   how.addEventListener('input', sync);
   sync();
   const box = h('div#place-box', { hidden: !initial }, how, ' ', who, weakBox,
-    h('p.small', null, "A phone's location is weak evidence: it relies on the phone's own report, which can be faked. An anchor, a device kept at the place that shows codes, is stronger: pair one above."));
+    h('p.small', null, "A phone's location is weak evidence: it relies on the phone's own report, which can be faked. An anchor, a device kept at the place that shows codes, is stronger: pair one above. The place itself is sealed to the people involved; the vault sees only scrambled map squares."));
   on.addEventListener('input', () => (box.hidden = !on.checked));
   return {
     inputs: [on, how, radius, who],
     value: () => {
       if (!on.checked) return { place: null };
       if (how.value.startsWith('anchor:')) return { place: { who: who.value, anchor: how.value.slice(7) } };
-      return { place: centre ? { who: who.value, ...centre, radius_m: Number(radius.value) } : null };
+      const d = definition();
+      if (d) return { place: { who: who.value, weak: weakPlace(d), definition: d } };
+      // Unchanged, and not opened on this device: the place in force, as it is.
+      if (initial?.weak && Number(radius.value) === initial.weak.radius_m) return { place: { who: who.value, weak: initial.weak } };
+      return { place: null };
     },
     nodes: [h('h3', null, 'Where may it be used?'), h('label.check', { for: 'place-on' }, on, ' Only near a chosen place'), box],
   };
@@ -141,13 +176,14 @@ function changeLines(before, after, names) {
  * @param {any} secret the secret, with its custodians and anchors
  * @param {string | undefined} witness the time witness to offer for new time rules
  * @param {any} [before] the procedure in force, for a change; the form starts from it
- * @returns {{nodes: any[], current: () => any}}
+ * @param {{openPlace?: () => Promise<any>}} [options] openPlace: the definition of the weak place in force
+ * @returns {{nodes: any[], current: () => any, placeDefinition: () => any}}
  */
-export function procedureForm(secret, witness, before) {
+export function procedureForm(secret, witness, before, { openPlace } = {}) {
   const initial = formOf(before) || {};
   const joined = secret.custodians.filter((c) => c.joined && c.role !== 'observer');
   const timing = timeControls(witness, initial.time, initial.wait || 0);
-  const placing = placeControls(() => update(), secret.anchors || [], initial.place);
+  const placing = placeControls(() => update(), secret.anchors || [], initial.place, openPlace);
   const living = livenessControls(joined, initial.liveness);
   const boxes = joined.map((c) => h('input', { type: 'checkbox', value: c.id, checked: initial.people ? initial.people.includes(c.id) : true, id: `p-${c.id}` }));
   const rule = h('select#rule', null, [['all', 'All of them'], ['threshold', 'At least…'], ['any', 'Any one of them']].map(([v, label]) => h('option', { value: v, selected: initial.rule === v }, label)));
@@ -169,6 +205,8 @@ export function procedureForm(secret, witness, before) {
   update();
   return {
     current,
+    /** A new weak place's definition, to seal to the custodians; null when there is none. */
+    placeDefinition: () => placing.value().place?.definition || null,
     nodes: [
       h('h3', null, 'Who must approve each use?'),
       h('fieldset', null, h('legend', null, 'People'), joined.map((c, i) => h('label.check', { for: `p-${c.id}` }, boxes[i], ` ${c.name}`))),

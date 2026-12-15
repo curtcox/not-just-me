@@ -5,7 +5,7 @@
  * both strengthens and weakens, it is weakening. When the classifier cannot decide, it says weakening:
  * the safe direction.
  */
-import { effectiveTree, placeCentre, DAYS } from './procedure.js';
+import { effectiveTree, DAYS } from './procedure.js';
 import { satisfiedBy, leaves } from './sharing.js';
 
 /** Above this many distinct holders, `require` trees are compared structurally, not by enumeration. */
@@ -123,12 +123,6 @@ function compareTime(before, after, change) {
   if (na(b) < na(a)) change.strengthen('not_after is earlier');
 }
 
-const distanceMetres = (p, q) => {
-  const rad = Math.PI / 180;
-  const h = Math.sin(((q.lat - p.lat) * rad) / 2) ** 2 + Math.cos(p.lat * rad) * Math.cos(q.lat * rad) * Math.sin(((q.lon - p.lon) * rad) / 2) ** 2;
-  return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
-};
-
 function comparePlace(before, after, change) {
   const a = before.place;
   const b = after.place;
@@ -146,12 +140,15 @@ function comparePlace(before, after, change) {
   }
   if (a.strength === 'witnessed' && a.anchor !== b.anchor) change.weaken(`the place anchor changes from ${a.anchor} to ${b.anchor}`);
   if (a.strength === 'weak') {
-    // The new circle must lie inside the old one to be no weaker.
-    const apart = distanceMetres(placeCentre(a.weak), placeCentre(b.weak));
-    const outside = apart + b.weak.radius_m > a.weak.radius_m;
-    const inside = apart + a.weak.radius_m > b.weak.radius_m;
-    if (outside) change.weaken('the place area allows new locations');
-    if (inside && !outside && (b.weak.radius_m < a.weak.radius_m || apart > 0)) change.strengthen('the place area is smaller');
+    // Places are cells under a salt the vault does not hold (spec/procedure.md §3.1). A change that
+    // keeps the salt and grid names the same cells the same way, so the new area is no wider exactly
+    // when its cells are among the old ones. Cells under a new salt share no names, so they read as
+    // new locations: weakening, the safe direction.
+    const old = new Set(a.weak.cells);
+    if (b.weak.cells.some((c) => !old.has(c))) change.weaken('the place area allows new locations');
+    else if (b.weak.cells.length < a.weak.cells.length) change.strengthen('the place area is smaller');
+    if (b.weak.radius_m > a.weak.radius_m) change.weaken('a blurrier phone location is accepted');
+    if (b.weak.radius_m < a.weak.radius_m) change.strengthen('a phone location must be more precise');
   }
 }
 

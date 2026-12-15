@@ -1114,9 +1114,59 @@
           "strength": "weak",
           "who": "requester",
           "weak": {
-            "lat_e6": 41878100,
-            "lon_e6": -87629800,
-            "radius_m": 200
+            "radius_m": 200,
+            "cells": [
+              "0aaef88182981ab2ea64addf4063fbd5",
+              "12bcbff067b007b361c60e9aa5d28469",
+              "1752747cde2d272317e40c777a793d1a",
+              "1a8e59ff1054f0353e91de2dcfd17538",
+              "1daa0df93e41f184f79f75745f118863",
+              "1f36dcca6f3d2324526782e80c92e2aa",
+              "24d112e63be954e8ddde64da5cc37bb1",
+              "262808a7b1363341afce449f5d29ddcd",
+              "3500cb0b099323b18e5b93678733bc66",
+              "3603c4e526df828a50de53f2d4cf8edd",
+              "3dab2ff6b783de4a68344649837b333d",
+              "3edc9acea1ea7e49817660398c5590e5",
+              "4163195d5c1130308388324354e31418",
+              "43ca9d8e23495b0e8f2dec5e4fd1fb27",
+              "47529fffbbf60bd2839e1b017611c721",
+              "48897efe658ca91b44193720c8e72133",
+              "4bb63d33f8ebb22876731c9ad62b7628",
+              "55d9f812a7e38fd154b77aacbaab8cd5",
+              "5a7867244014b3be3640288e2b341b28",
+              "5d2dbe0420b7fca8b09fdc2993c1ede5",
+              "6937235d86b353b93582d4fcba0dd669",
+              "6c37b50204b55a49d55363edeec16c93",
+              "6d2afc1ae49841362f77ce887b295ae8",
+              "7048cd4d63b76865d3c2fd73a116c7fc",
+              "72759803ec9bbec82f6a5d1134a950da",
+              "72ce281cd29495280631bca5df8b120c",
+              "763c7a38288445642b7a517a95fcacb8",
+              "7ebd475c46af556751bb156f2a07b65b",
+              "82e03714ceb97277177218b5e2472c28",
+              "8389fbe76fa97d942859134dd2b2c7d1",
+              "85df5e6c9095d223e578ab04e435da64",
+              "8b42c109997e55ec892c9b99f423662c",
+              "9463be1516844e298a20a4fcb20ccdc9",
+              "9bcd94c6ce1073f2ea837a4a4518e982",
+              "9cbeaa793ad35e3b54d6cdc930aee12f",
+              "9d2e78bc6d75db5009a1ecbe2590dd30",
+              "a74538968fd6b5df6d3d5d70671d2ef0",
+              "a8187e92ab1aa740511364c5cacca2c9",
+              "b5bf7a7481123be6a24efce00953155d",
+              "b6f0afcdcb90597ae31e05cfb63899cb",
+              "b7cc7c69ce1c8d40997b6fef710f91a5",
+              "bb6cd61f74f50b38238d418917de1910",
+              "c7a8637f52ef096ebafbfb824775b9bf",
+              "d109538887df6fad5549c8b1b8a4a054",
+              "da530393eee52c4b35c64f25bac105fe",
+              "dcdbceb8f1b4719548196708c89ab216",
+              "ec048d1a1eb29292c0495bbac77df247",
+              "ede17ccede9f0d5d75ce7e5f64ac1404",
+              "f07e634f9dd7d7b312172f9a907a914b",
+              "f0969d5c95411387b9a5a11dc19f41a0"
+            ]
           }
         }
       },
@@ -1138,11 +1188,8 @@
           }
         ],
         "place": {
-          "locations": {
-            "me": {
-              "lat": 41.8789,
-              "lon": -87.6299
-            }
+          "cells": {
+            "me": "763c7a38288445642b7a517a95fcacb8"
           }
         }
       },
@@ -1172,9 +1219,59 @@
           "strength": "weak",
           "who": "each_approver",
           "weak": {
-            "lat_e6": 41878100,
-            "lon_e6": -87629800,
-            "radius_m": 200
+            "radius_m": 200,
+            "cells": [
+              "0aaef88182981ab2ea64addf4063fbd5",
+              "12bcbff067b007b361c60e9aa5d28469",
+              "1752747cde2d272317e40c777a793d1a",
+              "1a8e59ff1054f0353e91de2dcfd17538",
+              "1daa0df93e41f184f79f75745f118863",
+              "1f36dcca6f3d2324526782e80c92e2aa",
+              "24d112e63be954e8ddde64da5cc37bb1",
+              "262808a7b1363341afce449f5d29ddcd",
+              "3500cb0b099323b18e5b93678733bc66",
+              "3603c4e526df828a50de53f2d4cf8edd",
+              "3dab2ff6b783de4a68344649837b333d",
+              "3edc9acea1ea7e49817660398c5590e5",
+              "4163195d5c1130308388324354e31418",
+              "43ca9d8e23495b0e8f2dec5e4fd1fb27",
+              "47529fffbbf60bd2839e1b017611c721",
+              "48897efe658ca91b44193720c8e72133",
+              "4bb63d33f8ebb22876731c9ad62b7628",
+              "55d9f812a7e38fd154b77aacbaab8cd5",
+              "5a7867244014b3be3640288e2b341b28",
+              "5d2dbe0420b7fca8b09fdc2993c1ede5",
+              "6937235d86b353b93582d4fcba0dd669",
+              "6c37b50204b55a49d55363edeec16c93",
+              "6d2afc1ae49841362f77ce887b295ae8",
+              "7048cd4d63b76865d3c2fd73a116c7fc",
+              "72759803ec9bbec82f6a5d1134a950da",
+              "72ce281cd29495280631bca5df8b120c",
+              "763c7a38288445642b7a517a95fcacb8",
+              "7ebd475c46af556751bb156f2a07b65b",
+              "82e03714ceb97277177218b5e2472c28",
+              "8389fbe76fa97d942859134dd2b2c7d1",
+              "85df5e6c9095d223e578ab04e435da64",
+              "8b42c109997e55ec892c9b99f423662c",
+              "9463be1516844e298a20a4fcb20ccdc9",
+              "9bcd94c6ce1073f2ea837a4a4518e982",
+              "9cbeaa793ad35e3b54d6cdc930aee12f",
+              "9d2e78bc6d75db5009a1ecbe2590dd30",
+              "a74538968fd6b5df6d3d5d70671d2ef0",
+              "a8187e92ab1aa740511364c5cacca2c9",
+              "b5bf7a7481123be6a24efce00953155d",
+              "b6f0afcdcb90597ae31e05cfb63899cb",
+              "b7cc7c69ce1c8d40997b6fef710f91a5",
+              "bb6cd61f74f50b38238d418917de1910",
+              "c7a8637f52ef096ebafbfb824775b9bf",
+              "d109538887df6fad5549c8b1b8a4a054",
+              "da530393eee52c4b35c64f25bac105fe",
+              "dcdbceb8f1b4719548196708c89ab216",
+              "ec048d1a1eb29292c0495bbac77df247",
+              "ede17ccede9f0d5d75ce7e5f64ac1404",
+              "f07e634f9dd7d7b312172f9a907a914b",
+              "f0969d5c95411387b9a5a11dc19f41a0"
+            ]
           }
         }
       },
@@ -1196,15 +1293,9 @@
           }
         ],
         "place": {
-          "locations": {
-            "wife": {
-              "lat": 41.8789,
-              "lon": -87.6299
-            },
-            "brother": {
-              "lat": 41.9,
-              "lon": -87.6299
-            }
+          "cells": {
+            "wife": "763c7a38288445642b7a517a95fcacb8",
+            "brother": "1bcd1380f2a57dde74b6aba477ff7a48"
           }
         }
       },

@@ -10,6 +10,7 @@ import { saveRequestKey } from './store.js';
 import { act, route } from './main.js';
 import { pairForm } from './anchor-view.js';
 import { procedureForm } from './procedure-form.js';
+import { healPlace, placeOf, sealsFor } from './place.js';
 import { generationBlock, keyBuilder, keySections } from './key-view.js';
 import { activitySection } from './activity-view.js';
 import { duressChooser, handoffBlock } from './roles-view.js';
@@ -42,9 +43,11 @@ function builder(secret, witness) {
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
     await act('Locking the secret', async () => {
+      const definition = form.placeDefinition();
+      const placeSeals = definition ? await sealsFor(secret.id, definition) : undefined;
       const bytes = new TextEncoder().encode(value.value);
       value.value = '';
-      await commitVersion(`/secrets/${secret.id}/versions`, { secret: secret.id, version: 1, procedure: form.current(), value: bytes, person: secret.me });
+      await commitVersion(`/secrets/${secret.id}/versions`, { secret: secret.id, version: 1, procedure: form.current(), value: bytes, person: secret.me, placeSeals });
     });
     route();
   } },
@@ -55,15 +58,17 @@ function builder(secret, witness) {
 }
 
 /** Propose a change to the procedure in force (task L1). It is a request like any other. */
-function changeForm(secret, witness) {
-  const form = procedureForm(secret, witness, secret.procedure);
+function changeForm(secret, witness, me) {
+  const form = procedureForm(secret, witness, secret.procedure, { openPlace: () => placeOf(secret, me) });
   const purpose = h('input#change-purpose', { required: true, maxlength: 500, placeholder: 'Add my brother' });
   const details = h('details.change', null, h('summary', null, 'Change what it takes'),
     h('form', { onsubmit: async (e) => {
       e.preventDefault();
       const eph = generateKeyPair();
       const view = await act('Proposing the change', async () => {
-        const opened = await api('POST', `/secrets/${secret.id}/requests`, { body: { kind: 'change', purpose: purpose.value, ephemeral_key: bytesToHex(eph.publicKey), proposal: form.current() } });
+        const definition = form.placeDefinition();
+        const seals = definition ? { place_seals: await sealsFor(secret.id, definition) } : {};
+        const opened = await api('POST', `/secrets/${secret.id}/requests`, { body: { kind: 'change', purpose: purpose.value, ephemeral_key: bytesToHex(eph.publicKey), proposal: form.current(), ...seals } });
         await saveRequestKey(opened.digest, eph.secretKey);
         return opened;
       });
@@ -144,6 +149,8 @@ export async function secretView(id, me) {
   }
   const { requests } = await api('GET', `/secrets/${id}/requests`);
   const names = Object.fromEntries(secret.custodians.map((c) => [c.id, c.name]));
+  // Seal the place to anyone's key that has no copy yet, if this device keeps it (R5.4).
+  healPlace(secret).catch(() => {});
   return show(
     h('h1', { tabindex: -1 }, secret.label),
     h('h2', null, 'What it takes to use it'), h('ul.preview', null, secret.description.map((line) => h('li', null, line))),
@@ -155,7 +162,7 @@ export async function secretView(id, me) {
     askForm(secret),
     handoffBlock(secret, requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state))),
     duressChooser(secret),
-    secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, secret.type === 'value' ? (await getConfig()).witnesses?.[0]?.id : null) : null,
+    secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, secret.type === 'value' ? (await getConfig()).witnesses?.[0]?.id : null, me) : null,
     h('h2', null, 'Requests'),
     requests.length
       ? h('ul.cards', null, requests.map((r) => h('li', null,

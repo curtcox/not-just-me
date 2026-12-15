@@ -16,6 +16,7 @@ import { commitMine, keyRequestBlock, partialsMine } from './key-view.js';
 import { duressBlock } from './roles-view.js';
 import { NEARBY_LINK, NEARBY_SERVICE } from '/lib/packages/core/presence.js';
 import { appHash, canReadNearby, readNearby } from './native.js';
+import { cellOf, placeOf } from './place.js';
 
 let timer = null;
 
@@ -91,10 +92,16 @@ export function needsPlace(place, view, mine, strength = 'weak') {
   return place.who === 'everyone' || (place.who === 'requester') === mine;
 }
 
-async function shareLocation(secret, view) {
+/**
+ * Weak place evidence (R5.2, R5.4): the phone names the salted cell it is in, using this person's
+ * copy of the place, so the vault never learns where they are.
+ */
+async function shareLocation(info, view, me) {
   await act('Finding where you are', async () => {
+    const definition = await placeOf(info, me);
+    if (!definition) throw new Error('This place has not been shared with your key yet. It will be once someone involved opens the secret.');
     const p = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000 }));
-    await sendStatement(secret, view.digest, { typ: 'notjustme-place/1', person: view.me, lat_e6: Math.round(p.coords.latitude * 1e6), lon_e6: Math.round(p.coords.longitude * 1e6), accuracy_m: Math.ceil(p.coords.accuracy) });
+    await sendStatement(info.id, view.digest, { typ: 'notjustme-place/1', person: view.me, cell: cellOf(definition, p.coords), accuracy_m: Math.ceil(p.coords.accuracy) });
   });
   route();
 }
@@ -248,7 +255,7 @@ export async function requestView(secret, digest, me) {
       h('button.big.danger#deny', { onclick: async () => { await act('Denying', () => sendStatement(secret, digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'deny' })); route(); } }, 'Deny')) : null,
     // Weak place evidence, when this person must be at the place (R5.2).
     needsPlace(info.procedure?.place, view, mine) ? h('div.place', null,
-      h('button#share-location', { onclick: () => shareLocation(secret, view) }, 'Share where I am'),
+      h('button#share-location', { onclick: () => shareLocation(info, view, me) }, 'Share where I am'),
       h('p.small', null, "Weak evidence: your phone reports where it is. It is shown to everyone involved as the phone's own claim.")) : null,
     // Seen at a place by its anchor: type the code the anchor shows.
     needsPlace(info.procedure?.place, view, mine, 'witnessed') && !view.released_by.includes(`place:${info.procedure.place.anchor}`) ? presenceForm(secret, view, info) : null,

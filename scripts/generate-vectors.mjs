@@ -20,6 +20,7 @@ import { classifyChange } from '../packages/core/src/changes.js';
 import { evaluateRequest } from '../packages/core/src/evaluate.js';
 import { checkStatement, matchingNumber, requestDigest, validateRequest } from '../packages/core/src/statements.js';
 import { requestState } from '../packages/core/src/requests.js';
+import { cellAt, placeDefinition, weakPlace } from '../packages/core/src/place.js';
 
 const people = (...ids) => ids.map((person) => ({ person }));
 const P = (require, extra = {}) => ({ format: 'notjustme-procedure/1', id: 'p', require, ...extra });
@@ -162,7 +163,11 @@ function moreEvaluateCases(evidence) {
   const two = { threshold: 2, of: people('me', 'wife', 'brother') };
   const plain = { ...evidence, place: undefined };
   const at = (person, time, answer = 'approve') => ({ person, answer, at: time });
-  const near = { lat_e6: 41878100, lon_e6: -87629800, radius_m: 200 };
+  // A weak place is salted cells (spec/procedure.md §3.1): the evidence is each person's cell.
+  const def = placeDefinition({ lat_e6: 41878100, lon_e6: -87629800, radius_m: 200 }, { salt: 'ab'.repeat(32) });
+  const near = weakPlace(def);
+  const here = cellAt(def, { lat: 41.8789, lon: -87.6299 });
+  const away = cellAt(def, { lat: 41.9, lon: -87.6299 });
   return [
     ["the requester's own approval does not count", P(two), { ...plain, approvals: [at('me', '2026-12-07T16:01:00Z'), at('wife', '2026-12-07T16:02:00Z')] }],
     ["the requester's own approval counts when allowed", P(two, { self_approval: true }), { ...plain, approvals: [at('me', '2026-12-07T16:01:00Z'), at('wife', '2026-12-07T16:02:00Z')] }],
@@ -178,8 +183,8 @@ function moreEvaluateCases(evidence) {
     ["a dead man's switch that has not fired", P({ person: 'wife' }, { liveness: { person: 'me', after_days: 30 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z')], last_seen: { me: '2026-11-20T00:00:00Z' } }],
     ["a dead man's switch that has fired", P({ person: 'wife' }, { liveness: { person: 'me', after_days: 30 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z')], last_seen: { me: '2026-10-20T00:00:00Z' } }],
     ['no check-in record', P({ person: 'wife' }, { liveness: { person: 'me', after_days: 30 } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z')] }],
-    ['near the place, by weak evidence', P(two, { place: { strength: 'weak', who: 'requester', weak: near } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], place: { locations: { me: { lat: 41.8789, lon: -87.6299 } } } }],
-    ['an approver away from the place', P(two, { place: { strength: 'weak', who: 'each_approver', weak: near } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], place: { locations: { wife: { lat: 41.8789, lon: -87.6299 }, brother: { lat: 41.9, lon: -87.6299 } } } }],
+    ['near the place, by weak evidence', P(two, { place: { strength: 'weak', who: 'requester', weak: near } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], place: { cells: { me: here } } }],
+    ['an approver away from the place', P(two, { place: { strength: 'weak', who: 'each_approver', weak: near } }), { ...plain, approvals: [at('wife', '2026-12-07T16:01:00Z'), at('brother', '2026-12-07T16:02:00Z')], place: { cells: { wife: here, brother: away } } }],
     ['one person with two authenticators', P({ any: [{ threshold: 2, of: people('a', 'b', 'c') }, { person: 'd', factors: { all: [{ authenticator: 'phone' }, { authenticator: 'key' }] } }] }), { ...plain, requester: 'x', approvals: [at('d', '2026-12-07T16:01:00Z')] }],
     ['nested groups not yet satisfied', P({ all: [{ any: people('a', 'b') }, { any: people('c', 'd') }] }), { ...plain, requester: 'x', approvals: [at('a', '2026-12-07T16:01:00Z'), at('b', '2026-12-07T16:02:00Z')] }],
     ['nested groups satisfied', P({ all: [{ any: people('a', 'b') }, { any: people('c', 'd') }] }), { ...plain, requester: 'x', approvals: [at('b', '2026-12-07T16:01:00Z'), at('d', '2026-12-07T16:02:00Z')] }],
