@@ -23,7 +23,8 @@
     "smoke:local": "node scripts/smoke-local.mjs",
     "screenshots": "playwright test -c playwright.screenshots.config.js --trace off",
     "pricing": "node --experimental-strip-types scripts/generate-prices.mjs",
-    "pricing:check": "node --experimental-strip-types scripts/generate-prices.mjs --check"
+    "pricing:check": "node --experimental-strip-types scripts/generate-prices.mjs --check",
+    "pricing:reconcile": "node --experimental-strip-types scripts/reconcile-costs.mjs"
   },
   "author": "Curt Cox",
   "license": "MIT",

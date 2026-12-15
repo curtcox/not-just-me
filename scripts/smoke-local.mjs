@@ -19,6 +19,7 @@ import { vaultClient } from '../test-utils/vault-client.js';
 const ISSUER = 'http://127.0.0.1:8790';
 const ORIGIN = 'http://localhost:8787';
 const TALLY_PORT = 8792;
+const OPERATOR_TOKEN = crypto.randomUUID();
 const WITNESS = 'http://localhost:8788';
 
 async function waitFor(url, ms = 60000) {
@@ -43,7 +44,7 @@ async function main(argv) {
   const workers = [];
   if (!argv.includes('--running')) {
     for (const args of [
-      ['--env', 'local', '--port', '8787', '--inspector-port', '9230', '--var', `TALLY_ORIGIN:http://127.0.0.1:${TALLY_PORT}`, '--var', `TALLY_KEY:${FAKE_TALLY_KEY}`, '--var', 'BILLING:on'],
+      ['--env', 'local', '--port', '8787', '--inspector-port', '9230', '--var', `TALLY_ORIGIN:http://127.0.0.1:${TALLY_PORT}`, '--var', `TALLY_KEY:${FAKE_TALLY_KEY}`, '--var', 'BILLING:on', '--var', `OPERATOR_TOKEN:${OPERATOR_TOKEN}`],
       ['-c', 'witness/wrangler.toml', '--env', 'local', '--port', '8788', '--inspector-port', '9231'],
     ]) {
       const child = spawn('npx', ['wrangler', 'dev', ...args, '--var', `DBA_ISSUER:${ISSUER}`], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
@@ -97,6 +98,11 @@ async function main(argv) {
     const billing = (await me.call('GET', '/api/v1/me/billing')).body;
     if (tally.revenue !== 2 * PRICES.secret_year || billing.balance !== 0) throw new Error(`settlement: revenue ${tally.revenue}, ${JSON.stringify(billing)}`);
     console.log(`✓ two secrets charged and settled with tally (${tally.revenue} micro-dollars)`);
+    // Their usage reached the monthly totals (wrangler dev keeps those between runs).
+    const month = new Date().toISOString().slice(0, 7);
+    const usage = await (await fetch(`${ORIGIN}/api/v1/operator/usage?month=${month}`, { headers: { 'x-operator-token': OPERATOR_TOKEN } })).json();
+    if (!(usage.skus?.secret_year?.events >= 2)) throw new Error(`usage: ${JSON.stringify(usage)}`);
+    console.log(`✓ usage counted for ${month} (${usage.skus.secret_year.events} secret-years)`);
     return 0;
   } finally {
     await issuer.close();

@@ -12,6 +12,7 @@
 import { PRICE_TABLE } from '../../pricing/generated/prices.js';
 import { check, VaultError } from './errors.js';
 import { LEASE_LOW } from './tally.js';
+import { totals } from './usage.js';
 
 export const MICRO = 1_000_000;
 
@@ -32,8 +33,10 @@ export function charged(env, account) {
   return billingOn(env) && !listed(env.FOUNDERS).includes(account) && !listed(env.SPONSORED).includes(account);
 }
 
+/** How many megabytes, or parts of one, a document of `bytes` is charged for. */
+export const documentUnits = (bytes) => Math.max(1, Math.ceil(bytes / (1024 * 1024)));
 /** What a document of `bytes` costs for a year. */
-export const documentPrice = (bytes) => Math.max(1, Math.ceil(bytes / (1024 * 1024))) * PRICES.document_mb_year;
+export const documentPrice = (bytes) => documentUnits(bytes) * PRICES.document_mb_year;
 
 /** The public price list, with each price's cost and margin, and who runs this on what (§4.2.4, §4.1.6). */
 export function priceList(env) {
@@ -106,7 +109,7 @@ export const billingMethods = {
    * Takes `amount` from the person's allowance, or refuses and changes nothing: 402 when the
    * allowance does not cover it, 503 when tally has to be asked and does not answer.
    * @param {string} account
-   * @param {{amount: number, kind: string, ref: string, once?: string}} charge `once` names something
+   * @param {{amount: number, units?: number, kind: string, ref: string, once?: string}} charge `once` names something
    *   paid for only once, such as one year of one secret: a second charge for it takes nothing
    * @param {number} now ms
    */
@@ -130,7 +133,7 @@ export const billingMethods = {
   },
 
   /** One charge, whether or not it was made before. */
-  async take(account, { amount, kind, ref }, now) {
+  async take(account, { amount, units = 1, kind, ref }, now) {
     check(Number.isSafeInteger(amount) && amount > 0, 400, 'bad_amount', 'A charge is a positive whole number of micro-dollars');
     const paid = await this.meter.authorize(account, amount);
     if (!paid.ok) {
@@ -142,7 +145,7 @@ export const billingMethods = {
     // outage does not stop notices. The charge stands whether or not this works.
     const left = await this.meter.state(account);
     if (left.remaining_microdollars < LEASE_LOW && left.allowance_microdollars >= LEASE_LOW) await this.meter.ensure(account, LEASE_LOW);
-    return this.addEntry(account, { at: new Date(now).toISOString(), kind, ref, amount: -amount });
+    return this.addEntry(account, { at: new Date(now).toISOString(), kind, ref, units, amount: -amount });
   },
 
   /**
@@ -150,26 +153,26 @@ export const billingMethods = {
    * been told of yet, then the rest by a credit from this service's revenue, retried until tally
    * confirms it.
    * @param {string} account
-   * @param {{amount: number, kind?: string, ref: string}} refund
+   * @param {{amount: number, units?: number, refunds: string, ref: string}} refund `refunds` is the charge's kind
    * @param {number} now ms
    */
-  async refund(account, { amount, kind = 'refund', ref }, now) {
+  async refund(account, { amount, units = 1, refunds, ref }, now) {
     check(Number.isSafeInteger(amount) && amount > 0 && typeof ref === 'string' && ref, 400, 'bad_amount', 'A refund is a positive whole number of micro-dollars with a reference');
     if (await this.storage.get(`credit:${ref}`)) return { balance: await this.allowance(account), duplicate: true };
     await this.storage.put(`credit:${ref}`, true);
     const { remainder_microdollars: owed } = await this.meter.refund(account, amount);
     if (owed) {
-      await this.storage.put(OWED + ref, { account, amount: owed, kind });
+      await this.storage.put(OWED + ref, { account, amount: owed });
       await this.payOwed(now);
     }
-    return this.addEntry(account, { at: new Date(now).toISOString(), kind, ref, amount });
+    return this.addEntry(account, { at: new Date(now).toISOString(), kind: 'refund', refunds, ref, units, amount });
   },
 
   /** Asks tally to pay back what is owed; returns when to try again, or null when nothing is left. */
   async payOwed(now) {
     let left = false;
-    for (const [key, { account, amount, kind }] of await this.storage.list({ prefix: OWED })) {
-      if (await this.tally.credit(account, amount, `notjustme:${account}:${key}`, kind)) {
+    for (const [key, { account, amount }] of await this.storage.list({ prefix: OWED })) {
+      if (await this.tally.credit(account, amount, `notjustme:${account}:${key}`, 'refund')) {
         await this.storage.delete(key);
         await this.meter.refresh(account);
       } else left = true;
@@ -185,11 +188,24 @@ export const billingMethods = {
     if (planned === null || planned > at) await this.storage.setAlarm(at);
   },
 
-  /** The object's alarm: settles what is due with tally and retries what is owed. */
+  /** Adds what was charged since the last report to the monthly totals (src/vault/usage.js). */
+  async reportUsage() {
+    if (!this.usage) return;
+    const { seq } = await this.history();
+    const done = (await this.storage.get('reported')) || 0;
+    if (seq === done) return;
+    const entries = [...(await this.storage.list({ prefix: 'ledger:', startAfter: ledgerKey(done), limit: LEDGER_PAGE })).values()];
+    await this.usage.add(totals(entries));
+    await this.storage.put('reported', entries.at(-1).seq);
+    if (entries.length === LEDGER_PAGE) await this.reportUsage();
+  },
+
+  /** The object's alarm: settles what is due with tally, retries what is owed and reports usage. */
   async settle(now, { all = false } = {}) {
     const { next_at } = await this.meter.flush(undefined, { all });
     await this.wakeAt(next_at ?? NaN);
     const owed = await this.payOwed(now);
+    await this.reportUsage();
     return { settled: next_at === null && owed === null };
   },
 };
@@ -223,7 +239,7 @@ export const fundingMethods = {
     const here = new Set(Object.values(meta.custodians).map((c) => c.account));
     for (const d of (await this.storage.list({ prefix: 'd:' })).values()) {
       if (d.deleted_at || !over(d)) continue;
-      due.push({ kind: 'document', payer: here.has(d.payer) ? d.payer : meta.owner, amount: documentPrice(d.size), ref: `doc:${meta.id}:${d.id}`, once: `${meta.id}:${d.id}:${d.paid_until}`, document: d.id });
+      due.push({ kind: 'document', payer: here.has(d.payer) ? d.payer : meta.owner, amount: documentPrice(d.size), units: documentUnits(d.size), ref: `doc:${meta.id}:${d.id}`, once: `${meta.id}:${d.id}:${d.paid_until}`, document: d.id });
     }
     return due;
   },

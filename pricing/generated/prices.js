@@ -15,12 +15,11 @@ export const PRICE_TABLE = {
       "price_microdollars": 170000,
       "cost_nanodollars": 83300000,
       "components_nanodollars": {
-        "worker_requests": 1200000,
-        "do_requests": 1500000,
+        "worker_request": 1200000,
+        "do_request": 1500000,
         "do_duration": 700000,
         "cpu": 800000,
-        "rows_written": 60000000,
-        "witness_rows": 6000000,
+        "do_rows_written": 66000000,
         "do_storage": 12000000,
         "tally_settlement": 1100000
       },
@@ -33,11 +32,11 @@ export const PRICE_TABLE = {
       "price_microdollars": 19,
       "cost_nanodollars": 8950,
       "components_nanodollars": {
-        "worker_requests": 600,
-        "do_requests": 750,
+        "worker_request": 600,
+        "do_request": 750,
         "do_duration": 400,
         "cpu": 200,
-        "rows_written": 7000
+        "do_rows_written": 7000
       },
       "margin": 0.488
     },
@@ -49,12 +48,13 @@ export const PRICE_TABLE = {
       "cost_nanodollars": 374300,
       "components_nanodollars": {
         "r2_storage": 180000,
-        "r2_operations": 40500,
-        "worker_requests": 30300,
-        "do_requests": 45500,
+        "r2_class_a": 4500,
+        "r2_class_b": 36000,
+        "worker_request": 30300,
+        "do_request": 45500,
         "do_duration": 30000,
         "cpu": 40000,
-        "rows_written": 8000
+        "do_rows_written": 8000
       },
       "margin": 0.464
     }

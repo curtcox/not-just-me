@@ -294,9 +294,10 @@ parts: `^loss-budget` (PL7).
 - [x] Self-serve export, and keep or archive the full ledger ^ledger-export who:claude done:2026-12-15
   §3.1.1. The statement keeps only the last 200 entries (`MAX_ENTRIES = 200`).
   GET /me/export, /me/export/secrets/:id and /me/billing/ledger (every entry kept, 1,000 a page); Download your data on the home screen; format in docs/export.md; src/vault/export.test.js, billing.test.js and account.spec.js. Not deployed
-- [ ] Handle refund and dispute events; reconcile against invoices regularly ^refunds-disputes
+- [x] Handle refund and dispute events; reconcile against invoices regularly ^refunds-disputes who:claude done:2026-12-15
   §4.1.7. The Stripe webhook handles only `checkout.session.*`.
   Refunds and disputes are tally's since ^tally-balances. Left: reconcile usage against Cloudflare's invoices
+  Refunds and disputes are tally's. Reconciling: UsageDO totals by month, GET /api/v1/operator/usage, npm run pricing:reconcile (SubEtha's reconciler), quarterly in runbooks §9. First real reconciliation waits for billing and an invoice
 - [x] Fix the race between mobile/bundle.test.js and the test that rebuilds frontend/lib (ENOENT on frontend/lib/packages/core/witness-protocol.js about one run in three) ^bundle-test-race done:2026-12-15
   build-frontend.test.js builds into a temporary directory (build({ out })), so it no longer empties frontend/lib while mobile/bundle.test.js copies it; 8 full runs clean. Not reproduced on the commit before ^g6-adopt in 6 runs, so whether it predates that change is unknown
 - [ ] Register notjustme in tally, set TALLY_KEY and check a charge on staging (docs/ops/setup.md §4) ^tally-setup who:curt needs:ops

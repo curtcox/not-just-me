@@ -25,6 +25,8 @@ export const ROUTES = [
   { method: 'GET', path: '/.well-known/assetlinks.json', access: PUBLIC, handler: 'android-app-links' },
   { method: 'GET', path: `${V1}/config`, access: PUBLIC, handler: 'config' },
   { method: 'GET', path: `${V1}/prices`, access: PUBLIC, handler: 'prices' },
+  // The operator's, with a Worker secret of its own (src/vault/usage.js): totals only, no accounts.
+  { method: 'GET', path: `${V1}/operator/usage`, access: PUBLIC, handler: 'operator-usage' },
   { method: 'GET', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-get' },
   { method: 'PUT', path: `${V1}/me`, access: ACCESS.PERSON, handler: 'me-put' },
   { method: 'DELETE', path: `${V1}/me`, access: ACCESS.MANAGE, handler: 'me-delete' },

@@ -27,6 +27,7 @@ export function stubs(env) {
     vault: vaultKey(env),
     witness: witnessClient(env),
     documents: env.DOCUMENTS,
+    ...(env.USAGE ? { usage: () => record(env.USAGE.get(env.USAGE.idFromName('usage'))) } : {}),
     // One registry for every check-in reminder (src/vault/reminders.js).
     ...(env.REMINDERS ? { reminders: () => record(env.REMINDERS.get(env.REMINDERS.idFromName('reminders'))) } : {}),
   };

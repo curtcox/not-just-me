@@ -10,8 +10,9 @@ import { notify } from './notices.js';
 import { cleanSubscription, vapidKeys } from './push.js';
 import { BILLING_HANDLERS } from './billing-service.js';
 import { EXPORT_HANDLERS } from './export.js';
+import { USAGE_HANDLERS } from './usage.js';
 import { cleanNativeToken } from './native-push.js';
-import { charged, documentPrice, PRICES, yearAfter } from './billing.js';
+import { charged, documentPrice, documentUnits, PRICES, yearAfter } from './billing.js';
 import { DOC_ID } from './in-place.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
@@ -25,6 +26,7 @@ const publicKeys = (keys) => keys.filter((k) => !k.disabled_at).map(({ key_id, l
  * @property {{key_id: string, public_key: string}} vault the vault's public key
  * @property {ReturnType<typeof import('./witness-client.js').witnessClient>} witness the time witnesses
  * @property {any} [documents] the R2 bucket for documents' ciphertext (env.DOCUMENTS)
+ * @property {() => import('./usage.js').UsageRecord} [usage] the monthly usage totals
  * @property {() => import('./reminders.js').ReminderRecord} [reminders] the check-in reminder registry (W3)
  */
 
@@ -150,7 +152,7 @@ export const VAULT_HANDLERS = {
     try {
       view = await deps.secret(id).create({ id, account: auth.account, person: body?.person, name: profile.name, label: body?.label, type: body?.type });
     } catch (error) {
-      if (pays) await deps.person(auth.account).refund(auth.account, { amount: PRICES.secret_year, ref: `refund:${id}` }, now);
+      if (pays) await deps.person(auth.account).refund(auth.account, { amount: PRICES.secret_year, refunds: 'secret_year', ref: `refund:${id}` }, now);
       throw error;
     }
     if (pays) await deps.secret(id).funded(yearAfter(now));
@@ -200,14 +202,15 @@ export const VAULT_HANDLERS = {
     documents(deps);
     // Whoever adds a document pays for keeping it (PL1), and is refunded if it is refused.
     const price = charged(env, auth.account) ? documentPrice(bytes.length) : 0;
+    const units = documentUnits(bytes.length);
     const ref = `doc:${params.id}:${body.id}`;
     const now = Date.now();
-    if (price) await deps.person(auth.account).charge(auth.account, { amount: price, kind: 'document', ref }, now);
+    if (price) await deps.person(auth.account).charge(auth.account, { amount: price, units, kind: 'document', ref }, now);
     let doc;
     try {
       doc = await deps.secret(secretId(params)).addDocument(auth.account, { id: body.id, name: body.name, size: body.size, key: body.key }, price ? yearAfter(now) : undefined);
     } catch (error) {
-      if (price) await deps.person(auth.account).refund(auth.account, { amount: price, ref: `refund:${ref}:${crypto.randomUUID()}` }, now);
+      if (price) await deps.person(auth.account).refund(auth.account, { amount: price, units, refunds: 'document', ref: `refund:${ref}:${crypto.randomUUID()}` }, now);
       throw error;
     }
     await documents(deps).put(documentKey(params.id, doc.id), bytes);
@@ -275,4 +278,5 @@ export const VAULT_HANDLERS = {
   },
   ...BILLING_HANDLERS,
   ...EXPORT_HANDLERS,
+  ...USAGE_HANDLERS,
 };

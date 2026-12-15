@@ -40,6 +40,10 @@ class_name = "CustodianDO"
 name = "REMINDERS"
 class_name = "ReminderDO"
 
+[[durable_objects.bindings]]
+name = "USAGE"
+class_name = "UsageDO"
+
 # Hourly: sends check-in reminders that are due (src/index.js `scheduled`).
 [triggers]
 crons = ["17 * * * *"]
@@ -56,6 +60,10 @@ new_sqlite_classes = ["SecretDO", "CustodianDO"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["ReminderDO"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["UsageDO"]
 
 [env.staging]
 name = "not-just-me-staging"
@@ -78,6 +86,10 @@ class_name = "CustodianDO"
 [[env.staging.durable_objects.bindings]]
 name = "REMINDERS"
 class_name = "ReminderDO"
+
+[[env.staging.durable_objects.bindings]]
+name = "USAGE"
+class_name = "UsageDO"
 
 [env.staging.triggers]
 crons = ["17 * * * *"]
@@ -110,6 +122,10 @@ class_name = "CustodianDO"
 [[env.local.durable_objects.bindings]]
 name = "REMINDERS"
 class_name = "ReminderDO"
+
+[[env.local.durable_objects.bindings]]
+name = "USAGE"
+class_name = "UsageDO"
 
 [[env.local.r2_buckets]]
 binding = "DOCUMENTS"

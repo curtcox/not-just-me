@@ -241,3 +241,35 @@ Then:
 
 To close it again, set `SIGNUP = "invite"` and deploy; secrets already created keep working. For an
 incident, use `closed` (§5).
+
+## 9. Checking costs against invoices
+
+Prices come from `pricing/costs.yaml`, so a cost it has wrong is a price that is wrong (PRINCIPLES.md
+§4.1.7). Do this once a quarter while billing is on, and after any month whose invoice surprises you.
+Wait ten days after a month ends: each person's usage is reported when it settles, about weekly.
+
+1. Once, give production a token of at least 32 characters to read the totals with, and keep it in the
+   password manager. The route does not exist until this is set:
+
+   ```bash
+   npx wrangler secret put OPERATOR_TOKEN
+   ```
+
+2. Save the month's totals. They hold counts and revenue by price, and no account or secret:
+
+   ```bash
+   curl -H "X-Operator-Token: $OPERATOR_TOKEN" "https://notjustme.us/api/v1/operator/usage?month=2027-01" > usage.json
+   ```
+
+3. Download that month's Cloudflare invoice for each account (the vault's and the witness's) as CSV,
+   with a description column and an amount column. Do not commit them.
+4. Compare:
+
+   ```bash
+   npm run pricing:reconcile -- --usage usage.json --invoice vault.csv --invoice witness.csv
+   ```
+
+5. Where a component cost more than modelled, raise it in `pricing/costs.yaml`, correct
+   `pricing/fixed-costs.yaml`, run `npm run pricing`, and commit. A price rise is announced 30 days ahead
+   (the terms page). Usage that nobody paid for (founders, sponsored accounts) is on the invoice but not
+   in the totals, so allow for it.

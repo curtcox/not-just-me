@@ -8,7 +8,7 @@ import { handle } from './router.js';
 import { stubs } from './vault/stubs.js';
 import { runReminders } from './vault/reminders.js';
 
-export { SecretDO, CustodianDO, ReminderDO } from './vault/durable-objects.js';
+export { SecretDO, CustodianDO, ReminderDO, UsageDO } from './vault/durable-objects.js';
 
 export default {
   /**

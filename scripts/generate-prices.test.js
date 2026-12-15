@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ceilingWarnings, generatePrices } from '../vendor/subetha-pricing/generate.ts';
+import { parseInvoiceCsv, reconcileInvoices } from '../vendor/subetha-pricing/reconcile.ts';
 import { generated, priceTable, readCosts, staleFiles } from './generate-prices.mjs';
 
 describe('generated prices', () => {
@@ -41,9 +42,21 @@ describe('generated prices', () => {
     expect(ceilingWarnings(generatePrices(explained), explained)).toEqual([]);
   });
 
-  it('come from an unmodified copy of the generator', () => {
-    const file = readFileSync(new URL('../vendor/subetha-pricing/generate.ts', import.meta.url));
-    const readme = readFileSync(new URL('../vendor/subetha-pricing/README.md', import.meta.url), 'utf8');
-    expect(readme).toContain(createHash('sha256').update(file).digest('hex'));
+  it('come from unmodified copies of the generator and the reconciler', () => {
+    const vendored = (name) => readFileSync(new URL(`../vendor/subetha-pricing/${name}`, import.meta.url));
+    const readme = vendored('README.md').toString();
+    for (const name of ['generate.ts', 'reconcile.ts']) expect(readme).toContain(`| ${name} | \`${createHash('sha256').update(vendored(name)).digest('hex')}\``);
+  });
+
+  it('are checked against an invoice, line by line', () => {
+    const { costs } = readCosts();
+    const csv = 'description,amount\nWorkers Paid subscription,5.00\nWorkers Requests,0.12\nDurable Objects Rows Written,13.20\nMystery,0.50\n';
+    // A hundred secret-years: 6.60 of rows were expected, and twice that was billed.
+    const usage = { from: '2027-01', to: '2027-01', skus: { secret_year: { events: 100, revenue_micros: 17_000_000 } } };
+    const result = reconcileInvoices(costs, generatePrices(costs), usage, parseInvoiceCsv(csv, 'cloudflare'));
+    expect(result.total_fixed_invoiced_usd).toBe(5);
+    expect(result.components.find((c) => c.component === 'worker_request')).toMatchObject({ needs_adjustment: false });
+    expect(result.adjustments.find((a) => a.sku === 'secret_year')).toMatchObject({ component: 'do_rows_written', suggested_usd: 0.132 });
+    expect(result.unmapped_lines.map((l) => l.category)).toEqual(['Mystery']);
   });
 });

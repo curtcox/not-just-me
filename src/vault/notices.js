@@ -14,7 +14,7 @@ export async function paidFor(env, deps, secret, count, now) {
   const { payer } = await deps.secret(secret).funding();
   if (!charged(env, payer)) return true;
   try {
-    await deps.person(payer).charge(payer, { amount: PRICES.notice * count, kind: 'notice', ref: secret }, now);
+    await deps.person(payer).charge(payer, { amount: PRICES.notice * count, units: count, kind: 'notice', ref: secret }, now);
     return true;
   } catch (error) {
     if (error.code === 'insufficient_balance') return false;

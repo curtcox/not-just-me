@@ -78,6 +78,7 @@ Node 22+. `npm install` (an `.npmrc` sets `legacy-peer-deps`, and `prepare` enab
 | `node scripts/register-audience.mjs --env production --dry-run` | Show the DBA audience registration (docs/ops/setup.md §3). |
 | `npm run vectors:generate` / `npm run vectors:check` | Rewrite / check `spec/vectors/` from `packages/core`. CI fails on drift. |
 | `npm run pricing` / `npm run pricing:check` | Generate / check prices from `pricing/costs.yaml`. CI fails when they are stale or below the margin floor. |
+| `npm run pricing:reconcile` | Compare a month's usage with Cloudflare's invoices (docs/ops/runbooks.md §9). |
 | `npm run status` | List the tasks that are not done (`tasklines next --limit 0`). |
 
 ## Git
@@ -137,11 +138,8 @@ it here once approved (PRINCIPLES.md §13).
 From the first audit against the default branch on 2026-12-09. Each entry is backed by evidence in
 this repository; rules not yet checked are listed separately. Remove an entry when it is fixed.
 
-- **§4.1.7** Nothing is reconciled against the provider's invoices. (Refunds and disputes are
-  tally's.) Plan: reconcile regularly. Task: `^refunds-disputes`.
 - **§4.3.1, §4.3.3, §4.3.4, §4.3.5** There is no loss budget, no provider caps or alerts, no reserve
   target, no published books and no review log. Plan: add these before `BILLING=on` and open
   sign-up (task PL7). Task: `^loss-budget`.
 
-Not yet audited: §3.3.2, §3.3.3,
-§4.3.2, §8.3.2, §10.2.
+Not yet audited: §3.3.2, §3.3.3, §4.3.2, §8.3.2, §10.2.

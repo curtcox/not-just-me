@@ -18,13 +18,15 @@ const LABEL = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export class PersonRecord {
   /**
    * @param {{get: Function, put: Function}} storage
-   * @param {{tally?: ReturnType<typeof tallyClient>, meter?: any}} [money] tally, and this object's
-   *   meter (src/vault/tally.js); without them nothing can be charged
+   * @param {{tally?: ReturnType<typeof tallyClient>, meter?: any, usage?: {add: Function}}} [money] tally, and this object's
+   *   meter (src/vault/tally.js); without them nothing can be charged;
+   *   and the registry its usage is reported to (src/vault/usage.js)
    */
-  constructor(storage, { tally = tallyClient({}), meter = tally.meter(storage) } = {}) {
+  constructor(storage, { tally = tallyClient({}), meter = tally.meter(storage), usage } = {}) {
     this.storage = storage;
     this.tally = tally;
     this.meter = meter;
+    this.usage = usage;
   }
 
   async profile(account) {

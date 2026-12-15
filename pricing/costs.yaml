@@ -7,6 +7,9 @@
 # $0.15/M, duration $12.50/M GB-s, rows written $1.00/M, storage $0.20/GB-month; R2 storage
 # $0.015/GB-month, class A $4.50/M, class B $0.36/M.
 #
+# Components have the names SubEtha's reconciler gives the lines of a Cloudflare invoice, so that
+# `npm run pricing:reconcile` can check them.
+#
 # devicebasedauth.org adds nothing per call: the vault checks credentials, proofs and statements
 # itself (vendor/dba-verify), and fetches only public keys and status lists, which are cached.
 version: 1
@@ -43,12 +46,11 @@ skus:
     unit: secret-year
     charge: rent
     components:
-      worker_requests: 0.0012
-      do_requests: 0.0015
+      worker_request: 0.0012
+      do_request: 0.0015
       do_duration: 0.0007
       cpu: 0.0008
-      rows_written: 0.060
-      witness_rows: 0.006
+      do_rows_written: 0.066   # 0.060 in the vault, 0.006 in the witness
       do_storage: 0.012
       tally_settlement: 0.0011
     floor_usd: 0.0034   # makes the price a whole number of cents
@@ -59,7 +61,7 @@ skus:
     description: Send one notice to one browser or phone
     unit: notice
     charge: action
-    components: { worker_requests: 0.0000006, do_requests: 0.00000075, do_duration: 0.0000004, cpu: 0.0000002, rows_written: 0.000007 }
+    components: { worker_request: 0.0000006, do_request: 0.00000075, do_duration: 0.0000004, cpu: 0.0000002, do_rows_written: 0.000007 }
     floor_usd: 0.000001
   # One megabyte (or part of one) for a year: written once, its record and charge (eight rows, again
   # at each renewal), and read 100 times through the Worker, 20 ms of CPU each.
@@ -67,5 +69,5 @@ skus:
     description: Keep one megabyte of a document for a year
     unit: MB-year
     charge: rent
-    components: { r2_storage: 0.00018, r2_operations: 0.0000405, worker_requests: 0.0000303, do_requests: 0.0000455, do_duration: 0.0000300, cpu: 0.0000400, rows_written: 0.000008 }
+    components: { r2_storage: 0.00018, r2_class_a: 0.0000045, r2_class_b: 0.0000360, worker_request: 0.0000303, do_request: 0.0000455, do_duration: 0.0000300, cpu: 0.0000400, do_rows_written: 0.000008 }
     floor_usd: 0.00001
