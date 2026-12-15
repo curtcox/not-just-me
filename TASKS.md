@@ -51,7 +51,8 @@ terms and privacy pages, the external security review
   Statements and lifecycle are implemented with vectors.
   **Left**: owner review; the anchor protocol goes into a spec in phase 3
   - [ ] Owner review of the drafted specs needs:review who:curt
-  - [ ] The anchor protocol spec, in phase 3
+  - [x] The anchor protocol spec, in phase 3 done:2026-12-15
+    spec/anchors.md: pairing, codes, nearby links, release, and contributions to re-shared changes
 - [/] `docs/threat-model.md` ^S7 needs:review who:curt
   Written.
   **Left (owner)**: review

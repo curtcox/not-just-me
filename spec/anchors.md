@@ -1,6 +1,6 @@
 # Anchors: places witnessed by a device kept there
 
-**Draft** (task W2). Built in phase 3.
+**Draft** (task W2). Built in phase 3; changes re-shared with anchors in task L2.
 
 An **anchor** is an old phone or tablet that stays at a place, such as the parents' house. A procedure
 with `place: { strength: "witnessed", anchor, who }` gives the anchor one share. It releases that share
@@ -71,6 +71,12 @@ bound distance is left for later.
 When everyone `who` names has been seen (`mustBePresent`), the anchor re-wraps its share to the
 request's ephemeral key and sends a `notjustme-release/1` statement with holder `place:<anchor>`. The
 vault then counts the place condition as met.
+
+A change is re-shared, not released (spec/sharing.md §6, task L2). For a change, the anchor instead
+deals its share over the proposed procedure, wrapped to the keys `GET /secrets/:id/keys` names, and
+sends it as a `notjustme-contribution/1` statement with holder `place:<anchor>`. The vault accepts it
+only from the paired anchor device, checks it against the old commitments, and counts it as the
+proof of place for the change.
 
 ## 4. Strength and limits
 
