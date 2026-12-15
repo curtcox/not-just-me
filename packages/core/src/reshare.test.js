@@ -3,7 +3,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { generateKeyPair } from './hpke.js';
 import { deal, recover, rewrapForRequest } from './vault-crypto.js';
 import { openShare } from './keys.js';
-import { canReshare, checkContribution, combine, contribute } from './reshare.js';
+import { checkContribution, combine, contribute } from './reshare.js';
 
 const key = (key_id) => {
   const pair = generateKeyPair();
@@ -59,13 +59,6 @@ describe('re-sharing without reconstruction', () => {
     const real = dealt.shares.find((s) => s.key_id === 'wife1');
     // Me's share dealt as if it were Wife's: its root does not match the commitment to her share.
     expect(checkContribution({ oldCommitments: dealt.commitments, procedure: after, contribution: { ...forged, from: real.path } })).toBe(false);
-  });
-
-  it('is offered only without a time witness or an anchor', () => {
-    const plain = proc({ person: 'me' });
-    expect(canReshare(plain, plain)).toBe(true);
-    expect(canReshare(plain, { ...plain, time: { witness: 'clock' } })).toBe(false);
-    expect(canReshare({ ...plain, place: { strength: 'witnessed', anchor: 'a', who: 'requester' } }, plain)).toBe(false);
   });
 });
 

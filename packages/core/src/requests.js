@@ -67,7 +67,7 @@ export function cellsFrom(procedure, statements) {
 /**
  * The state of a request.
  * @param {{procedure: any, request: any, statements: any[], now: number, uses?: string[], place?: any, released?: boolean, cancelled?: boolean, ttl_seconds?: number, names?: Record<string, string>, last_seen?: Record<string, string>}} input
- *   now in seconds; `place` is {anchor: true} once the place's anchor released its share; weak
+ *   now in seconds; `place` is {anchor: true} once the place's anchor released or contributed its share; weak
  *   cells come from the statements. `released` and `cancelled` are the vault's own recorded events
  * @returns {{state: 'open' | 'ready' | 'released' | 'rehearsed' | 'denied' | 'vetoed' | 'expired' | 'cancelled', expires_at: number, failures: any[], approved: string[]}}
  */

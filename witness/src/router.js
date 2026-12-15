@@ -19,6 +19,7 @@ export const WITNESS_ROUTES = [
   ['POST', /^\/v1\/secrets\/([^/]+)\/receipts$/, 'receipt'],
   ['POST', /^\/v1\/secrets\/([^/]+)\/requests\/([^/]{1,128})\/statements$/, 'statement'],
   ['POST', /^\/v1\/secrets\/([^/]+)\/requests\/([^/]{1,128})\/release$/, 'release'],
+  ['POST', /^\/v1\/secrets\/([^/]+)\/requests\/([^/]{1,128})\/contribute$/, 'contribute'],
 ];
 
 /**
@@ -49,6 +50,7 @@ export async function handleWitness(request, env, overrides = {}) {
     if (found.name === 'version') return json(await record.acceptVersion(body));
     if (found.name === 'receipt') return json(await record.receipt(body.request, body.proposal));
     if (found.name === 'statement') return json(await record.statement(found.m[2], body.evidence));
+    if (found.name === 'contribute') return json(await record.contribute(found.m[2], body));
     return json(await record.release(found.m[2], body));
   } catch (error) {
     if (error instanceof VaultError) return json({ error: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) }, error.status);

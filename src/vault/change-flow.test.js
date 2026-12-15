@@ -135,7 +135,7 @@ describe('procedure changes', () => {
     expect((await w.reshare(w.p.wife, w.id, later)).body.code).toBe('not_ready');
   });
 
-  it('a time witness enforces the change wait itself and accepts only the approved procedure', async () => {
+  it('a time witness enforces the change wait itself and contributes to the re-sharing (L2)', async () => {
     const timed = proc({ threshold: 2, of: people('me', 'wife', 'brother') }, { time: { witness: 'clock', tz: 'America/Chicago', windows: [{ days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], from: '00:00', to: '23:59' }] } });
     const w = await world(timed, '2026-12-07T16:00:00Z');
     const looser = { ...timed, require: { any: people('me', 'wife', 'brother') } };
@@ -143,17 +143,38 @@ describe('procedure changes', () => {
     expect(change.status, JSON.stringify(change.body)).toBe(200);
     await w.approve(w.p.wife, w.id, change.body.digest);
     await w.approve(w.p.brother, w.id, change.body.digest);
+    // A weakening waits 7 days by the witness's clock too: it will not contribute before then.
+    expect((await w.reshare(w.p.me, w.id, change)).body).toMatchObject({ code: 'not_ready' });
     await w.later(7 * DAY + 60e3);
-    // With a time witness the change cannot be re-shared yet: the proposer recovers and deals the
-    // proposal, and nothing else.
-    expect((await w.reshare(w.p.me, w.id, change)).body.code).toBe('not_reshared');
-    const sneaky = { ...change, procedure: { ...timed, require: { any: people('me', 'brother') } } };
-    expect((await w.applyChange(w.p.me, w.id, sneaky)).body.code).toBe('not_the_proposal');
-    const applied = await w.commitVersion(w.p.me, 'me', `/api/v1/secrets/${w.id}/requests/${change.body.digest}/change`, { id: w.id, version: 2, procedure: looser, value: new TextEncoder().encode('4921') });
+    // Nobody sees the value: the witness contributes its share, and holds version 2 under the new procedure.
+    const applied = await w.reshare(w.p.me, w.id, change);
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
-    // The witness now holds version 2 under the new procedure: one approval suffices.
+    expect(applied.body.procedure).toEqual(looser);
+    // One approval now suffices, and the witness releases its re-shared share.
     const opened = await w.openRequest(w.p.me, w.id);
     await w.approve(w.p.wife, w.id, opened.body.digest);
+    expect((await w.reveal(w.p.me, w.id, opened)).value).toBe('4921');
+  });
+
+  it('adds and removes a time witness by re-sharing, the proposer signing the version it holds', async () => {
+    const w = await world(proc({ threshold: 2, of: people('me', 'wife', 'brother') }), '2026-12-07T16:00:00Z');
+    const time = { witness: 'clock', tz: 'America/Chicago', windows: [{ days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], from: '00:00', to: '23:59' }] };
+    const timed = proc({ threshold: 2, of: people('me', 'wife', 'brother') }, { time });
+    const adding = await w.proposeChange(w.p.me, w.id, timed);
+    await w.approve(w.p.wife, w.id, adding.body.digest);
+    // Without the proposer's version statement the witness would never hold the version.
+    expect((await w.p.me.call('POST', `/api/v1/secrets/${w.id}/requests/${adding.body.digest}/reshare`)).body.code).toBe('version_not_signed');
+    const added = await w.reshare(w.p.me, w.id, adding);
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    const removing = await w.proposeChange(w.p.wife, w.id, proc({ threshold: 2, of: people('me', 'wife', 'brother') }));
+    await w.approve(w.p.me, w.id, removing.body.digest);
+    await w.later(7 * DAY + 60e3);
+    const removed = await w.reshare(w.p.wife, w.id, removing);
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+    expect(removed.body.procedure.time).toBeUndefined();
+    const opened = await w.openRequest(w.p.me, w.id);
+    await w.approve(w.p.wife, w.id, opened.body.digest);
+    await w.approve(w.p.brother, w.id, opened.body.digest);
     expect((await w.reveal(w.p.me, w.id, opened)).value).toBe('4921');
   });
 });

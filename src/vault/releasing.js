@@ -14,7 +14,6 @@ import { wrapPartial } from '../../packages/core/src/threshold-decrypt.js';
 import { GROUPS } from '../../packages/core/src/vss.js';
 import { check } from './errors.js';
 import { drillResult } from './health.js';
-import { reshares } from './changes.js';
 import { checkWitnessRelease, evidenceForWitness } from './witnessing.js';
 import { groupOf, pad } from './util.js';
 import { keyFor } from './vault-key.js';
@@ -57,12 +56,11 @@ export const releasing = {
     const { state, failures, approved, version } = await this.stateOf(meta, r);
     check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
     check(!['rotate', 'destroy', 'sign'].includes(r.request.kind), 409, 'not_a_use', `A ${r.request.kind} request is applied with its own call, not released`);
-    check(!reshares(version, r), 409, 'reshare_instead', 'This change is applied by re-sharing, so nobody needs to see the value');
+    check(r.request.kind !== 'change', 409, 'reshare_instead', 'A change is applied by re-sharing, so nobody needs to see the value');
     const tree = effectiveTree(version.procedure);
     const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
-    // A change's proposer may add their own shares: the remaining holders may need them (spec/changes.md §2).
     // A decrypt request's requester may add their own partials: asking is their consent.
-    const own = ['change', 'decrypt'].includes(r.request.kind) ? `person:${r.request.requester}` : null;
+    const own = r.request.kind === 'decrypt' ? `person:${r.request.requester}` : null;
     const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === own || x.holder === `place:${version.procedure.place?.anchor}`);
     const time = version.procedure.time;
     const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
@@ -75,7 +73,7 @@ export const releasing = {
     let witnessed = null;
     if (time) {
       const share = version.shares.find((s) => s.holder === timeLeaf.holder);
-      const out = await this.context.witness.release(time.witness, meta.id, digest, { statements: evidenceForWitness(r.statements), wrapped: share.wrapped });
+      const out = await this.context.witness.release(time.witness, meta.id, digest, { statements: evidenceForWitness(r.statements), share: { wrapped: share.wrapped, parts: share.parts } });
       witnessed = checkWitnessRelease(out, { id: time.witness, digest, path: timeLeaf.path, signKey: (await this.context.witness.keys(time.witness)).sign_key, drill: r.request.kind === 'drill' });
       r.witness_release = out;
     }
@@ -83,8 +81,7 @@ export const releasing = {
     let releases = [];
     if (!drill) {
       releases = [{ path: vaultLeaf.path, holder: 'vault', wrapped: await this.vaultPart(meta, version, r, digest) }, ...(witnessed ? [{ path: witnessed.path, holder: timeLeaf.holder, wrapped: witnessed.wrapped }] : []), ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
-      // A change is not a use of the secret for rate limits, though its proposer sees the value.
-      if (r.request.kind !== 'change') meta.uses.push({ at: r.released_at, digest });
+      meta.uses.push({ at: r.released_at, digest });
     }
     // A drill says which of the people involved proved they can still open their shares (R9.8).
     if (drill) r.drill = { ...drillResult(version, r, approved), would_open: !!weights };

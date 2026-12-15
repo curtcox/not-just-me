@@ -40,7 +40,9 @@ Cron Trigger in `[triggers]`; a first deploy takes `v1` and `v2` together.
 **The witness** deploys the same way, with **Deploy time witness**: staging first, then production
 (which needs approval). Deploy it apart from the vault. Both speak `witness-protocol.js`, so a change
 to that file must work with the old and new version on the other side, because the two deploy at
-different times.
+different times. Re-sharing a change with a time witness (task L2) needs the witness's `contribute`
+route: deploy the witness first. Until then the vault answers such changes with
+`witness_unavailable` and changes nothing; changes without a witness are unaffected.
 
 ## 2. Rollback
 

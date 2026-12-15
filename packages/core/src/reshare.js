@@ -22,14 +22,6 @@ const mul = (group, point, k) => {
 };
 
 /**
- * Whether a change can be re-shared: the time witness and anchors do not take part yet, so the old
- * and new procedures must have neither (a change that needs them is applied by recovering, L1).
- * @param {any} before
- * @param {any} after
- */
-export const canReshare = (before, after) => ![before, after].some((p) => p.time || p.place?.strength === 'witnessed');
-
-/**
  * One holder's contribution: its share at old leaf `from`, dealt over the new procedure.
  * @param {{secret: string, version: number, from: string, share: bigint, procedure: any, keys: any, group?: string}} input
  *   version: the new version; procedure: the new procedure; keys: as for deal; group: the secret's group

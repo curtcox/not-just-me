@@ -1,6 +1,6 @@
 # Time witness protocol
 
-**Draft** (task S6). §1–3 and §6 are built (task W1); §4 arrives with phase 4 and §5 later. The witness runs in a separate Cloudflare account (P5),
+**Draft** (task S6). §1–3 and §6 are built (task W1), §4 with re-sharing (task L2); §5 comes later. The witness runs in a separate Cloudflare account (P5),
 so one compromised account cannot release two shares.
 
 The witness holds **one share** of each secret whose procedure has a `time` condition. It releases
@@ -56,7 +56,7 @@ a request to skip a wait. The vault checks the signature and uses the witness's 
 ## 3. Release
 
 ```
-POST /v1/secrets/:secret/requests/:digest/release   { "statements": [<evidence>, …], "wrapped": "<its share, as dealt>" }
+POST /v1/secrets/:secret/requests/:digest/release   { "statements": [<evidence>, …], "share": { "wrapped": "…" } | { "parts": […] } }
 → { typ: "notjustme-witness-release/1", witness, request, path, wrapped, signature }
 ```
 
@@ -68,7 +68,7 @@ The witness:
 3. Runs `requestState` (spec/requests.md) with **its own clock**, its own record of uses for rate
    limits, and the procedure without its place condition (the anchor's to judge). Time windows,
    exceptions, validity, the wait, vetoes and approvals are judged here too.
-4. If the state is `ready`, it unwraps its share, re-wraps it to the request's `ephemeral_key` with key
+4. If the state is `ready`, it opens its share (dealt, or re-shared as weighted parts), re-wraps it to the request's `ephemeral_key` with key
    label `request:<digest>` (spec/keys.md §4), and signs the release. For a drill, `wrapped` is null.
    Otherwise it answers `409 not_ready` with the evaluator's failures, which the vault passes on, so
    the refusal names the failed requirement (R2.8).
@@ -88,18 +88,30 @@ judges it as it judges a use, with the same `changeRules` the vault uses:
 
 1. **Receipt.** The vault sends the proposed procedure with the request. The witness checks that its
    digest is the request's `proposal` and keeps it.
-2. **Release.** The witness checks the statements itself (§3) and judges the request under the
-   current version as `changeRules` says: the proposer's approval counts, the wait is the class's (7
-   days for weakening, 30 when a person is removed) measured by its own clock from its own receipt,
-   any custodian may veto, and a removed person's veto does not count. Once it is `ready`, the witness
-   releases its share and records `change:<version>` = the proposal's digest.
-3. **New version.** The witness accepts version `n + 1` with a different procedure only if it recorded
-   `change:<n>` and the new procedure's digest equals it, and the new custodians are among the old
-   ones (people join by invitation, before a change names them). Re-keys keep the procedure, as
-   before.
+2. **Contribution.** A change is re-shared (spec/sharing.md §6), so the witness never releases for
+   it (`reshare_instead`). Instead:
+
+   ```
+   POST /v1/secrets/:secret/requests/:digest/contribute   { "statements": [<evidence>, …], "share": {…}, "keys": <receiving keys> }
+   → { from, commitments, shares }
+   ```
+
+   The witness checks the statements itself (§3) and judges the request under the current version as
+   `changeRules` says: the proposer's approval counts, the wait is the class's (7 days for weakening,
+   30 when a person is removed) measured by its own clock from its own receipt, any custodian may
+   veto, and a removed person's veto does not count. Once it is `ready`, it opens its share, deals it
+   over the proposed procedure to the receiving keys the vault names (as any holder's contribution,
+   which the vault checks against the old commitments), records `change:<version>` = the proposal's
+   digest, and returns the contribution. Asking again returns the same one.
+3. **New version.** If the proposal names the witness, the proposer signs version `n + 1`'s document
+   on the apply call, and the vault sends it here before storing the version. The witness accepts
+   version `n + 1` with a different procedure only if it recorded `change:<n>` and the new
+   procedure's digest equals it, and the new custodians are among the old ones (people join by
+   invitation, before a change names them). A witness new to the secret has nothing to compare.
+   Re-keys keep the procedure, as before.
 
 A vault that skips the wait, hides a veto or swaps the proposal therefore cannot get the witness's
-share, nor have the witness hold its share under a procedure custodians did not approve.
+contribution, nor have the witness hold its share under a procedure custodians did not approve.
 
 ## 5. Countersigned heads
 

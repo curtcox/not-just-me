@@ -214,6 +214,24 @@ test('an anchor at the place shows codes and releases its share (W2)', async ({ 
   await expect(me.page.locator('#state')).toHaveText('State: ready');
   await me.page.getByRole('button', { name: 'Reveal' }).click();
   await expect(me.page.locator('#revealed')).toHaveText('Box 7');
+
+  // A change is re-shared too: at the house again, the tablet passes its share on (L2).
+  await me.page.evaluate((hash) => { location.hash = hash; }, secretPath);
+  await me.page.getByText('Change what it takes').click();
+  await me.page.getByLabel('How many of them').selectOption('all');
+  await me.page.getByLabel(/Why\?/).fill('Both of us');
+  await me.page.getByRole('button', { name: 'Propose the change' }).click();
+  await expect(me.page.locator('#change-class')).toHaveText(/harder to use/);
+  await expect(tablet.page.locator('.code')).toBeVisible({ timeout: 10000 });
+  await me.page.getByLabel(/Code shown on the anchor/).fill(await tablet.page.locator('.code').textContent());
+  await me.page.getByRole('button', { name: 'Send code' }).click();
+  await expect(tablet.page.getByText(/seen here, passed on/)).toBeVisible({ timeout: 20000 });
+  await refresh(me.page);
+  await expect(me.page.locator('#state')).toHaveText('State: ready');
+  await me.page.getByRole('button', { name: 'Apply the change' }).click();
+  await expect(me.page.locator('#state')).toHaveText('State: released');
+  await me.page.evaluate((hash) => { location.hash = hash; }, secretPath);
+  await expect(me.page.locator('ul.preview').first()).toContainText('Hal and Ivy must all approve');
   for (const p of [me, wife, tablet]) await p.context.close();
 });
 

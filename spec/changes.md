@@ -88,16 +88,12 @@ Implemented by `changeRules` in `packages/core/src/changes.js`, and used by both
      custodians decide, and a removed person's veto does not count (D10). They are still told and
      can contest the change with the others;
    - opening the request announces it to every custodian (R7.3).
-3. **Applying.** Once the request is `ready`, the proposer adds their own shares, releases, recovers
-   the value in their browser and deals it under the proposal as version `n + 1`. The vault accepts
-   that version only if its procedure's digest is the request's `proposal` (`not_the_proposal`
-   otherwise), within an hour of the release, and only while version `n` is still current. The
-   time witness accepts it on the same terms (spec/witness.md §4).
-
-When neither procedure has a time witness or an anchor, the change is **re-shared** instead
-(spec/sharing.md §6): approvers contribute their shares dealt over the proposal, the vault combines
-them into version `n + 1`, and nobody sees the value. Otherwise applying the change shows the value
-to the proposer's browser, as a reveal would.
+3. **Applying.** Once the request is `ready`, the proposer applies it while version `n` is still
+   current. Every change is **re-shared** (spec/sharing.md §6): approvers, an anchor and the time
+   witness contribute their shares dealt over the proposal, the vault combines them into version
+   `n + 1` under exactly the proposed procedure, and nobody sees the value. The time witness
+   contributes only once its own judgement says the change is ready, and accepts version `n + 1`
+   only under the procedure it contributed to (spec/witness.md §4).
 
 ## 5. Role hand-off (R3.11, T15, task PL3)
 

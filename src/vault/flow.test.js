@@ -7,6 +7,8 @@ import { vaultClient } from '../../test-utils/vault-client.js';
 import { localWitness } from '../../test-utils/witness.js';
 import { generateKeyPair } from '../../packages/core/src/hpke.js';
 import { deal, rewrapForRequest } from '../../packages/core/src/vault-crypto.js';
+import { contribute } from '../../packages/core/src/reshare.js';
+import { openShare } from '../../packages/core/src/keys.js';
 import { cellAt, openPlace, placeDefinition, sealPlace, weakPlace } from '../../packages/core/src/place.js';
 import { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from '../../packages/core/src/presence.js';
 import { verifierFor } from '../auth.js';
@@ -249,6 +251,27 @@ describe('phase 2 vault flow', () => {
     expect((await w.statement(me, id, digest, { typ: 'notjustme-release/1', holder: 'place:parents', wrapped })).body.code).toBe('not_your_share');
     expect((await w.statement(anchor, id, digest, { typ: 'notjustme-release/1', holder: 'place:parents', wrapped })).body.state).toBe('ready');
     expect((await w.reveal(me, id, opened)).value).toBe('deed 7');
+
+    // A change is re-shared: the anchor contributes its share as it would release it (L2).
+    const stricter = { ...procedure, wait: { min_seconds: 3600, veto: 'any_custodian' } };
+    const change = await w.proposeChange(me, id, stricter);
+    expect(change.status, JSON.stringify(change.body)).toBe(200);
+    await w.approve(wife, id, change.body.digest);
+    const again = newCode();
+    recordShown(state, { code: again, request: change.body.digest, shown_at: w.now() });
+    await w.statement(me, id, change.body.digest, { typ: 'notjustme-presence/1', person: 'me', anchor: 'parents', code: again });
+    // Until the anchor contributes, there is no proof of the place.
+    expect((await w.reshare(me, id, change)).body.details.failures).toContainEqual(expect.objectContaining({ requirement: 'place' }));
+    const seen = (await anchor.call('GET', `/api/v1/secrets/${id}/requests/${change.body.digest}`)).body;
+    expect(seen.reshare).toBe(true);
+    const keys = (await anchor.call('GET', `/api/v1/secrets/${id}/keys`)).body;
+    const placeShare = seen.my_shares.find((s) => s.holder === 'place:parents');
+    const contributions = [contribute({ secret: id, version: 2, from: placeShare.path, share: openShare(leaf.secretKey, placeShare, { secret: id, version: 1 }), procedure: stricter, keys })];
+    expect((await w.statement(me, id, change.body.digest, { typ: 'notjustme-contribution/1', holder: 'place:parents', contributions })).body.code).toBe('not_your_share');
+    expect((await w.statement(anchor, id, change.body.digest, { typ: 'notjustme-contribution/1', holder: 'place:parents', contributions })).status).toBe(200);
+    const applied = await w.reshare(me, id, change);
+    expect(applied.status, JSON.stringify(applied.body)).toBe(200);
+    expect(applied.body.procedure).toEqual(stricter);
   });
 
   it("releases under a dead man's switch only after the owner's silence, and a check-in stops it (W3)", async () => {

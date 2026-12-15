@@ -152,12 +152,24 @@ export async function sendStatement(secret, digest, fields, { pin } = {}) {
  *   placeSeals: a new weak place sealed to the custodians (spec/procedure.md §3.1)
  */
 export async function commitVersion(path, { secret, version, procedure, value, person, fingerprintKey, placeSeals }) {
-  const [{ deal }, { digestOf, versionDocument }] = await Promise.all([import('/lib/packages/core/vault-crypto.js'), import('/lib/packages/core/witness-protocol.js')]);
-  const cfg = await getConfig();
-  const d = await getDevice();
+  const { deal } = await import('/lib/packages/core/vault-crypto.js');
   const keys = await api('GET', `/secrets/${secret}/keys`);
   const dealt = deal({ secret, version, procedure, value, keys, ...(fingerprintKey ? { fingerprintKey } : {}) });
-  const doc = versionDocument({ secret, version, procedure, custodians: keys.custodians, fingerprint: dealt.fingerprint });
-  const signed = await d.sign({ typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person });
+  const signed = await signVersion({ secret, version, procedure, fingerprint: dealt.fingerprint, person, custodians: keys.custodians });
   return api('POST', path, { body: { procedure, ...dealt, statement: signed.payload, ...(placeSeals ? { place_seals: placeSeals } : {}) }, statement: signed.jws });
+}
+
+/**
+ * Signs a version document on this device (spec/witness.md §1): what a time witness holds.
+ * @param {{secret: string, version: number, procedure: any, fingerprint: string, person: string, custodians?: Record<string, string>}} input
+ *   custodians: person id -> account, read from the secret's keys when not given
+ * @returns {Promise<{payload: any, jws: string}>}
+ */
+export async function signVersion({ secret, version, procedure, fingerprint, person, custodians }) {
+  const { digestOf, versionDocument } = await import('/lib/packages/core/witness-protocol.js');
+  const cfg = await getConfig();
+  const d = await getDevice();
+  const named = custodians || (await api('GET', `/secrets/${secret}/keys`)).custodians;
+  const doc = versionDocument({ secret, version, procedure, custodians: named, fingerprint });
+  return d.sign({ typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person });
 }

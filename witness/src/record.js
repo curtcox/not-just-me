@@ -7,7 +7,8 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { effectiveTree, validateProcedure } from '../../packages/core/src/procedure.js';
 import { leaves } from '../../packages/core/src/sharing.js';
-import { unwrapShare, wrapShare } from '../../packages/core/src/keys.js';
+import { openShare, wrapShare } from '../../packages/core/src/keys.js';
+import { contribute } from '../../packages/core/src/reshare.js';
 import { releaseKey } from '../../packages/core/src/vault-crypto.js';
 import { requestDigest, validateRequest } from '../../packages/core/src/statements.js';
 import { requestState } from '../../packages/core/src/requests.js';
@@ -119,17 +120,13 @@ export class WitnessRecord {
   }
 
   /**
-   * Releases this witness's share for a request, re-wrapped to the request's ephemeral key, if the
-   * request is ready by this witness's own judgement (spec/witness.md §3).
+   * Judges a request with this witness's own clock and its own check of every statement, and fails
+   * unless it is ready. Returns what releasing or contributing needs.
+   * @param {any} r the stored request
    * @param {string} digest
-   * @param {{statements: import('../../src/evidence.js').Evidence[], wrapped: string}} input
-   *   wrapped: this witness's share as the dealer wrapped it
+   * @param {import('../../src/evidence.js').Evidence[]} statements
    */
-  async release(digest, { statements, wrapped }) {
-    const r = await this.storage.get(`r:${digest}`);
-    check(r, 404, 'unknown_request', 'This witness has no receipt for that request');
-    // Releasing again returns the same answer: it opens only with the requester's ephemeral key.
-    if (r.released) return r.released;
+  async judge(r, digest, statements) {
     const { doc } = await this.version(r.request.procedure_version);
     const seen = new Map();
     for (const e of [...(statements || []), ...r.statements]) {
@@ -150,29 +147,84 @@ export class WitnessRecord {
     const result = requestState({ procedure: judged, request: r.request, statements: payloads, now: this.nowSeconds(), uses });
     check(result.state === 'ready', 409, 'not_ready', `The witness says the request is ${result.state}`, { failures: result.failures.map(({ requirement, code, message }) => ({ requirement, code, message })) });
     const leaf = leaves(effectiveTree(doc.procedure)).find((l) => l.holder === `time:${this.context.keys.id}`);
-    const where = { secret: doc.secret, version: doc.version, path: leaf.path };
+    return { doc, leaf, uses };
+  }
+
+  /**
+   * Opens this witness's share as the vault stores it: dealt (`wrapped`), or re-shared (`parts`).
+   * @param {{wrapped?: string, parts?: any[]}} share
+   * @param {any} doc the version it belongs to
+   * @param {any} leaf this witness's leaf in it
+   */
+  openMine(share, doc, leaf) {
+    const stored = { path: leaf.path, key: leaf.key, ...(Array.isArray(share?.parts) ? { parts: share.parts } : { wrapped: String(share?.wrapped || '') }) };
+    // The current key, then the previous one while a rotation runs.
+    for (const secretKey of [this.context.keys.hpkeSecret, this.context.keys.previousHpkeSecret].filter(Boolean)) {
+      try {
+        return openShare(secretKey, stored, { secret: doc.secret, version: doc.version });
+      } catch {
+        // try the next key
+      }
+    }
+    return check(false, 400, 'bad_share', "That is not this witness's share of this secret version");
+  }
+
+  /**
+   * Releases this witness's share for a request, re-wrapped to the request's ephemeral key, if the
+   * request is ready by this witness's own judgement (spec/witness.md §3).
+   * @param {string} digest
+   * @param {{statements: import('../../src/evidence.js').Evidence[], share?: {wrapped?: string, parts?: any[]}, wrapped?: string}} input
+   *   share: this witness's share as the vault stores it (`wrapped` alone: a dealt share)
+   */
+  async release(digest, { statements, share, wrapped }) {
+    const r = await this.storage.get(`r:${digest}`);
+    check(r, 404, 'unknown_request', 'This witness has no receipt for that request');
+    // Releasing again returns the same answer: it opens only with the requester's ephemeral key.
+    if (r.released) return r.released;
+    // A change is re-shared (spec/sharing.md §6): nobody sees the value, so nothing is released.
+    check(r.request.kind !== 'change', 409, 'reshare_instead', 'A change is applied by re-sharing; ask this witness to contribute');
+    const { doc, leaf, uses } = await this.judge(r, digest, statements);
     let out = null;
     // A drill is checked the same way, and releases nothing (R2.12).
     if (r.request.kind !== 'drill') {
-      let value;
-      // The current key, then the previous one while a rotation runs.
-      for (const secretKey of [this.context.keys.hpkeSecret, this.context.keys.previousHpkeSecret].filter(Boolean)) {
-        try {
-          value = unwrapShare(secretKey, hexToBytes(String(wrapped || '')), { ...where, key: leaf.key });
-          break;
-        } catch {
-          // try the next key
-        }
-      }
-      check(value !== undefined, 400, 'bad_share', "That is not this witness's share of this secret version");
-      out = bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { ...where, key: releaseKey(digest) }));
+      const value = this.openMine(share || { wrapped }, doc, leaf);
+      out = bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { secret: doc.secret, version: doc.version, path: leaf.path, key: releaseKey(digest) }));
     }
     r.released_at = new Date(this.context.now()).toISOString();
     const payload = witnessReleasePayload({ witness: this.context.keys.id, digest, path: leaf.path, wrapped: out });
     r.released = { ...payload, signature: witnessSign(payload, this.context.keys.signSecret) };
     await this.storage.put(`r:${digest}`, r);
-    if (r.request.kind === 'change') await this.storage.put(`change:${pad(doc.version)}`, r.request.proposal);
-    else if (r.request.kind !== 'drill') await this.storage.put('uses', [...uses, r.released_at]);
+    if (r.request.kind !== 'drill') await this.storage.put('uses', [...uses, r.released_at]);
     return r.released;
+  }
+
+  /**
+   * Contributes this witness's share to a re-shared change (spec/sharing.md §6, spec/witness.md §4),
+   * once the change is ready by this witness's own judgement: the share dealt over the proposed
+   * procedure, wrapped to the receiving keys the vault names. The vault checks it against the old
+   * commitments. The witness then accepts the next version only under the proposed procedure.
+   * @param {string} digest
+   * @param {{statements: import('../../src/evidence.js').Evidence[], share: {wrapped?: string, parts?: any[]}, keys: any}} input
+   */
+  async contribute(digest, { statements, share, keys }) {
+    const r = await this.storage.get(`r:${digest}`);
+    check(r, 404, 'unknown_request', 'This witness has no receipt for that request');
+    check(r.request.kind === 'change', 409, 'not_a_change', 'Only a change is re-shared');
+    // Asking again returns the same contribution: the vault may have failed after the first.
+    if (r.contribution) return r.contribution;
+    const { doc, leaf } = await this.judge(r, digest, statements);
+    check(keys && typeof keys === 'object', 400, 'bad_keys', 'Send the keys the new procedure is dealt to');
+    const value = this.openMine(share, doc, leaf);
+    let contribution;
+    try {
+      contribution = contribute({ secret: doc.secret, version: doc.version + 1, from: leaf.path, share: value, procedure: r.proposal, keys });
+    } catch (error) {
+      check(false, 400, 'bad_keys', error.message);
+    }
+    r.contribution = contribution;
+    r.released_at = new Date(this.context.now()).toISOString();
+    await this.storage.put(`r:${digest}`, r);
+    await this.storage.put(`change:${pad(doc.version)}`, r.request.proposal);
+    return contribution;
   }
 }

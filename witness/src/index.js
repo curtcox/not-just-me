@@ -11,7 +11,7 @@ export class WitnessSecretDO extends DurableObject {
   /** @param {string} secret @param {string} method @param {unknown[]} args */
   async call(secret, method, args) {
     const record = new WitnessRecord(this.ctx.storage, witnessContext(this.env), secret);
-    if (!['acceptVersion', 'receipt', 'statement', 'release'].includes(method)) return { ok: false, status: 500, code: 'no_method', message: method };
+    if (!['acceptVersion', 'receipt', 'statement', 'release', 'contribute'].includes(method)) return { ok: false, status: 500, code: 'no_method', message: method };
     try {
       return { ok: true, value: await record[method](...args) };
     } catch (error) {

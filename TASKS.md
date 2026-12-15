@@ -118,9 +118,10 @@ terms and privacy pages, the external security review
   In the app: propose from the builder, apply from the request.
   Dealing is verifiable (spec/keys.md §6): Feldman commitments checked by the vault, each holder and the requester; a fingerprint pinned at version 1 catches a re-key or change that deals a different value.
   Changes with a time witness or an anchor still show the value to the proposer (L2)
-- [/] Re-sharing for structural changes ^L2
+- [x] Re-sharing for structural changes ^L2 done:2026-12-15
   Changes without a time witness or an anchor are re-shared (spec/sharing.md §6): approvers contribute their shares dealt over the proposal as they approve, the vault combines a qualifying set, keeps the ciphertext, and retires earlier versions' shares, so nobody sees the value.
   Left: contributions from the time witness and anchors, so those changes need not be recovered
+  Every change is re-shared: the time witness contributes via /contribute after judging the change, anchors contribute from their device, proposers sign the version a new witness holds (change-flow, flow, app and changes.spec tests)
 - [x] Bindings: transferable and non-transferable, transfer, final-loss consent, device disable ^L3 done:2026-12-15
   spec/keys.md §7: disabling a key is instant on every secret; a new key receives shares 7 days after it is announced; label-bound leaves on device-bound keys cannot move; procedures only device-bound keys can open need everyone's consent (D8).
   Removing a person is now always weakening (D10), which the classifier missed when the rest got stricter.

@@ -326,7 +326,9 @@ export class SecretRecord {
     const uses = meta.uses.map((u) => u.at);
     // A check-in, or the secret's creation, is a sign of life (task W3).
     const last_seen = Object.fromEntries(Object.keys(meta.custodians).map((p) => [p, meta.checkins?.[p] || meta.created_at]));
-    const anchored = Object.values(r.releases).some((x) => x.holder === `place:${v.procedure.place?.anchor}`);
+    // The anchor proves presence by releasing its share, or for a change by contributing it (L2).
+    const placeHolder = `place:${v.procedure.place?.anchor}`;
+    const anchored = Object.values(r.releases).some((x) => x.holder === placeHolder) || v.shares.some((s) => s.holder === placeHolder && r.contributed?.[s.path]);
     const judged = judging(v.procedure, r, r.statements.map((s) => s.payload));
     const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
     const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names });
@@ -361,7 +363,7 @@ export class SecretRecord {
       released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
       description: describeProcedure(version.procedure, names),
       proposal: proposalView(r.proposal, names),
-      commitments: version.commitments || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
+      commitments: version.commitments || null, fingerprint: version.fingerprint || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
       signing: signingView(r, me), duress: duressView(r, me), me, my_shares: version.shares.filter((s) => (s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account) && !meta.disabled_keys?.includes(s.key_id)),
     };
   }
@@ -385,8 +387,8 @@ export class SecretRecord {
     check(result.ok, 400, 'bad_statement', result.reason);
     check(payload.device === auth.device, 400, 'bad_statement', 'The statement names another device');
     if (payload.typ === 'notjustme-release/1') {
-      // Shares go to the requester only when they need them: a reveal, or a change recovered (L1).
-      check(['reveal', 'decrypt'].includes(r.request.kind) || (r.request.kind === 'change' && !reshares(version, r)), 409, 'no_release', `Nothing is released for a ${r.request.kind} request`);
+      // Shares go to the requester only for a reveal or a decryption; a change is re-shared (L2).
+      check(['reveal', 'decrypt'].includes(r.request.kind), 409, 'no_release', `Nothing is released for a ${r.request.kind} request`);
       const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
       check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 403, 'not_your_share', 'You can release only your own shares');
       const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
@@ -402,7 +404,8 @@ export class SecretRecord {
       (meta.health ||= {})[payload.holder] = new Date(this.context.now()).toISOString();
     } else if (payload.typ === 'notjustme-contribution/1') {
       // Large, so each is kept on its own, with its evidence; it does not count towards judging.
-      check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can contribute only your own shares');
+      const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
+      check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 403, 'not_your_share', 'You can contribute only your own shares');
       for (const c of checkContributions({ r, version, holder: payload.holder, payload, group: groupOf(meta) })) {
         await this.storage.put(`c:${digest}:${c.from}`, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, statement: auth.statement } });
         (r.contributed ||= {})[c.from] = payload.jti;

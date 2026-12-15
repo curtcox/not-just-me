@@ -7,7 +7,7 @@
  * (a time witness or an anchor takes part) the proposer recovers the value and deals it again.
  */
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { canReshare, checkContribution, combine, contribute } from '../../packages/core/src/reshare.js';
+import { checkContribution, combine, contribute } from '../../packages/core/src/reshare.js';
 import { openShare, wrapShare } from '../../packages/core/src/keys.js';
 import { receiversOf } from '../../packages/core/src/vault-crypto.js';
 import { keyFor } from './vault-key.js';
@@ -73,8 +73,8 @@ export function proposalView(proposal, names) {
 /** How long a destruction waits after it is proposed, at least. */
 export const DESTROY_WAIT_SECONDS = 7 * 86400;
 
-/** Whether a request is a change that is re-shared rather than recovered. */
-export const reshares = (version, r) => r.request.kind === 'change' && canReshare(version.procedure, r.proposal.procedure);
+/** Whether a request is a change, which is always re-shared (spec/sharing.md §6). */
+export const reshares = (_version, r) => r.request.kind === 'change';
 
 /**
  * Checks a holder's contributions to a re-shared change and returns them (spec/sharing.md §6).

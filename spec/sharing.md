@@ -56,8 +56,7 @@ every implementation picks the same leaves and weights from the same set (the ve
 ## 6. Re-sharing (task L2)
 
 A change of procedure (spec/changes.md §2) moves the data key to the new procedure without anyone
-rebuilding it, when neither procedure has a time witness or an anchor. Implemented by
-`packages/core/src/reshare.js`, from spike S2.
+rebuilding it. Implemented by `packages/core/src/reshare.js`, from spike S2.
 
 1. **Contributions.** Each holder who approves the change deals its own share sₗ over the new
    procedure's effective tree, as a dealing of version `n + 1`: Feldman commitments Cₗ, and a part for
@@ -67,19 +66,24 @@ rebuilding it, when neither procedure has a time witness or an anchor. Implement
    `{ holder, contributions: [{ from, commitments, shares }] }`. Contributions are unweighted, so a
    holder contributes as it approves, before anyone knows which holders will be used. The vault
    checks that each contribution is one consistent dealing whose root is the old commitment to sₗ
-   (spec/keys.md §6), and keeps it.
+   (spec/keys.md §6), and keeps it. An anchor contributes its place share from its own device, as it
+   would release it, once everyone who must be at the place has shown a code; its contribution is the
+   proof of place for the change.
 2. **Applying.** Once the change is ready, the proposer contributes too and asks the vault to apply
-   it. The vault adds its own contribution and takes the contributions of holders who count (those
-   approving, and the proposer). It computes the weights wₗ of the first set Q of them that satisfies
+   it. If the procedure in force has a time witness, the vault asks it to contribute
+   (spec/witness.md §4), which it does only once its own judgement says the change is ready. The
+   vault adds its own contribution and takes the contributions of holders who count (those
+   approving, the proposer, the anchor and the witness). It computes the weights wₗ of the first set Q of them that satisfies
    the old tree (§4). Each new share is stored as its parts with their weights, and new leaf j's share
    is `Σ wₗ·sₗⱼ`. The new commitments are `Σ wₗ·Cₗ`. The vault opens its own parts, checks the sum,
    and keeps it as one wrapped share.
 3. **Result.** Version `n + 1` keeps the ciphertext, the fingerprint and `value_version`, the version
    whose dealing encrypted the value (its associated data names that version). Every earlier
    version's shares are deleted, so a removed holder's old share opens nothing. Nobody sees the value,
-   so `release` refuses a change that can be re-shared (`reshare_instead`).
+   so `release` refuses every change (`reshare_instead`). If the proposal names a time witness, the
+   proposer signs the version document of version `n + 1` (spec/witness.md §1) on the apply call,
+   and the witness accepts it before the vault stores it.
 
 Holders open a re-shared share by unwrapping each part and summing with the weights, and check the sum
-against the new commitments before releasing it. With a time witness or an anchor in either procedure,
-the change is still applied by recovering the value (spec/changes.md §2), until they can contribute
-too.
+against the new commitments before releasing it. The vault sends the witness its share as stored,
+dealt (`wrapped`) or re-shared (`parts`).

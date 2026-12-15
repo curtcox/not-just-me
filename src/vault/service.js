@@ -253,13 +253,9 @@ export const VAULT_HANDLERS = {
     defer(notify(env, deps, params.id, params.digest, 'released'));
     return released;
   },
-  'request-change': async ({ auth, params, body, deps, env }) => {
+  'request-reshare': async ({ auth, params, body, deps, env }) => {
     const record = deps.secret(secretId(params));
-    return record.applyChange(auth.account, params.digest, body || {}, await peopleKeys(deps, await record.accounts(auth.account)), await signedVersion(auth, body, env));
-  },
-  'request-reshare': async ({ auth, params, deps }) => {
-    const record = deps.secret(secretId(params));
-    return record.reshare(auth.account, params.digest, await peopleKeys(deps, await record.accounts(auth.account)));
+    return record.reshare(auth.account, params.digest, await peopleKeys(deps, await record.accounts(auth.account)), body || {}, await signedVersion(auth, body, env));
   },
   'request-rotate': async ({ auth, params, body, deps, env }) => {
     const record = deps.secret(secretId(params));

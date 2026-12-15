@@ -7,6 +7,8 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
 import { rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
+import { contribute } from '/lib/packages/core/reshare.js';
+import { openShare } from '/lib/packages/core/keys.js';
 import { ROTATE_MS, acceptPresence, everyonePresent, mustBePresent, nearbyLink, newCode, newPresenceState, recordShown } from '/lib/packages/core/presence.js';
 import { encodeQr, qrPath } from '/lib/packages/core/qr.js';
 import { h, show } from './dom.js';
@@ -122,9 +124,20 @@ export async function anchorView(secretId, anchor) {
         acceptPresence(state, { ...a, request: r.digest }, { anchor, now });
       }
       const required = mustBePresent(current.procedure.place, { requester: view.request.requester, approved: view.approved });
-      if (everyonePresent(state, r.digest, required) && !view.released_by.includes(`place:${anchor}`)) {
+      const placeShares = view.my_shares.filter((s) => s.holder === `place:${anchor}`);
+      // A change is re-shared: the anchor passes its share on under the proposal instead (L2).
+      if (view.reshare && everyonePresent(state, r.digest, required) && !placeShares.every((s) => view.contributed_by.includes(s.path))) {
+        const keys = await api('GET', `/secrets/${secretId}/keys`);
+        const version = view.request.procedure_version;
+        const contributions = placeShares.map((share) => contribute({ secret: secretId, version: version + 1, from: share.path, share: openShare(secretKey, share, { secret: secretId, version }), procedure: view.proposal.procedure, keys }));
+        await sendStatement(secretId, r.digest, { typ: 'notjustme-contribution/1', holder: `place:${anchor}`, contributions });
+        released.add(r.digest);
+        rows.push(h('li', null, `${names[r.requester]}: ${r.purpose} — seen here, passed on`));
+        continue;
+      }
+      if (!view.reshare && everyonePresent(state, r.digest, required) && !view.released_by.includes(`place:${anchor}`)) {
         const wrapped = {};
-        for (const share of view.my_shares.filter((s) => s.holder === `place:${anchor}`)) {
+        for (const share of placeShares) {
           wrapped[share.path] = rewrapForRequest({ secret: secretId, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: r.digest, commitments: view.commitments });
         }
         await sendStatement(secretId, r.digest, { typ: 'notjustme-release/1', holder: `place:${anchor}`, wrapped });

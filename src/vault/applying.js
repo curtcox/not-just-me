@@ -1,11 +1,14 @@
 /**
  * The ways a secret gets its next version after a request (methods of SecretRecord): a re-key after
- * a reveal, a change dealt by its proposer, and a change re-shared without anyone seeing the value.
+ * a reveal, a change re-shared without anyone seeing the value, and a rotation.
  */
 import { trackHandoff } from './handoff.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { check } from './errors.js';
-import { reshares, reshareVersion } from './changes.js';
+import { checkContributions, reshareVersion } from './changes.js';
+import { effectiveTree } from '../../packages/core/src/procedure.js';
+import { leaves } from '../../packages/core/src/sharing.js';
+import { evidenceForWitness, versionEvidence } from './witnessing.js';
 import { groupOf, pad, people } from './util.js';
 import { checkFinalLoss, receivingKeys } from './bindings.js';
 import { placeAfter } from './places.js';
@@ -35,52 +38,65 @@ export const applying = {
   /**
    * Applies a ready change by re-sharing (spec/sharing.md §6): the next version shares the same data
    * key over the proposed procedure, from the contributions of holders who count, and the shares of
-   * earlier versions are retired. Nobody sees the value.
+   * earlier versions are retired. Nobody sees the value. A time witness in the procedure in force
+   * judges the change itself and contributes its share; an anchor contributes as it would release.
+   * A time witness in the proposal must accept the next version first, signed by the proposer.
+   * @param {string} account
+   * @param {string} digest
+   * @param {Record<string, any[]>} peopleKeys
+   * @param {{statement?: any}} [body] the proposer's version statement, when the proposal names a witness
+   * @param {{device: string, credential: string, statement: string}} [auth]
    */
-  async reshare(account, digest, peopleKeys) {
+  async reshare(account, digest, peopleKeys, body = {}, auth = undefined) {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const r = await this.loadRequest(digest);
     check(r.request.kind === 'change' && r.request.requester === me, 403, 'not_allowed', 'Only the proposer applies a change');
     const { state, failures, approved, version } = await this.stateOf(meta, r);
     check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
-    check(reshares(version, r), 409, 'not_reshared', 'This change is applied by recovering the value');
     check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
-    const counts = [...approved, me].map((p) => `person:${p}`);
+    const { procedure } = r.proposal;
+    const anchor = version.procedure.place?.anchor;
+    const counts = [...approved, me].map((p) => `person:${p}`).concat(anchor ? [`place:${anchor}`] : []);
     const contributions = [...(await this.storage.list({ prefix: `c:${digest}:` })).values()].filter((c) => counts.includes(c.holder)).map((c) => c.contribution);
     const receiving = receivingKeys(peopleKeys, version, this.context.now(), meta.key_announced);
-    checkFinalLoss(meta, r.proposal.procedure, receiving);
-    const keys = { vault: this.context.vault, people: receiving, witnesses: {}, anchors: await this.anchorKeys(meta.owner) };
-    const { quorum, ...next } = reshareVersion({ secret: meta.id, version, next: meta.version + 1, procedure: r.proposal.procedure, contributions, vault: this.context.vault, keys, group: groupOf(meta) });
+    checkFinalLoss(meta, procedure, receiving);
+    const witness = procedure.time?.witness;
+    const keys = { vault: this.context.vault, people: receiving, witnesses: witness ? { [witness]: await this.context.witness.keys(witness) } : {}, anchors: await this.anchorKeys(meta.owner) };
+    if (version.procedure.time) contributions.push(await this.witnessContribution(meta, version, r, digest, keys));
+    const next = meta.version + 1;
+    const signed = witness ? versionEvidence({ meta, version: next, procedure, fingerprint: version.fingerprint, statement: body.statement, by: me, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) }) : null;
+    const { quorum, ...dealt } = reshareVersion({ secret: meta.id, version, next, procedure, contributions, vault: this.context.vault, keys, group: groupOf(meta) });
+    // The witness must hold the version before it exists here, or its share could never be used.
+    if (witness) await this.context.witness.acceptVersion(witness, meta.id, signed);
     const reason = `change ${digest} (re-shared)`;
-    placeAfter(meta, next.procedure, r.proposal.place_seals);
+    placeAfter(meta, procedure, r.proposal.place_seals);
     trackHandoff(meta, r);
-    await this.storage.put(`v:${pad(meta.version + 1, 6)}`, { version: meta.version + 1, ...next, statement: null, created_at: new Date(this.context.now()).toISOString(), created_by: me, reason });
+    await this.storage.put(`v:${pad(next, 6)}`, { version: next, ...dealt, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: me, reason });
     // Retire every earlier version's shares, so a removed holder's old share opens nothing.
     for (const [k, v] of await this.storage.list({ prefix: 'v:' })) if (v.version <= meta.version && v.shares.length) await this.storage.put(k, { ...v, shares: [] });
     r.released_at = new Date(this.context.now()).toISOString();
     r.reshared = quorum;
     await this.storage.put(`r:${digest}`, r);
-    meta.version += 1;
-    await this.log(meta, 'version.committed', { version: meta.version, by: me, reason, people: people(next.procedure), quorum });
+    meta.version = next;
+    await this.log(meta, 'version.committed', { version: next, by: me, reason, people: people(procedure), quorum });
     await this.storage.put('meta', meta);
     return this.view(account);
   },
 
   /**
-   * Applies a released change (spec/changes.md §2): its proposer deals the next version under the
-   * proposed procedure, within an hour, and before anything else changes the secret.
+   * The time witness's contribution to a re-shared change: it judges the change by its own clock and
+   * its own check of the statements (spec/witness.md §4), and deals its share over the proposal to
+   * the keys named here. Checked against the old commitments like anyone's.
    */
-  async applyChange(account, digest, dealing, peopleKeys, auth) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const r = await this.loadRequest(digest);
-    check(r.request.kind === 'change' && r.request.requester === me && r.released_at, 403, 'not_allowed', 'Only the proposer applies a change, once it is released');
-    check(this.context.now() - Date.parse(r.released_at) <= REKEY_WINDOW_MS, 409, 'too_late', 'A change must be applied within an hour of its release');
-    check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
-    check(digestOf(dealing.procedure || {}) === r.request.proposal, 400, 'not_the_proposal', 'The new version must use exactly the procedure that was approved');
-    trackHandoff(meta, r);
-    return this.commit(meta, meta.version + 1, { ...dealing, place_seals: dealing.place_seals || r.proposal.place_seals }, peopleKeys, account, `change ${digest}`, auth);
+  async witnessContribution(meta, version, r, digest, keys) {
+    const id = version.procedure.time.witness;
+    const leaf = leaves(effectiveTree(version.procedure)).find((l) => l.holder === `time:${id}`);
+    const share = version.shares.find((s) => s.holder === leaf.holder);
+    const named = { ...keys, vault: { key_id: keys.vault.key_id, public_key: keys.vault.public_key } };
+    const out = await this.context.witness.contribute(id, meta.id, digest, { statements: evidenceForWitness(r.statements), share: { wrapped: share.wrapped, parts: share.parts }, keys: named });
+    const [c] = checkContributions({ r, version, holder: leaf.holder, payload: { contributions: [out] }, group: groupOf(meta) });
+    return c;
   },
 
   /**
