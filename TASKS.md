@@ -78,8 +78,10 @@ terms and privacy pages, the external security review
   Web Push works (ported from DBA, encrypted to the browser): custodians hear of new requests and of each use, and the requester hears when the request is approved or ends.
   Every result, failures included, is in the audit chain.
   **Left**: email (needs a provider choice: owner); `PUSH_VAPID_KEY` per environment ([setup §2.6](docs/ops/setup.md))
-  - [ ] Choose an email provider ^V3-provider needs:decide who:curt
+  - [x] Choose an email provider ^V3-provider needs:decide who:curt done:2026-12-16
+    Owner 2026-12-16 (asked in session): Amazon SES, as DBA uses
   - [ ] Email notices after:V3-provider
+  - [ ] Verify notjustme.us in Amazon SES and store its sending key ^V3-ses needs:ops,secrets who:curt
 - [/] Three-party e2e test against a local DBA; staging deploy ^V4 after:F4,F5
   `frontend/tests/app.spec.js` passes with three browser contexts against a fake DBA issuer (`scripts/fake-dba-server.mjs`).
   **Left**: the same against a real local DBA, and on staging (F4, F5)
@@ -201,6 +203,7 @@ terms and privacy pages, the external security review
 - [/] External security review; findings closed ^PL5 needs:review who:curt
   [docs/security/external-review.md](docs/security/external-review.md): scope, packet, questions (N1 first) and how to record findings.
   **Left (owner)**: engage the reviewer, and close every high and critical finding
+  Owner 2026-12-16 (asked in session): outside security reviews are deferred, so open sign-up waits; the invite-only family launch does not
 - [/] Universal links and App Links files; demo account for store review ^PL6 after:M1
   `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` are served from the GitHub variables `APPLE_APP_IDS`, `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256`, and return 404 until they are set (`src/router.test.js`).
   [docs/ops/store-review.md](docs/ops/store-review.md) sets up the demo account.
@@ -210,6 +213,7 @@ terms and privacy pages, the external security review
   Runbooks §8 lists when and how to open it.
   **Left (owner)**: open it after PL1, PL2 and PL5
   - [ ] Loss budget, provider caps or alerts, reserve target, published books and review log, before `BILLING=on` and open sign-up ^loss-budget needs:decide,ops who:curt
+    Owner 2026-12-16 (asked in session): $300 a year, and DBA's reserve model. Provider caps, published books and the review log are still to do
 - [/] **Web gate** passes (master plan §9) ^PL8 needs:ops after:PL7 who:curt
   The status site's web gate checks every item of master plan §9: features live, phases 0–7 done (PL8 itself aside), 14 days of green production checks, PL5 closed, the family drill and a `### Public drill on` entry in docs/ops/family-drill.md, and the owner's sign-off line in status/decisions.md (`scripts/status-data.test.js`).
   **Left (owner)**: everything it checks
@@ -251,7 +255,8 @@ Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). K1 an
   An app credential with no resources is indistinguishable from the person's own device; the Fragment Kit now always asks for `secret:<id>` resources (see todo).
   Not deployed
 - [ ] Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest (needs DBA B20) ^K4 after:dba-b20
-- [ ] Embeddable requester frame that reveals a short value to the embedding app once; **owner decision first** ^K5 needs:decide who:curt
+- [-] Embeddable requester frame that reveals a short value to the embedding app once; **owner decision first** ^K5 needs:decide who:curt
+  Owner 2026-12-16 (asked in session): no. Secrets are only ever shown on notjustme.us
 
 ## Open proposals
 
@@ -264,6 +269,7 @@ before the public launch. The proposals' text is in [status/decisions.md](status
   Forced: accepted by the owner on 2026-12-15 (asked in session)
 - [x] Accept or amend role hand-off ^P12 needs:decide who:curt done:2026-12-15
   Forced: accepted by the owner on 2026-12-15 (asked in session)
+- [ ] Let any custodian of a secret pay for a further block of use ^custodian-pays needs:js
 
 ## Ecosystem principles
 
@@ -307,6 +313,7 @@ parts: `^loss-budget` (PL7).
   P15: src/vault/use.js counts changes and sampled reads; the owner pays $0.17 a further block, at most one a day, or new requests wait; anchors rest until touched; per-person call limits in wrangler.toml. use.test.js and nearby.spec.js. Not deployed
 - [x] Update tar (through the Capacitor CLI) and glob, which Dependabot flags (both are development tools only) ^update-tar-through who:claude done:2026-12-15
   Capacitor CLI 9.2 brings tar 8.1.9; wrangler 4.173.1 also fixes ws (high). glob needs ESLint 10, now its own task
-- [ ] Decide whether another custodian may pay for a secret: if its owner has died and it is used past its year, new requests wait up to a year (P15) ^decide-whether who:curt
+- [x] Decide whether another custodian may pay for a secret: if its owner has died and it is used past its year, new requests wait up to a year (P15) ^decide-whether who:curt done:2026-12-16
+  Owner 2026-12-16 (asked in session): yes, any custodian of the secret may pay; paying gives no extra access. Work: ^custodian-pays
 - [x] Move to ESLint 10 and its flat config: ESLint 8 brings the last flagged package, glob (moderate, lint only) ^move-to-eslint-10-and who:claude done:2026-12-15
   eslint.config.js; npm audit finds nothing in either lockfile
