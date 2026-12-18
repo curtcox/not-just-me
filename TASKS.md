@@ -106,7 +106,7 @@ terms and privacy pages, the external security review
   - [x] Keep weak-place coordinates encrypted to custodians, not readable by the vault (R5.4) ^w2-private who:claude done:2026-12-15
     Salted cells (D13, spec/procedure.md §3.1): packages/core/src/place.js; procedure weak = {radius_m, cells}; phones send their cell; definition sealed to custodian keys (src/vault/places.js, POST place-seals); classifier by cell subsets; vectors and Python updated. vitest 371, e2e 26, smoke ok
   Weak places private to custodians (D13), anchors with codes, QR, NFC and Bluetooth
-- [/] Liveness (dead-man) rules ^W3
+- [x] Liveness (dead-man) rules ^W3 done:2026-12-17
   `liveness: { person, after_days }` in procedures ([spec/procedure.md](spec/procedure.md) §3): the vault releases only after that custodian's silence, and a check-in (`POST /api/v1/secrets/:id/checkin`, or "I'm well" in the app) stops it, also for open requests.
   The watched person's push notice of a new request is the check-in link.
   The change classifier and plain-language description know it.
@@ -114,6 +114,7 @@ terms and privacy pages, the external security review
   Reminders and check-in links go by email too, to those who confirmed an address.
   - [x] Email check-in reminders and links after:V3-provider done:2026-12-17
     Reminders and the watched person's check-in notice go by email too (reminders.js via notices.js deliver); reminders.test.js. Sends once ^V3-ses is done
+  Every part done: check-ins, reminders by push and email, check-in links; email sends once ^V3-ses is done
 - [/] The owner's example procedure end-to-end on staging ^W4 needs:ops after:F4,F5 who:curt
   Passes locally: any two of three, weekdays 9–5 in Chicago kept by the witness, and the parents' house by anchor, with refusals naming time, people and place before it reveals (`src/vault/owner-example.test.js`).
   **Left (owner)**: staging and the witness deployed (F4, F5, [setup §2.9](docs/ops/setup.md)), then the same run there
