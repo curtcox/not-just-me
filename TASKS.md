@@ -269,7 +269,7 @@ before the public launch. The proposals' text is in [status/decisions.md](status
   Forced: accepted by the owner on 2026-12-15 (asked in session)
 - [x] Accept or amend role hand-off ^P12 needs:decide who:curt done:2026-12-15
   Forced: accepted by the owner on 2026-12-15 (asked in session)
-- [ ] Let any custodian of a secret pay for a further block of use ^custodian-pays needs:js
+- [/] Let any custodian of a secret pay for a further block of use ^custodian-pays needs:js who:claude
 
 ## Ecosystem principles
 
