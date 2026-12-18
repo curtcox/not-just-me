@@ -77,7 +77,8 @@ terms and privacy pages, the external security review
 - [/] Notices by email and Web Push, with delivery failures shown ^V3
   Web Push works (ported from DBA, encrypted to the browser): custodians hear of new requests and of each use, and the requester hears when the request is approved or ends.
   Every result, failures included, is in the audit chain.
-  **Left**: email (needs a provider choice: owner); `PUSH_VAPID_KEY` per environment ([setup §2.6](docs/ops/setup.md))
+  Email too, through Amazon SES, to an address each person confirms with a code (`src/vault/email.js`).
+  **Left (owner)**: `PUSH_VAPID_KEY` and the SES settings per environment ([setup §2.6](docs/ops/setup.md))
   - [x] Choose an email provider ^V3-provider needs:decide who:curt done:2026-12-16
     Owner 2026-12-16 (asked in session): Amazon SES, as DBA uses
   - [x] Email notices after:V3-provider done:2026-12-17
@@ -110,8 +111,9 @@ terms and privacy pages, the external security review
   The watched person's push notice of a new request is the check-in link.
   The change classifier and plain-language description know it.
   Check-in reminders by push a week and a day before the switch fires: an hourly Cron Trigger over one `ReminderDO` registry that the router refreshes after every change to a secret (`src/vault/reminders.js`, migration v2).
-  **Left**: email check-in links once there is a provider
-  - [ ] Email check-in reminders and links after:V3-provider
+  Reminders and check-in links go by email too, to those who confirmed an address.
+  - [x] Email check-in reminders and links after:V3-provider done:2026-12-17
+    Reminders and the watched person's check-in notice go by email too (reminders.js via notices.js deliver); reminders.test.js. Sends once ^V3-ses is done
 - [/] The owner's example procedure end-to-end on staging ^W4 needs:ops after:F4,F5 who:curt
   Passes locally: any two of three, weekdays 9–5 in Chicago kept by the witness, and the parents' house by anchor, with refusals naming time, people and place before it reveals (`src/vault/owner-example.test.js`).
   **Left (owner)**: staging and the witness deployed (F4, F5, [setup §2.9](docs/ops/setup.md)), then the same run there
