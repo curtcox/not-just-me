@@ -25,6 +25,9 @@ SIGNUP = "invite"
 # secret; without it nothing can be charged. SPONSORED is a GitHub variable.
 TALLY_ORIGIN = "https://tally.devicebasedauth.org"
 
+# Notices by email (task V3, src/vault/email.js) need the Worker secrets EMAIL_PROVIDER=ses, SES_REGION,
+# EMAIL_FROM, SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY (docs/ops/setup.md §2.6).
+
 # One SecretDO per secret, one CustodianDO per DBA account (src/vault/durable-objects.js).
 # VAULT_HPKE_SECRET is a Worker secret (docs/ops/setup.md), never a var.
 [[durable_objects.bindings]]

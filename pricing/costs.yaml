@@ -79,6 +79,14 @@ skus:
     charge: action
     components: { worker_request: 0.0000006, do_request: 0.00000075, do_duration: 0.0000004, cpu: 0.0000002, do_rows_written: 0.000007 }
     floor_usd: 0.000001
+  # One notice by email (task V3): the same work as a push notice, plus Amazon SES's $0.10 per
+  # thousand emails. Short plain text, so SES's per-gigabyte charge for attachments is nothing.
+  email_notice:
+    description: Send one notice by email
+    unit: email
+    charge: action
+    components: { worker_request: 0.0000006, do_request: 0.00000075, do_duration: 0.0000004, cpu: 0.0000002, do_rows_written: 0.000007, ses_email: 0.0001 }
+    floor_usd: 0.000001
   # One megabyte (or part of one) for a year: written once, its record and charge (eight rows, again
   # at each renewal), and read 100 times through the Worker, 20 ms of CPU each.
   document_mb_year:

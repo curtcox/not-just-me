@@ -6,6 +6,7 @@
  */
 import { check } from './errors.js';
 import { LEDGER_PAGE } from './billing.js';
+import { ownProfile } from './person.js';
 
 export const EXPORT_FORMAT = 'notjustme-export/1';
 
@@ -29,7 +30,7 @@ export const EXPORT_HANDLERS = {
   // The index: the account itself, its secrets' ids, and the ledger's first page.
   'me-export': async ({ auth, deps }) => {
     const person = deps.person(auth.account);
-    const { secrets, ...profile } = await person.profile(auth.account);
+    const { secrets, ...profile } = ownProfile(await person.profile(auth.account));
     return {
       format: EXPORT_FORMAT, exported_at: new Date().toISOString(),
       account: { ...profile, pins_set: await person.pinsSet() },

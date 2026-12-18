@@ -56,6 +56,22 @@ export const PRICE_TABLE = {
       },
       "margin": 0.488
     },
+    "email_notice": {
+      "description": "Send one notice by email",
+      "unit": "email",
+      "charge": "action",
+      "price_microdollars": 219,
+      "cost_nanodollars": 108950,
+      "components_nanodollars": {
+        "worker_request": 600,
+        "do_request": 750,
+        "do_duration": 400,
+        "cpu": 200,
+        "do_rows_written": 7000,
+        "ses_email": 100000
+      },
+      "margin": 0.4593
+    },
     "document_mb_year": {
       "description": "Keep one megabyte of a document for a year",
       "unit": "MB-year",

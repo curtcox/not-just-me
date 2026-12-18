@@ -1,15 +1,15 @@
 /**
  * Check-in reminders for dead man's switches (task W3, spec/procedure.md §3 `liveness`). The person
  * a switch watches is reminded by push a week and a day before the switch could let others use the
- * secret, so it never fires because they forgot. The apps also schedule the same reminders on the
+ * secret, so it never fires because they forgot. Those who confirmed an address get it by email too. The apps also schedule the same reminders on the
  * phone (spec/native.md §5); these reach browsers, and phones the apps have not been opened on.
  *
  * One `ReminderDO` keeps an entry per watched secret: who, their account, and when the switch fires.
  * The router refreshes a secret's entry after every change to it (`syncReminder`), and an hourly Cron
  * Trigger sends what is due (`runReminders`). Reminders are paid for and recorded like other notices.
  */
-import { broadcast, noticeText } from './push.js';
-import { paidFor } from './notices.js';
+import { noticeText } from './push.js';
+import { channelsOf, deliver, payChannels } from './notices.js';
 
 const DAY = 86400e3;
 /** Days before the switch fires that the watched person is reminded, most urgent last. */
@@ -136,15 +136,10 @@ export async function runReminders(env, deps, now) {
       const current = await deps.reminders().entry(due.secret);
       if (!current || current.due_at !== due.due_at) continue;
       const person = deps.person(due.account);
-      const subscriptions = (await person.profile(due.account)).subscriptions || [];
-      let result;
-      if (!subscriptions.length) result = { sent: 0, failed: 0, statuses: [], reason: 'no_browser' };
-      else if (!(await paidFor(env, deps, due.secret, subscriptions.length, now))) result = { sent: 0, failed: 0, statuses: [], reason: 'unfunded' };
-      else {
-        const sent = await broadcast(env, subscriptions, reminderMessage(due.label, due.days, due.secret), now);
-        for (const s of sent.filter((x) => x.gone)) await person.removeSubscription(due.account, s.id);
-        result = { sent: sent.filter((x) => x.ok).length, failed: sent.filter((x) => !x.ok).length, statuses: sent.map((x) => x.status) };
-      }
+      const channels = channelsOf(env, await person.profile(due.account));
+      const unpaid = await payChannels(env, deps, due.secret, [channels], now);
+      const { result, gone } = await deliver(env, channels, reminderMessage(due.label, due.days, due.secret), unpaid, now);
+      for (const id of gone) await person.removeSubscription(due.account, id);
       await deps.secret(due.secret).recordReminder({ person: due.person, days: due.days, ...result });
       await deps.reminders().markSent(due.secret, due.days, due.due_at);
       done.push({ secret: due.secret, days: due.days, sent: result.sent });

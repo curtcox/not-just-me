@@ -125,4 +125,17 @@ describe("check-in reminders for dead man's switches (W3)", () => {
     await w.later(HOUR);
     expect(await w.run()).toEqual([]);
   });
+
+  it('reminds by email too, once the person has confirmed an address', async () => {
+    const w = await world();
+    const mail = [];
+    Object.assign(w.env, { EMAIL_PROVIDER: 'ses', SES_REGION: 'us-east-1', SES_ACCESS_KEY_ID: 'AKIDTEST', SES_SECRET_ACCESS_KEY: 's', EMAIL_FROM: 'notices@notjustme.us', EMAIL_FETCH: async (url, init) => { mail.push(JSON.parse(init.body).Content.Simple); return new Response('{}'); } });
+    await w.me.call('POST', '/api/v1/me/email', { body: { address: 'me@example.com' } });
+    await w.me.call('POST', '/api/v1/me/email/confirm', { body: { code: mail[0].Subject.Data.match(/\d{6}/)[0] } });
+    const { id } = await w.createSecret(w.me, { wife: w.wife }, { procedure: watched, value: 'v' });
+    await w.later(23 * DAY + HOUR);
+    expect(await w.run()).toEqual([{ secret: id, days: 7, sent: 2 }]);
+    expect(mail.at(-1).Subject.Data).toMatch(/^Time to check in: “Bank PIN” can be used by others/);
+    expect(mail.at(-1).Body.Text.Data).toContain(`https://notjustme.us/app/#/s/${id}`);
+  });
 });

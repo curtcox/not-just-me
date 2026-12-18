@@ -7,6 +7,7 @@ import { check } from './errors.js';
 import { MAX_SUBSCRIPTIONS } from './push.js';
 import { billingMethods } from './billing.js';
 import { pinMethods } from './duress.js';
+import { emailMethods, emailView } from './person-email.js';
 import { tallyClient } from './tally.js';
 
 const MAX_KEYS = 16;
@@ -132,4 +133,9 @@ export class PersonRecord {
 }
 
 // The prepaid balance (src/vault/billing.js).
-Object.assign(PersonRecord.prototype, billingMethods, pinMethods);
+Object.assign(PersonRecord.prototype, billingMethods, pinMethods, emailMethods);
+
+/** What a person is shown of their own record: their address, but never a pending code's hash. */
+export function ownProfile({ email, email_pending: pending, email_codes: _, ...profile }) {
+  return { ...profile, email: emailView(email), ...(pending ? { email_pending: pending.address } : {}) };
+}

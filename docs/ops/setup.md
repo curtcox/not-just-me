@@ -51,6 +51,37 @@ GitHub environment secrets or your own shell.
 
    Repeat without `--env staging` for production, with a new key.
 
+   **Email notices** (task V3) go through Amazon SES, as DBA's do. Without these settings the app works,
+   but nobody can add an address for notices.
+   1. In SES (any region; the steps below use `us-east-1`), verify the domain `notjustme.us` with
+      Easy DKIM and add the DNS records it shows in Cloudflare, then ask AWS to move the account out of
+      the SES sandbox, so mail can go to any address.
+   2. Create an IAM user for each environment allowed only `ses:SendEmail`, and an access key for it.
+   3. Put five Worker secrets for each environment (shown for staging; repeat without `--env staging`
+      for production, with production's key):
+
+      ```bash
+      echo ses | npx wrangler secret put EMAIL_PROVIDER --env staging
+      ```
+
+      ```bash
+      echo us-east-1 | npx wrangler secret put SES_REGION --env staging
+      ```
+
+      ```bash
+      echo notices@notjustme.us | npx wrangler secret put EMAIL_FROM --env staging
+      ```
+
+      ```bash
+      npx wrangler secret put SES_ACCESS_KEY_ID --env staging
+      ```
+
+      ```bash
+      npx wrangler secret put SES_SECRET_ACCESS_KEY --env staging
+      ```
+
+   4. Check it: on staging, add your own address under Notices in the app; the code should arrive.
+
 7. Create the **document buckets** (task U4, spec/inplace.md §5) in account A, which hold only
    documents' ciphertext. Add *Workers R2 Storage: Edit* to the account A token, then:
 

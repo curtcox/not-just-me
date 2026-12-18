@@ -80,7 +80,8 @@ terms and privacy pages, the external security review
   **Left**: email (needs a provider choice: owner); `PUSH_VAPID_KEY` per environment ([setup §2.6](docs/ops/setup.md))
   - [x] Choose an email provider ^V3-provider needs:decide who:curt done:2026-12-16
     Owner 2026-12-16 (asked in session): Amazon SES, as DBA uses
-  - [ ] Email notices after:V3-provider
+  - [x] Email notices after:V3-provider done:2026-12-17
+    src/vault/email.js (SES v2, SigV4, ported from DBA e0bb061); an address per person confirmed by a code (person-email.js, POST/DELETE /api/v1/me/email); every request notice also by email, priced as email_notice ($0.000219); form under Notices. vitest 409, e2e 30. Sends once ^V3-ses is done
   - [ ] Verify notjustme.us in Amazon SES and store its sending key ^V3-ses needs:ops,secrets who:curt
 - [/] Three-party e2e test against a local DBA; staging deploy ^V4 after:F4,F5
   `frontend/tests/app.spec.js` passes with three browser contexts against a fake DBA issuer (`scripts/fake-dba-server.mjs`).

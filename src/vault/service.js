@@ -10,6 +10,9 @@ import { notify } from './notices.js';
 import { cleanSubscription, vapidKeys } from './push.js';
 import { BILLING_HANDLERS } from './billing-service.js';
 import { EXPORT_HANDLERS } from './export.js';
+import { EMAIL_HANDLERS } from './email-service.js';
+import { emailConfigured } from './email.js';
+import { ownProfile } from './person.js';
 import { USAGE_HANDLERS } from './usage.js';
 import { cleanNativeToken } from './native-push.js';
 import { charged, documentPrice, documentUnits, ensureUse, payForUse, PRICES, yearAfter } from './billing.js';
@@ -91,7 +94,7 @@ export const VAULT_HANDLERS = {
   'me-get': async ({ auth, deps, env }) => {
     const person = deps.person(auth.account);
     const profile = await person.profile(auth.account);
-    return { ...profile, device: auth.device, may_create: mayCreate(env, auth.account, profile), pins_set: await person.pinsSet() };
+    return { ...ownProfile(profile), device: auth.device, may_create: mayCreate(env, auth.account, profile), pins_set: await person.pinsSet(), email_available: emailConfigured(env) };
   },
   'me-pins': async ({ auth, body, deps }) => deps.person(auth.account).setPins(auth.account, body || {}, Date.now()),
   'secret-duress': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).setDuressAlert(auth.account, body?.alert),
@@ -281,5 +284,6 @@ export const VAULT_HANDLERS = {
   },
   ...BILLING_HANDLERS,
   ...EXPORT_HANDLERS,
+  ...EMAIL_HANDLERS,
   ...USAGE_HANDLERS,
 };
