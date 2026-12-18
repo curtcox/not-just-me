@@ -101,6 +101,16 @@ function checkInBlock(secret) {
     h('button#check-in', { onclick: async () => { await act('Checking in', () => api('POST', `/secrets/${secret.id}/checkin`)); route(); } }, "I'm well: check in"));
 }
 
+/** While new requests wait for more use to be paid for, any custodian may pay for it (^custodian-pays). */
+function moreUseBlock(secret) {
+  if (!secret.more_use) return null;
+  const price = `$${(secret.more_use.price / 1e6).toFixed(2)}`;
+  return h('div#more-use', null,
+    h('p.warn', null, `This secret was used more than its year covers, and ${secret.owner ? 'your' : "its owner's"} balance does not pay for more. Open requests still work; new ones wait until someone pays.`),
+    secret.owner ? null : h('p.small', null, 'Paying gives you nothing else: no more say over the secret, and nothing more to see.'),
+    h('button#pay-use', { onclick: async () => { await act('Paying', () => api('POST', `/secrets/${secret.id}/use`)); route(); } }, `Pay ${price} from my balance for more use`));
+}
+
 function askForm(secret) {
   const key = secret.type !== 'value';
   const purpose = h('input#purpose', { required: true, maxlength: 500, placeholder: key ? 'Yearly drill' : 'Pay the property tax' });
@@ -161,6 +171,7 @@ export async function secretView(id, me) {
     secret.owner ? h('details', null, h('summary', null, 'Let someone see activity'), inviteForm(secret, { observer: true })) : null,
     secret.type !== 'value' ? await keySections(secret) : null,
     checkInBlock(secret),
+    moreUseBlock(secret),
     healthBlock(secret, names),
     askForm(secret),
     handoffBlock(secret, requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state))),

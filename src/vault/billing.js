@@ -292,9 +292,31 @@ async function renew(env, deps, secret, { payer, document, block, spent: _, ...c
     if (error.code === 'insufficient_balance') return false;
     throw error;
   }
-  if (block) await deps.secret(secret).moreUse(block, true);
-  else await deps.secret(secret).funded(yearAfter(now), document);
+  if (!block) await deps.secret(secret).funded(yearAfter(now), document);
+  // Someone else paid for this block first (payForUse): give this charge back.
+  else if (!(await deps.secret(secret).moreUse(block, true))) await giveBack(deps, payer, charge, now);
   return true;
+}
+
+/** Gives back a charge for a block of use that someone else had already paid for. */
+const giveBack = (deps, payer, { amount, once }, now) => deps.person(payer).refund(payer, { amount, refunds: 'secret_use', ref: `${once}:${payer}` }, now);
+
+/**
+ * Lets any custodian pay for the next block of a secret's use from their own balance, when its owner's
+ * balance does not (^custodian-pays). Paying gives them nothing else. At most one block a day, as for
+ * the owner (P15).
+ * @param {string} account who pays: someone who is not a custodian learns nothing (404)
+ * @returns {Promise<{block: number, charged: number}>} the block now running, and what it cost them
+ */
+export async function payForUse(env, deps, secret, account, now) {
+  const record = deps.secret(secret);
+  const { person, block } = await record.useBlock(account);
+  const charge = { kind: 'secret_use', amount: PRICES.secret_use, ref: secret, once: `${secret}:use:${block}` };
+  const paying = charged(env, account);
+  if (paying) await deps.person(account).charge(account, charge, now);
+  if (await record.moreUse(block, paying, person)) return { block: block + 1, charged: paying ? charge.amount : 0 };
+  if (paying) await giveBack(deps, account, charge, now);
+  return { block: block + 1, charged: 0 };
 }
 
 /**

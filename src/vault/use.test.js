@@ -2,7 +2,7 @@
 // an approval, a veto or a request already open.
 import { describe, expect, it } from 'vitest';
 import { world } from '../../test-utils/vault-world.js';
-import { PRICES, renewAll } from './billing.js';
+import { payForUse, PRICES, renewAll } from './billing.js';
 import { addUse, CHANGE_UNITS, countCall, SAMPLE, USE_UNITS, useDue } from './use.js';
 
 const DAY = 86_400_000;
@@ -110,6 +110,52 @@ describe('paying for more use', () => {
     w.env.SPONSORED = 'acct_me';
     expect((await open(w)).status).toBe(200);
     expect((await w.meta()).use.block).toBe(2);
+  });
+});
+
+describe('a custodian paying for more use', () => {
+  const pay = (w, who) => w.p[who].call('POST', `/api/v1/secrets/${w.id}/use`);
+
+  it('lets any custodian pay when the owner cannot, and gives them nothing more', async () => {
+    const w = await spentWorld(0);
+    w.tally.fund('acct_wife', 2 * PRICES.secret_use);
+    expect((await open(w, 'wife')).body.code).toBe('use_unpaid');
+    const seen = (await w.p.brother.call('GET', `/api/v1/secrets/${w.id}`)).body;
+    expect(seen.more_use).toEqual({ price: PRICES.secret_use, block: 1 });
+    expect(seen.use).toBeUndefined();
+    const paid = await pay(w, 'wife');
+    expect([paid.status, paid.body]).toEqual([200, { block: 2, charged: PRICES.secret_use }]);
+    const { entries } = await w.deps.person('acct_wife').ledger('acct_wife');
+    expect(entries).toMatchObject([{ kind: 'secret_use', amount: -PRICES.secret_use }]);
+    const view = (await w.p.wife.call('GET', `/api/v1/secrets/${w.id}`)).body;
+    expect([view.owner, view.use, view.more_use]).toEqual([false, undefined, null]);
+    expect((await w.record.audit('acct_me')).at(-1)).toMatchObject({ kind: 'secret.use_paid', body: { block: 2, by: view.me } });
+    expect((await open(w, 'wife')).status).toBe(200);
+    // Nothing is due now, and a stranger learns nothing.
+    expect((await pay(w, 'brother')).body.code).toBe('use_not_due');
+    const stranger = await w.person('acct_stranger', 'Stranger');
+    expect((await stranger.call('POST', `/api/v1/secrets/${w.id}/use`)).status).toBe(404);
+  });
+
+  it('pays at most one block a day, and refuses a balance that is short', async () => {
+    const w = await spentWorld(0);
+    expect((await pay(w, 'wife')).body.code).toBe('insufficient_balance');
+    w.tally.fund('acct_wife', 2 * PRICES.secret_use);
+    await w.deps.person('acct_wife').billing('acct_wife', { refresh: true });
+    expect((await pay(w, 'wife')).status).toBe(200);
+    await w.record.countReads(USE_UNITS);
+    expect((await pay(w, 'wife')).body.code).toBe('use_paid_today');
+  });
+
+  it('gives back a charge for a block someone else paid for first', async () => {
+    const w = await spentWorld(5 * PRICES.secret_use);
+    w.tally.fund('acct_wife', 2 * PRICES.secret_use);
+    // The owner's renewal, say, starts the block just before the custodian's payment lands.
+    const racing = Object.create(w.record);
+    racing.moreUse = async (block, paid, by) => (await w.record.moreUse(block, false)) && w.record.moreUse(block, paid, by);
+    expect(await payForUse(w.env, { ...w.deps, secret: () => racing }, w.id, 'acct_wife', Date.now())).toEqual({ block: 2, charged: 0 });
+    const { entries } = await w.deps.person('acct_wife').ledger('acct_wife');
+    expect(entries.map((e) => e.kind)).toEqual(['secret_use', 'refund']);
   });
 });
 

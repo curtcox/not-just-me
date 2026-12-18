@@ -4,10 +4,14 @@
  * for another block (`secret_use` in pricing/costs.yaml). While a block is unpaid, only new requests
  * are refused: approving, vetoing and finishing a request always work (P7).
  *
+ * Any custodian may pay for that block instead, say when the owner has died (^custodian-pays). Paying
+ * gives them nothing else: no more say, and nothing more to see.
+ *
  * Writing down every read would cost more than the read, so reads are counted by sampling: one in
  * SAMPLE is recorded, as SAMPLE of them. Over a block, the count is right to about one part in thirty.
  */
-import { documentUnits, yearAfter } from './billing.js';
+import { documentUnits, PRICES, yearAfter } from './billing.js';
+import { check } from './errors.js';
 
 /** What one year of a secret, or one more block, covers: 3,000 changes, or 60,000 reads. */
 export const USE_UNITS = 60_000;
@@ -46,6 +50,12 @@ export function useDue(meta, now) {
 /** What the secret's owner sees: the part of this block used so far. */
 export const useView = (meta, now) => ({ used: current(meta, now) ? meta.use.units : 0, included: USE_UNITS });
 
+/** What every custodian sees while new requests wait for a block to be paid for: its price, or null. */
+export const moreUseView = (meta, now) => {
+  const due = useDue(meta, now);
+  return due !== null && due <= now ? { price: PRICES.secret_use, block: meta.use.block } : null;
+};
+
 /** Use methods for SecretRecord. */
 export const useMethods = {
   /** Internal: counts reads that were sampled (countCall). */
@@ -63,13 +73,33 @@ export const useMethods = {
     if (planned === null || planned > soon) await this.storage.setAlarm(soon);
   },
 
-  /** Internal: starts the block after `block`, which was paid for or costs its owner nothing. */
-  async moreUse(block, paid) {
+  /**
+   * Internal: starts the block after `block`, which was paid for or costs its payer nothing.
+   * @param {string} [by] the custodian who paid, when it was not the owner's balance
+   * @returns {Promise<boolean>} false when that block is already over, so a charge for it is given back
+   */
+  async moreUse(block, paid, by) {
     const meta = await this.meta();
-    if (meta.use?.block !== block) return;
+    if (meta.use?.block !== block) return false;
     newBlock(meta, this.context.now(), paid);
-    if (paid) await this.log(meta, 'secret.use_paid', { block: meta.use.block });
+    if (paid) await this.log(meta, 'secret.use_paid', { block: meta.use.block, ...(by ? { by } : {}) });
     await this.storage.put('meta', meta);
+    return true;
+  },
+
+  /**
+   * The block a custodian would pay for (payForUse). Someone who is not a custodian learns nothing.
+   * @returns {Promise<{person: string, block: number, due: number}>}
+   */
+  async useBlock(account) {
+    const meta = await this.meta();
+    const person = this.personOf(meta, account);
+    check(!ended(meta), 409, 'secret_ended', 'This secret was destroyed.');
+    const now = this.context.now();
+    const due = useDue(meta, now);
+    check(due !== null, 409, 'use_not_due', 'This secret\'s use is paid for. Nothing more is needed.');
+    check(due <= now, 409, 'use_paid_today', `A block was paid for less than a day ago. Another can be paid for after ${new Date(due).toLocaleString('en-US', { timeZone: 'UTC' })} UTC.`);
+    return { person, block: meta.use.block, due };
   },
 };
 

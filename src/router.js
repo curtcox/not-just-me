@@ -48,6 +48,7 @@ export const ROUTES = [
   { method: 'POST', path: `${S}/versions`, access: ACCESS.MANAGE, handler: 'secret-version' },
   { method: 'POST', path: `${S}/anchors`, access: ACCESS.MANAGE, handler: 'secret-anchor' },
   { method: 'POST', path: `${S}/checkin`, access: ACCESS.PERSON, handler: 'secret-checkin' },
+  { method: 'POST', path: `${S}/use`, access: ACCESS.PERSON, handler: 'secret-use-pay' },
   { method: 'POST', path: `${S}/place-seals`, access: ACCESS.PERSON, handler: 'secret-place-seals' },
   { method: 'POST', path: `${S}/consent`, access: ACCESS.PERSON, handler: 'secret-consent' },
   { method: 'PUT', path: `${S}/duress`, access: ACCESS.PERSON, handler: 'secret-duress' },

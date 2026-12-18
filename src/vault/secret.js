@@ -25,7 +25,7 @@ import { KINDS_BY_TYPE, generationView, inPlace, inPlaceMethods, keptByWitness, 
 import { binding, checkFinalLoss, finalLossView, receivingKeys } from './bindings.js';
 import { actorOf, ROLES, visibility } from './visibility.js';
 import { checkPossession, pathHealth } from './health.js';
-import { addUse, CHANGE_UNITS, useMethods, useView } from './use.js';
+import { addUse, CHANGE_UNITS, moreUseView, useMethods, useView } from './use.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, versionEvidence } from './witnessing.js';
 
@@ -94,6 +94,7 @@ export class SecretRecord {
       health: current ? pathHealth(meta, current) : null,
       handoff: meta.handoff || null, my_duress_alert: await this.duressAlertOf(me), place: placeView(meta), final_loss: finalLossView(meta, current?.procedure),
       ...(meta.owner === account ? { use: useView(meta, this.context.now()) } : {}),
+      more_use: moreUseView(meta, this.context.now()),
     };
   }
 

@@ -12,7 +12,7 @@ import { BILLING_HANDLERS } from './billing-service.js';
 import { EXPORT_HANDLERS } from './export.js';
 import { USAGE_HANDLERS } from './usage.js';
 import { cleanNativeToken } from './native-push.js';
-import { charged, documentPrice, documentUnits, ensureUse, PRICES, yearAfter } from './billing.js';
+import { charged, documentPrice, documentUnits, ensureUse, payForUse, PRICES, yearAfter } from './billing.js';
 import { DOC_ID } from './in-place.js';
 
 const SECRET_ID = /^sec_[0-9a-f]{20}$/;
@@ -177,6 +177,7 @@ export const VAULT_HANDLERS = {
   },
   'secret-remove': async ({ auth, params, deps }) => deps.secret(secretId(params)).removeCustodian(auth.account, params.person),
   'secret-consent': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).consentFinalLoss(auth.account, body?.procedure),
+  'secret-use-pay': async ({ auth, params, deps, env }) => payForUse(env, deps, secretId(params), auth.account, Date.now()),
   'secret-checkin': async ({ auth, params, deps }) => deps.secret(secretId(params)).checkIn(auth.account),
   'secret-place-seals': async ({ auth, params, body, deps }) => {
     const own = (await deps.person(auth.account).profile(auth.account)).keys.map((k) => k.key_id);
@@ -233,7 +234,7 @@ export const VAULT_HANDLERS = {
     // yet see which app asks (task K2) or approve a reveal into another origin (K5).
     check(!auth.scoped || body?.kind === 'drill', 403, 'app_drill_only', 'An app may only ask for a drill');
     // Past what the year covers, the owner's balance pays for more use, or no new request opens (P15).
-    check(await ensureUse(env, deps, secretId(params), auth.account, Date.now()), 402, 'use_unpaid', 'This secret was used more than its year covers, and its owner\'s balance does not cover more. Open requests still work. New ones can be made once the owner adds to their balance.');
+    check(await ensureUse(env, deps, secretId(params), auth.account, Date.now()), 402, 'use_unpaid', 'This secret was used more than its year covers, and its owner\'s balance does not cover more. Open requests still work. New ones can be made once the owner adds to their balance, or once any custodian pays for more use.');
     const view = await deps.secret(secretId(params)).open(auth.account, auth.device, body || {});
     defer(notify(env, deps, params.id, view.digest, 'opened'));
     return view;
