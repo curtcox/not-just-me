@@ -322,3 +322,26 @@ parts: `^loss-budget` (PL7).
   Owner 2026-12-16 (asked in session): yes, any custodian of the secret may pay; paying gives no extra access. Work: ^custodian-pays
 - [x] Move to ESLint 10 and its flat config: ESLint 8 brings the last flagged package, glob (moderate, lint only) ^move-to-eslint-10-and who:claude done:2026-12-15
   eslint.config.js; npm audit finds nothing in either lockfile
+
+## Architecture
+
+From a review on 2026-12-20 of how well the code keeps each constant and behaviour in one declared
+place. The first group fixes what it found; the second adds tools that would have flagged it, so
+the build refuses the next instance rather than relying on review.
+
+- [ ] Declare the procedure's members, types and limits in one schema in packages/core that drives validateProcedure and its messages; generate or check spec/procedure.md's table from it ^procedure-schema who:claude needs:js
+  Today the ranges are written three times: in validateProcedure's conditions, again in its messages (packages/core/src/procedure.js:185-200), and in spec/procedure.md:69-70. impl/python must still pass the vectors
+- [ ] Classify changes from a rule table over the schema's fields (lower is weaker, removed is weaker, ...), and fail a test when a procedure field has no classification rule ^change-rules who:claude needs:js after:procedure-schema
+  compareRest (packages/core/src/changes.js:155-185) has a hand-written if pair per field; a forgotten field reads as neutral, which would let a weakening skip the D10 delay. Add vectors for each rule
+- [ ] Give one module the secret record's storage keys and the shape of meta, with named operations; no other module calls storage.put or writes meta directly ^secret-record-store who:claude needs:js
+  'meta' is written by 10 modules (secret, billing, use, places, in-place, applying, releasing, bindings, reminders, visibility); key prefixes r:, d:, w:, v:, m:, g:, once:, duress:, credit: are string literals
+- [ ] Replace the mixins copied onto SecretRecord.prototype with modules that act on the record only through its named operations ^secret-record-mixins who:claude needs:js after:secret-record-store
+- [ ] Put durations (second, hour, day, year in seconds and milliseconds) in one shared module and use them everywhere instead of 86400, 3600 * 1000, 86400e3 and 60_000 ^duration-constants who:claude needs:js
+- [ ] List the API's error codes in one table with their statuses; check() takes a listed code, a test fails on an unlisted one, and docs or the API publish the list for clients ^error-codes who:claude needs:js
+  About 207 check(..., status, 'code', ...) sites with free-string codes
+- [ ] Give packages/core one public entry point; src/ imports core through it instead of ../../packages/core/src/ paths ^core-entry who:claude needs:js
+- [ ] Identify tools that would have flagged these problems: duplicate code (jscpd), magic numbers (ESLint no-magic-numbers), import boundaries (no-restricted-imports, dependency-cruiser, eslint-plugin-boundaries), complexity (ESLint complexity, max-depth, max-statements), unused exports (knip) and JSDoc type checking (tsc --checkJs). Measure each on the tree and recommend which to adopt, with thresholds ^arch-tools-survey who:claude needs:js,docs
+  Write the findings in todo/ and add a task for each tool chosen; record any new owner decision in status/decisions.md
+- [ ] Add the chosen checks to npm run lint and CI, with a baseline that may only shrink, as check-file-sizes does, so existing findings are listed and new ones fail ^arch-tools-ci who:claude needs:js after:arch-tools-survey
+- [ ] Add architecture tests that encode this review's rules: storage.put only in the record module, every procedure field classified, every error code listed, src/ reaches core only through its entry point ^arch-tests who:claude needs:js,tests after:arch-tools-ci
+- [ ] Gate releases on the architecture checks: deploy-staging.yml and deploy-prod.yml run them, and the status site shows their counts and baselines over time ^arch-tools-release who:claude needs:js after:arch-tools-ci
