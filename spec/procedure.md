@@ -1,6 +1,7 @@
 # Procedure format (`notjustme-procedure/1`)
 
-**Draft** (task S6). Implemented by `packages/core/src/procedure.js`. Vectors:
+**Draft** (task S6). Implemented by `packages/core/src/procedure.js` with validation rules in
+`packages/core/src/procedure-schema.js`. Vectors:
 `spec/vectors/procedure.json`.
 
 A **procedure** says what it takes to use a secret. It has two parts:
@@ -53,6 +54,8 @@ is refused; write `any(all(me, brother), all(wife, me), all(wife, brother))` or
 
 ## 3. Conditions
 
+The conditions table is checked against the procedure schema.
+
 | Member | Values | Enforced by |
 |--------|--------|-------------|
 | `time.witness` | A witness id. Adds a `time-witness` holder. | Time witness |
@@ -67,7 +70,7 @@ is refused; write `any(all(me, brother), all(wife, me), all(wife, brother))` or
 | `wait.min_seconds` | 0 – 31,536,000 (one year). Measured from the time witness's timestamp of the request when there is one. | Witness, else vault |
 | `wait.veto` | `any_custodian` (default) or `none` | Vault |
 | `rate` | `{ max: 1–100, per_days: 1–3650 }` | Vault |
-| `liveness` | `{ person, after_days: 1–3650 }`: a dead man's switch. Usable only if that custodian has not checked in for `after_days` (R2.6). The secret's creation counts as a check-in; with no record at all it denies (R2.10). A check-in during a request stops it. The watched person is reminded by push a week and a day before it fires (`src/vault/reminders.js`, an hourly Cron Trigger). | Vault |
+| `liveness` | `{ person: id, after_days: 1–3650 }`: a dead man's switch. Usable only if that custodian has not checked in for `after_days` (R2.6). The secret's creation counts as a check-in; with no record at all it denies (R2.10). A check-in during a request stops it. The watched person is reminded by push a week and a day before it fires (`src/vault/reminders.js`, an hourly Cron Trigger). | Vault |
 | `purpose` | `required` (default) or `optional` | Vault |
 | `self_approval` | `false` (default, P1) or `true` | Vault |
 

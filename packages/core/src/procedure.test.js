@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { describeProcedure, effectiveTree, formatDuration, holdersOf, validateProcedure } from './procedure.js';
+import { conditionRows } from './procedure-schema.js';
 
 const people = (...ids) => ids.map((person) => ({ person }));
 const base = (require, extra = {}) => ({ format: 'notjustme-procedure/1', id: 'everyday', require, ...extra });
@@ -15,6 +17,13 @@ export const OWNER_EXAMPLE = base(
 const codes = (procedure) => validateProcedure(procedure).map((p) => p.code);
 
 describe('validateProcedure', () => {
+  it('keeps the specification conditions table in sync with the schema', () => {
+    const spec = readFileSync('spec/procedure.md', 'utf8');
+    const table = spec.split('## 3. Conditions\n')[1].split('### 3.1')[0];
+    const rows = table.split('\n').filter((line) => line.startsWith('| `'));
+    expect(rows).toEqual(conditionRows());
+  });
+
   it("accepts the owner's example and builds its effective tree", () => {
     expect(validateProcedure(OWNER_EXAMPLE)).toEqual([]);
     const tree = effectiveTree(OWNER_EXAMPLE);

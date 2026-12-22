@@ -2,112 +2,13 @@
  * Procedure documents (spec/procedure.md): validation, the effective holder tree, and the plain
  * language summary. Pure functions with no I/O, shared by the Worker, the witness and clients.
  */
-import { DAY_SECONDS, HOUR_SECONDS, MINUTE_SECONDS, YEAR_SECONDS } from './durations.js';
-import { MAX_CELLS, isWeakPlace } from './place.js';
+import { DAY_SECONDS, HOUR_SECONDS, MINUTE_SECONDS } from './durations.js';
+import { DAYS, MAX_LEAVES, PROCEDURE_SCHEMA, isObject } from './procedure-schema.js';
 
-export const FORMAT = 'notjustme-procedure/1';
-export const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-export const MAX_CHILDREN = 16;
-export const MAX_DEPTH = 8;
-export const MAX_LEAVES = 64;
-export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-
-const TOP = ['format', 'id', 'label', 'require', 'time', 'place', 'wait', 'rate', 'liveness', 'purpose', 'self_approval'];
-const TIME = ['witness', 'tz', 'windows', 'exceptions', 'applies_to', 'not_before', 'not_after'];
-const PLACE = ['strength', 'anchor', 'who', 'weak'];
-const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+export { DAYS, FORMAT, ID, MAX_CHILDREN, MAX_DEPTH, MAX_LEAVES } from './procedure-schema.js';
 
 /** @typedef {{path: string, code: string, message: string}} Problem */
 /** @typedef {{type: 'threshold', k: number, factors?: boolean, children: Node[]} | {type: 'leaf', holder: string, key: string}} Node */
-
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-
-function validZone(tz) {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return typeof tz === 'string' && tz.includes('/');
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Checks a node of `require` (or of a person's `factors`). `leafKind` is 'person' or 'authenticator'.
- * @param {any} node
- * @param {string} path
- * @param {number} depth
- * @param {'person'|'authenticator'} leafKind
- * @param {Problem[]} problems
- */
-function checkNode(node, path, depth, leafKind, problems) {
-  const fail = (code, message, at = path) => problems.push({ path: at, code, message });
-  if (depth > MAX_DEPTH) return fail('too_deep', `nesting is deeper than ${MAX_DEPTH}`);
-  if (!isObject(node)) return fail('invalid_node', 'a node must be an object');
-  const keys = Object.keys(node);
-  const kind = ['all', 'any', 'threshold', leafKind].find((k) => k in node);
-  if (!kind) return fail('invalid_node', `a node must be all, any, threshold or ${leafKind}`);
-  const allowed = { all: ['all'], any: ['any'], threshold: ['threshold', 'of'], person: ['person', 'factors'], authenticator: ['authenticator'] }[kind];
-  for (const key of keys) if (!allowed.includes(key)) fail('unknown_member', `${key} is not allowed in a ${kind} node`, `${path}.${key}`);
-  if (kind === leafKind) {
-    if (!ID.test(node[kind] ?? '')) fail('invalid_id', `${kind} must be an id`, `${path}.${kind}`);
-    if (kind === 'person' && node.factors !== undefined) checkNode(node.factors, `${path}.factors`, depth + 1, 'authenticator', problems);
-    return;
-  }
-  const children = kind === 'threshold' ? node.of : node[kind];
-  const listPath = `${path}.${kind === 'threshold' ? 'of' : kind}`;
-  if (!Array.isArray(children) || children.length < 1 || children.length > MAX_CHILDREN) return fail('invalid_children', `must list 1–${MAX_CHILDREN} children`, listPath);
-  if (kind === 'threshold' && !(Number.isInteger(node.threshold) && node.threshold >= 1 && node.threshold <= children.length)) {
-    fail('invalid_threshold', `threshold must be an integer from 1 to ${children.length}`, `${path}.threshold`);
-  }
-  children.forEach((child, i) => checkNode(child, `${listPath}[${i}]`, depth + 1, leafKind, problems));
-}
-
-function checkTime(time, problems) {
-  const fail = (path, code, message) => problems.push({ path: `time${path}`, code, message });
-  if (!isObject(time)) return fail('', 'invalid_time', 'time must be an object');
-  for (const key of Object.keys(time)) if (!TIME.includes(key)) fail(`.${key}`, 'unknown_member', `${key} is not a time member`);
-  if (!ID.test(time.witness ?? '')) fail('.witness', 'invalid_id', 'witness must be an id');
-  if (!validZone(time.tz)) fail('.tz', 'invalid_zone', 'tz must be an IANA time zone such as America/Chicago');
-  if (time.windows !== undefined) {
-    if (!Array.isArray(time.windows) || time.windows.length < 1 || time.windows.length > 14) fail('.windows', 'invalid_windows', 'windows must list 1–14 windows');
-    else {
-      time.windows.forEach((w, i) => {
-        const at = `.windows[${i}]`;
-        if (!isObject(w) || Object.keys(w).some((k) => !['days', 'from', 'to'].includes(k))) return fail(at, 'invalid_window', 'a window has only days, from and to');
-        if (!Array.isArray(w.days) || !w.days.length || w.days.some((d) => !DAYS.includes(d)) || new Set(w.days).size !== w.days.length) fail(`${at}.days`, 'invalid_days', `days must list different days from ${DAYS.join(', ')}`);
-        if (!HHMM.test(w.from ?? '') || !HHMM.test(w.to ?? '')) fail(at, 'invalid_window', 'from and to must be HH:MM');
-        else if (w.to <= w.from) fail(at, 'invalid_window', 'to must be later than from; split overnight windows in two');
-      });
-    }
-  }
-  if (time.exceptions !== undefined) {
-    if (!Array.isArray(time.exceptions) || time.exceptions.length > 64) fail('.exceptions', 'invalid_exceptions', 'exceptions must list at most 64 dates');
-    else time.exceptions.forEach((e, i) => {
-      if (!isObject(e) || !DATE.test(e.date ?? '') || e.closed !== true || Object.keys(e).length !== 2) fail(`.exceptions[${i}]`, 'invalid_exception', 'an exception is { date: "YYYY-MM-DD", closed: true }');
-    });
-  }
-  if (time.applies_to !== undefined && !['approvals_and_release', 'release'].includes(time.applies_to)) fail('.applies_to', 'invalid_value', 'applies_to must be approvals_and_release or release');
-  for (const key of ['not_before', 'not_after']) {
-    if (time[key] !== undefined && (typeof time[key] !== 'string' || Number.isNaN(Date.parse(time[key])))) fail(`.${key}`, 'invalid_instant', `${key} must be an ISO 8601 instant`);
-  }
-  if (time.not_before && time.not_after && Date.parse(time.not_after) <= Date.parse(time.not_before)) fail('.not_after', 'invalid_instant', 'not_after must be later than not_before');
-  if (time.windows === undefined && time.not_before === undefined && time.not_after === undefined) fail('', 'empty_time', 'time needs windows, not_before or not_after');
-}
-
-function checkPlace(place, problems) {
-  const fail = (path, code, message) => problems.push({ path: `place${path}`, code, message });
-  if (!isObject(place)) return fail('', 'invalid_place', 'place must be an object');
-  for (const key of Object.keys(place)) if (!PLACE.includes(key)) fail(`.${key}`, 'unknown_member', `${key} is not a place member`);
-  if (!['requester', 'each_approver', 'everyone'].includes(place.who)) fail('.who', 'invalid_value', 'who must be requester, each_approver or everyone');
-  if (place.strength === 'witnessed') {
-    if (!ID.test(place.anchor ?? '')) fail('.anchor', 'invalid_id', 'a witnessed place names its anchor');
-    if (place.weak !== undefined) fail('.weak', 'unknown_member', 'weak applies only to strength weak');
-  } else if (place.strength === 'weak') {
-    if (place.anchor !== undefined) fail('.anchor', 'unknown_member', 'anchor applies only to strength witnessed');
-    if (!isWeakPlace(place.weak)) fail('.weak', 'invalid_place', `weak is { radius_m, cells }: a radius of 50–5000 m and 1–${MAX_CELLS} sorted cell names (packages/core/src/place.js)`);
-  } else fail('.strength', 'invalid_value', 'strength must be witnessed or weak');
-}
 
 /**
  * Every holder under a node of the effective tree.
@@ -181,27 +82,10 @@ function countLeaves(node) {
 export function validateProcedure(procedure) {
   const problems = [];
   if (!isObject(procedure)) return [{ path: '', code: 'invalid_procedure', message: 'a procedure must be an object' }];
-  for (const key of Object.keys(procedure)) if (!TOP.includes(key)) problems.push({ path: key, code: 'unknown_member', message: `${key} is not a procedure member` });
-  if (procedure.format !== FORMAT) problems.push({ path: 'format', code: 'invalid_format', message: `format must be ${FORMAT}` });
-  if (!ID.test(procedure.id ?? '')) problems.push({ path: 'id', code: 'invalid_id', message: 'id must be an id' });
-  if (procedure.label !== undefined && (typeof procedure.label !== 'string' || procedure.label.length > 100)) problems.push({ path: 'label', code: 'invalid_label', message: 'label must be a string of at most 100 characters' });
-  checkNode(procedure.require, 'require', 1, 'person', problems);
-  if (procedure.time !== undefined) checkTime(procedure.time, problems);
-  if (procedure.place !== undefined) checkPlace(procedure.place, problems);
-  const w = procedure.wait;
-  if (w !== undefined && !(isObject(w) && Object.keys(w).every((k) => ['min_seconds', 'veto'].includes(k)) && Number.isInteger(w.min_seconds ?? 0) && (w.min_seconds ?? 0) >= 0 && (w.min_seconds ?? 0) <= YEAR_SECONDS && [undefined, 'any_custodian', 'none'].includes(w.veto))) {
-    problems.push({ path: 'wait', code: 'invalid_wait', message: `wait is { min_seconds: 0–${YEAR_SECONDS}, veto: any_custodian | none }` });
+  for (const key of Object.keys(procedure)) if (!Object.hasOwn(PROCEDURE_SCHEMA, key)) problems.push({ path: key, code: 'unknown_member', message: `${key} is not a procedure member` });
+  for (const [key, member] of Object.entries(PROCEDURE_SCHEMA)) {
+    if (member.required || procedure[key] !== undefined) member.check(procedure[key], problems);
   }
-  const r = procedure.rate;
-  if (r !== undefined && !(isObject(r) && Object.keys(r).length === 2 && Number.isInteger(r.max) && r.max >= 1 && r.max <= 100 && Number.isInteger(r.per_days) && r.per_days >= 1 && r.per_days <= 3650)) {
-    problems.push({ path: 'rate', code: 'invalid_rate', message: 'rate is { max: 1–100, per_days: 1–3650 }' });
-  }
-  const l = procedure.liveness;
-  if (l !== undefined && !(isObject(l) && Object.keys(l).sort().join() === 'after_days,person' && ID.test(l.person ?? '') && Number.isInteger(l.after_days) && l.after_days >= 1 && l.after_days <= 3650)) {
-    problems.push({ path: 'liveness', code: 'invalid_liveness', message: 'liveness is { person: id, after_days: 1–3650 }' });
-  }
-  if (procedure.purpose !== undefined && !['required', 'optional'].includes(procedure.purpose)) problems.push({ path: 'purpose', code: 'invalid_value', message: 'purpose must be required or optional' });
-  if (procedure.self_approval !== undefined && typeof procedure.self_approval !== 'boolean') problems.push({ path: 'self_approval', code: 'invalid_value', message: 'self_approval must be true or false' });
   if (problems.length) return problems;
   const tree = effectiveTree(procedure);
   if (countLeaves(tree) > MAX_LEAVES) problems.push({ path: 'require', code: 'too_many_holders', message: `at most ${MAX_LEAVES} holder leaves` });
