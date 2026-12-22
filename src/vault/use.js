@@ -61,17 +61,17 @@ export const moreUseView = (meta, now) => {
 export const useMethods = {
   /** Internal: counts reads that were sampled (countCall). */
   async countReads(units) {
-    const meta = await this.storage.get('meta');
+    const meta = await this.store.readMeta();
     if (!meta || meta.purged_at || ended(meta)) return;
     if (addUse(meta, units, this.context.now())) await this.useSpent();
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
   },
 
   /** Wakes this object soon, to pay for another block (src/vault/billing.js renewAll). */
   async useSpent() {
     const soon = this.context.now() + MINUTE_MS;
-    const planned = await this.storage.getAlarm();
-    if (planned === null || planned > soon) await this.storage.setAlarm(soon);
+    const planned = await this.store.renewalAlarm();
+    if (planned === null || planned > soon) await this.store.setRenewalAlarm(soon);
   },
 
   /**
@@ -84,7 +84,7 @@ export const useMethods = {
     if (meta.use?.block !== block) return false;
     newBlock(meta, this.context.now(), paid);
     if (paid) await this.log(meta, 'secret.use_paid', { block: meta.use.block, ...(by ? { by } : {}) });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return true;
   },
 

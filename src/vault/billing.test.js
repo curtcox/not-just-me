@@ -99,7 +99,7 @@ describe('prepaid balance', () => {
     expect(after.balance).toBe(5_000_000 - PRICES.secret_year);
     expect(after.entries).toMatchObject([{ kind: 'secret_year', amount: -PRICES.secret_year, balance: 5_000_000 - PRICES.secret_year }]);
     expect(Date.parse((await w.deps.secret(created.body.id).meta()).paid_until)).toBeGreaterThan(Date.now() + 364 * DAY);
-    expect(await w.deps.secret(created.body.id).storage.getAlarm()).toBeGreaterThan(Date.now() + 364 * DAY);
+    expect(await w.deps.secret(created.body.id).store.renewalAlarm()).toBeGreaterThan(Date.now() + 364 * DAY);
 
     // A refused creation is refunded.
     w.tally.fund('acct_me', 5_000_000);
@@ -207,7 +207,7 @@ describe('prepaid balance', () => {
     const record = w.deps.secret(id);
     const paid = (await record.meta()).paid_until;
     // Wife added a document (its route is tested in in-place-flow.test.js).
-    await record.storage.put('d:doc_0123456789abcdef', { id: 'doc_0123456789abcdef', size: 1024 * 1024 + 1, payer: 'acct_wife', paid_until: paid });
+    await record.store.saveDocument('doc_0123456789abcdef', { id: 'doc_0123456789abcdef', size: 1024 * 1024 + 1, payer: 'acct_wife', paid_until: paid });
     const before = { me: await w.spent('acct_me'), wife: await w.spent('acct_wife') };
 
     await renewAll(w.env, w.deps, id, Date.parse(paid) - 1);
@@ -221,7 +221,7 @@ describe('prepaid balance', () => {
     expect(Date.parse((await record.meta()).paid_until)).toBe(end + 365 * DAY);
 
     // Once the person who added it has left, the secret's owner pays for the document.
-    await record.storage.put('d:doc_0123456789abcdef', { id: 'doc_0123456789abcdef', size: 1, payer: 'acct_gone', paid_until: paid });
+    await record.store.saveDocument('doc_0123456789abcdef', { id: 'doc_0123456789abcdef', size: 1, payer: 'acct_gone', paid_until: paid });
     expect(await record.rentDue(end)).toMatchObject([{ kind: 'document', payer: 'acct_me', amount: PRICES.document_mb_year }]);
   });
 
@@ -234,7 +234,7 @@ describe('prepaid balance', () => {
     await record.funded(new Date(Date.now() - DAY).toISOString());
     await renewAll(w.env, w.deps, body.id, Date.now());
     expect((await w.call(me.device, 'GET', `/api/v1/secrets/${body.id}`)).body.label).toBe('Bank PIN');
-    expect(await record.storage.getAlarm()).toBeGreaterThan(Date.now() + 6 * DAY);
+    expect(await record.store.renewalAlarm()).toBeGreaterThan(Date.now() + 6 * DAY);
     w.tally.fund('acct_me', 3 * PRICES.secret_year);
     const later = Date.now() + 200 * DAY;
     await renewAll(w.env, w.deps, body.id, later);

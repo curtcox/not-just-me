@@ -85,7 +85,7 @@ export const inPlaceMethods = {
     const keys = { vault: { key_id: this.context.vault.key_id, public_key: this.context.vault.public_key }, people: receiving, witnesses: {}, anchors: {} };
     meta.generating = { procedure, keys, people: people(procedure), contributed: [], started_at: new Date(this.context.now()).toISOString(), ...(needsSeals(meta, procedure) ? { place_seals: checkSeals(placeSeals) } : {}) };
     await this.log(meta, 'key.generation_started', { people: meta.generating.people });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   },
 
@@ -110,11 +110,11 @@ export const inPlaceMethods = {
     const value = openShare(keyFor(this.context.vault, theirs), { ...theirs, parts: [{ from: part.from, weight: '1', wrapped: theirs.wrapped }] }, { secret: meta.id, version: 1, order: GROUPS[group].ORDER });
     check(verifyShare(commitmentsFromJson(part.commitments, GROUPS[group]), theirs.path, value), 'bad_part', "The vault's piece does not match the part's commitments");
     const clean = { from: part.from, commitments: part.commitments, shares: part.shares.map(({ path, holder, key, key_id, wrapped }) => ({ path, holder, key, key_id, wrapped })) };
-    await this.storage.put(`g:${me}`, clean);
+    await this.store.saveGeneration(me, clean);
     g.contributed.push(me);
     await this.log(meta, 'key.part_added', { person: me });
     if (g.contributed.length === g.people.length) await this.finishGeneration(meta);
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   },
 
@@ -123,7 +123,7 @@ export const inPlaceMethods = {
     const group = groupOf(meta);
     const keys = g.keys;
     const parts = [generatePart({ secret: meta.id, from: 'gen:vault', procedure: g.procedure, keys, group })];
-    for (const p of g.people) parts.push(await this.storage.get(`g:${p}`));
+    for (const p of g.people) parts.push(await this.store.readGeneration(p));
     const combined = combineGenerated({ parts, group });
     const checks = commitmentsFromJson(combined.commitments, GROUPS[group]);
     check(verifyDealing(effectiveTree(g.procedure), checks), 'bad_generation', 'The parts do not combine');
@@ -133,8 +133,8 @@ export const inPlaceMethods = {
       const value = openShare(keyFor(this.context.vault, s), s, { secret: meta.id, version: 1, order: GROUPS[group].ORDER });
       return { path: s.path, holder: s.holder, key: s.key, key_id: s.key_id, wrapped: bytesToHex(wrapShare(hexToBytes(this.context.vault.public_key), value, { secret: meta.id, version: 1, path: s.path, key: s.key })) };
     });
-    await this.storage.put('v:000001', { version: 1, procedure: g.procedure, ciphertext: null, shares, commitments: combined.commitments, fingerprint: null, statement: null, created_at: new Date(this.context.now()).toISOString(), created_by: 'generated', reason: 'generated' });
-    for (const p of g.people) await this.storage.delete(`g:${p}`);
+    await this.store.saveVersion(1, { version: 1, procedure: g.procedure, ciphertext: null, shares, commitments: combined.commitments, fingerprint: null, statement: null, created_at: new Date(this.context.now()).toISOString(), created_by: 'generated', reason: 'generated' });
+    for (const p of g.people) await this.store.deleteGeneration(p);
     placeAfter(meta, g.procedure, g.place_seals);
     delete meta.generating;
     meta.version = 1;
@@ -224,14 +224,14 @@ export const inPlaceMethods = {
     const meta = await this.meta();
     const me = actorOf(this, meta, account);
     check(meta.type === 'decryption-key' && meta.status === 'active', 'not_a_document_key', 'Documents are kept under an active decryption key');
-    check(DOC_ID.test(id || '') && !(await this.storage.get(`d:${id}`)), 'bad_document', 'A document id is doc_ and 16 hex digits, and new');
+    check(DOC_ID.test(id || '') && !(await this.store.readDocument(id)), 'bad_document', 'A document id is doc_ and 16 hex digits, and new');
     check(typeof name === 'string' && name.trim() && name.length <= 200, 'bad_document', 'A name is 1–200 characters');
     check(Number.isSafeInteger(size) && size > 0 && size <= MAX_DOCUMENT_BYTES, 'bad_document', `A document is at most ${MAX_DOCUMENT_BYTES} bytes`);
     check(/^0[23][0-9a-f]{64}$/.test(key?.e) && /^[0-9a-f]{24}$/.test(key.iv) && /^[0-9a-f]{64,128}$/.test(key.ct), 'bad_document', 'key is the content key encrypted to the public key: {e, iv, ct}');
     const doc = { id, name: name.trim(), size, key: { e: key.e, iv: key.iv, ct: key.ct }, added_by: me, added_at: new Date(this.context.now()).toISOString() };
-    await this.storage.put(`d:${id}`, { ...doc, payer: account, ...(paidUntil ? { paid_until: paidUntil } : {}) });
+    await this.store.saveDocument(id, { ...doc, payer: account, ...(paidUntil ? { paid_until: paidUntil } : {}) });
     await this.log(meta, 'document.added', { id, name: doc.name, size, by: me });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     await this.planRenewal();
     return doc;
   },
@@ -240,14 +240,14 @@ export const inPlaceMethods = {
   async documents(account) {
     const meta = await this.meta();
     this.personOf(meta, account);
-    return [...(await this.storage.list({ prefix: 'd:' })).values()].filter((d) => !d.deleted_at).map(shown);
+    return (await this.store.documents()).filter((d) => !d.deleted_at).map(shown);
   },
 
   /** One document's record, for a custodian. */
   async document(account, id) {
     const meta = await this.meta();
     this.personOf(meta, account);
-    const doc = await this.storage.get(`d:${id}`);
+    const doc = await this.store.readDocument(id);
     check(doc && !doc.deleted_at, 'no_document', 'No such document');
     return shown(doc);
   },

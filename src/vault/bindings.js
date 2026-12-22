@@ -95,7 +95,7 @@ export const binding = {
     const asked = Object.entries({ ...meta.final_loss_asked, [digest]: procedure });
     meta.final_loss_asked = Object.fromEntries(asked.slice(-MAX_ASKED));
     await this.log(meta, 'custodian.consented_final_loss', { person: me, procedure: digest });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   },
 
@@ -112,7 +112,7 @@ export const binding = {
     meta.key_announced = { ...meta.key_announced, [key.key_id]: now };
     const from = new Date(now + TRANSFER_DELAY_MS).toISOString();
     await this.log(meta, 'custodian.key_added', { person: me, key_id: key.key_id, label: key.label, transferable: !!key.backup_eligible, receives_from: from });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
   },
 
   /**
@@ -126,7 +126,7 @@ export const binding = {
     const me = this.personOf(meta, account);
     meta.disabled_keys = [...new Set([...(meta.disabled_keys || []), keyId])];
     await this.log(meta, 'custodian.key_disabled', { person: me, key_id: keyId });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
   },
 
   /**

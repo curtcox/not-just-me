@@ -16,7 +16,7 @@ async function spentWorld(balance) {
   if (balance) w.tally.fund('acct_me', balance);
   const record = w.deps.secret(w.id);
   await record.countReads(USE_UNITS);
-  return { ...w, record, meta: () => record.storage.get('meta') };
+  return { ...w, record, meta: () => record.store.readMeta() };
 }
 const open = (w, who = 'me') => w.openRequest(w.p[who], w.id);
 
@@ -55,7 +55,7 @@ describe('counting use', () => {
 describe('paying for more use', () => {
   it('wakes the secret to pay once for another block', async () => {
     const w = await spentWorld(5 * PRICES.secret_use);
-    expect(await w.record.storage.getAlarm()).toBe(START + 60_000);
+    expect(await w.record.store.renewalAlarm()).toBe(START + 60_000);
     await Promise.all([renewAll({ ...w.env }, w.deps, w.id, START), renewAll({ ...w.env }, w.deps, w.id, START)]);
     const { entries } = await w.deps.person('acct_me').ledger('acct_me');
     expect(entries).toMatchObject([{ kind: 'secret_use', amount: -PRICES.secret_use }]);
@@ -71,7 +71,7 @@ describe('paying for more use', () => {
     expect((await open(w)).status).toBe(200);
     expect(await w.record.rentDue(START + DAY)).toMatchObject([{ kind: 'secret_use' }]);
     await w.record.planRenewal();
-    expect(await w.record.storage.getAlarm()).toBe(START + DAY);
+    expect(await w.record.store.renewalAlarm()).toBe(START + DAY);
   });
 
   it('refuses only new requests while the balance is short', async () => {
@@ -98,7 +98,7 @@ describe('paying for more use', () => {
   it('renews an unpaid year first, which brings its own use', async () => {
     const w = await spentWorld(5 * PRICES.secret_use);
     const meta = await w.meta();
-    await w.record.storage.put('meta', { ...meta, paid_until: new Date(START - DAY).toISOString() });
+    await w.record.store.saveMeta({ ...meta, paid_until: new Date(START - DAY).toISOString() });
     expect(await w.record.rentDue(START)).toMatchObject([{ kind: 'secret_year', spent: true }]);
     await renewAll(w.env, w.deps, w.id, START);
     expect(await w.record.rentDue(START)).toEqual([]);

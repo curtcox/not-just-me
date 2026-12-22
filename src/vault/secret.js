@@ -15,7 +15,8 @@ import { checkHandoff, HANDOFF_WAITS } from './handoff.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { checkDealing } from './dealing.js';
 import { check } from './errors.js';
-import { TYPES, groupOf, pad, people } from './util.js';
+import { SecretStore, draftMeta } from './secret-store.js';
+import { TYPES, groupOf, people } from './util.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
 import { applying } from './applying.js';
 import { checkSeals, needsSeals, placeAfter, placeView, placing } from './places.js';
@@ -41,18 +42,18 @@ const sha256Hex = async (text) => bytesToHex(new Uint8Array(await crypto.subtle.
 
 export class SecretRecord {
   /**
-   * @param {{get: Function, put: Function, list: Function}} storage
+   * @param {import('./secret-store.js').Storage} storage
    * @param {Context} context
    */
   constructor(storage, context) {
-    this.storage = storage;
+    this.store = new SecretStore(storage);
     this.context = context;
   }
 
   // ---- reading -----------------------------------------------------------------------------
 
   async meta() {
-    const meta = await this.storage.get('meta');
+    const meta = await this.store.readMeta();
     check(meta && !meta.purged_at, 'not_found', 'No such secret');
     // Records end with the retention period after destruction (P8).
     if (meta.delete_after && this.context.now() >= Date.parse(meta.delete_after)) {
@@ -71,7 +72,7 @@ export class SecretRecord {
   }
 
   async version(n) {
-    const v = await this.storage.get(`v:${pad(n, 6)}`);
+    const v = await this.store.readVersion(n);
     check(v, 'no_version', `No version ${n}`);
     return v;
   }
@@ -99,14 +100,14 @@ export class SecretRecord {
 
   async audit(account, { after = -1 } = {}) {
     this.personOf(await this.meta(), account);
-    return [...(await this.storage.list({ prefix: 'a:' })).values()].filter((e) => e.seq > after);
+    return this.store.auditAfter(after);
   }
 
   // ---- writing -----------------------------------------------------------------------------
 
   async log(meta, kind, body) {
     const entry = appendEntry(meta.head, { at: new Date(this.context.now()).toISOString(), kind, body });
-    await this.storage.put(`a:${pad(entry.seq, 9)}`, entry);
+    await this.store.appendAudit(entry);
     meta.head = { seq: entry.seq, hash: entry.hash };
     if (addUse(meta, CHANGE_UNITS, this.context.now())) await this.useSpent();
   }
@@ -117,13 +118,13 @@ export class SecretRecord {
    *   type: a value revealed, or a key used in place (spec/inplace.md §1); fixed for good
    */
   async create({ id, account, person, name, label, type = 'value' }) {
-    check(!(await this.storage.get('meta')), 'exists', 'That secret already exists');
+    check(!(await this.store.readMeta()), 'exists', 'That secret already exists');
     check(ID.test(person || ''), 'bad_person', 'Your id in this secret must be a lowercase id such as "me"');
     check(typeof label === 'string' && label.trim() && label.length <= 120, 'bad_label', 'A label is 1–120 characters');
     check(TYPES.includes(type), 'bad_type', `type is one of ${TYPES.join(', ')}`);
-    const meta = { id, label: label.trim(), type, owner: account, status: 'draft', version: 0, head: null, created_at: new Date(this.context.now()).toISOString(), custodians: { [person]: { account, name, invite: null } }, uses: [] };
+    const meta = draftMeta({ id, label: label.trim(), type, account, person, name, now: this.context.now() });
     await this.log(meta, 'secret.created', { label: meta.label, owner: person, type });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   }
 
@@ -143,7 +144,7 @@ export class SecretRecord {
     const code = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
     meta.custodians[person] = { account: null, name: name.trim(), role, invite: await sha256Hex(code) };
     await this.log(meta, 'custodian.invited', { person, name: name.trim(), role });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return { person, code };
   }
 
@@ -161,7 +162,7 @@ export class SecretRecord {
     entry[1].account = account;
     entry[1].invite = null;
     await this.log(meta, 'custodian.joined', { person: entry[0] });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   }
 
@@ -191,7 +192,7 @@ export class SecretRecord {
     check(key && key.label === `anchor-${anchor}` && key.device === device, 'bad_key', `Register a key labelled anchor-${anchor} from this device first`);
     meta.anchors = { ...meta.anchors, [anchor]: { name: name.trim(), account, device, key_id, public_key: key.public_key } };
     await this.log(meta, 'anchor.paired', { anchor, name: name.trim(), device });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   }
 
@@ -205,7 +206,7 @@ export class SecretRecord {
     const me = actorOf(this, meta, account);
     meta.checkins = { ...meta.checkins, [me]: new Date(this.context.now()).toISOString() };
     await this.log(meta, 'custodian.checked_in', { person: me });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   }
 
@@ -250,11 +251,11 @@ export class SecretRecord {
     const signed = versionEvidence({ meta, version, procedure: dealing.procedure, fingerprint: dealing.fingerprint, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / SECOND_MS) });
     // The witness must hold the version before it exists here, or its share could never be used.
     if (dealing.procedure.time) await this.context.witness.acceptVersion(dealing.procedure.time.witness, meta.id, signed);
-    await this.storage.put(`v:${pad(version, 6)}`, { version, procedure: dealing.procedure, ciphertext: dealing.ciphertext, shares, commitments: dealing.commitments, fingerprint: dealing.fingerprint, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: by, reason });
+    await this.store.saveVersion(version, { version, procedure: dealing.procedure, ciphertext: dealing.ciphertext, shares, commitments: dealing.commitments, fingerprint: dealing.fingerprint, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: by, reason });
     meta.version = version;
     meta.status = 'active';
     await this.log(meta, 'version.committed', { version, by, reason, people: people(dealing.procedure) });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   }
 
@@ -274,14 +275,14 @@ export class SecretRecord {
     const allowed = KINDS_BY_TYPE[meta.type || 'value'];
     check(allowed.includes(kind), 'bad_kind', `Requests for this secret may ${allowed.join(', ')}`);
     const current = await this.version(meta.version);
-    const document = kind === 'decrypt' && input.document ? await this.storage.get(`d:${input.document}`) : null;
+    const document = kind === 'decrypt' && input.document ? await this.store.readDocument(input.document) : null;
     check(!input.document || (document && !document.deleted_at && document.key.e === input.target), 'no_document', 'No such document, or it was not encrypted to this key');
     check(!['rotate', 'destroy'].includes(kind) || !current.procedure.time, 'witness_unsupported', 'Rotating or destroying a secret kept by a time witness arrives later');
     let proposed = null;
     let handoff = null;
     if (kind === 'change') {
       // One change at a time, so concurrent changes cannot combine into something nobody approved (R7.8).
-      for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
+      for (const r of await this.store.requests()) {
         if (r.request.kind === 'change' && !FINAL.includes((await this.stateOf(meta, r)).state)) check(false, 'change_pending', 'Another change is pending; it must end first');
       }
       handoff = input.handoff ? checkHandoff({ meta, current: current.procedure, proposed: proposal, handoff: input.handoff, me, now: this.context.now() }) : null;
@@ -291,7 +292,7 @@ export class SecretRecord {
       if (needsSeals(meta, proposed.procedure)) proposed.place_seals = checkSeals(input.place_seals);
     }
     let open = 0;
-    for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
+    for (const r of await this.store.requests()) {
       if (r.request.requester === me && !FINAL.includes((await this.stateOf(meta, r)).state)) open++;
     }
     check(open < MAX_OPEN_REQUESTS, 'too_many_requests', `You already have ${open} open requests for this secret; finish or cancel one first`);
@@ -312,14 +313,14 @@ export class SecretRecord {
       request = applyReceipt(request, receipt, time.witness, (await this.context.witness.keys(time.witness)).sign_key);
     }
     const digest = requestDigest(request);
-    await this.storage.put(`r:${digest}`, { request, digest, receipt, proposal: proposed, statements: [], releases: {}, released_at: null, cancelled_at: null });
+    await this.store.saveRequest(digest, { request, digest, receipt, proposal: proposed, statements: [], releases: {}, released_at: null, cancelled_at: null });
     await this.log(meta, 'request.opened', { digest, requester: me, kind, purpose: request.purpose, version: meta.version, ...(proposed ? { proposal: request.proposal, class: proposed.class, wait_seconds: proposed.wait_seconds, removed: proposed.removed_people } : {}) });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.requestView(account, digest);
   }
 
   async loadRequest(digest) {
-    const r = await this.storage.get(`r:${digest}`);
+    const r = await this.store.readRequest(digest);
     check(r, 'not_found', 'No such request');
     return r;
   }
@@ -344,7 +345,7 @@ export class SecretRecord {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const out = [];
-    for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
+    for (const r of await this.store.requests()) {
       const { state, expires_at } = await this.stateOf(meta, r);
       const mine = r.statements.filter((s) => s.payload.person === me && s.payload.typ === 'notjustme-answer/1').at(-1);
       out.push({ digest: r.digest, requester: r.request.requester, kind: r.request.kind, purpose: r.request.purpose, opened_at: r.request.opened_at, state, expires_at, my_answer: mine?.payload.answer || null });
@@ -410,7 +411,7 @@ export class SecretRecord {
       const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
       check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can contribute only your own shares');
       for (const c of checkContributions({ r, version, holder: payload.holder, payload, group: groupOf(meta) })) {
-        await this.storage.put(`c:${digest}:${c.from}`, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, statement: auth.statement } });
+        await this.store.saveContribution(digest, c.from, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, statement: auth.statement } });
         (r.contributed ||= {})[c.from] = payload.jti;
       }
     } else {
@@ -421,9 +422,9 @@ export class SecretRecord {
     if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, statement: auth.statement });
     // Once approvals and nonce commitments allow it, the vault fixes the signing session (spec/inplace.md §3).
     if (r.request.kind === 'sign') await this.advanceSigning(meta, r, digest);
-    await this.storage.put(`r:${digest}`, r);
+    await this.store.saveRequest(digest, r);
     await this.log(meta, 'statement.accepted', { digest, typ: payload.typ, person: me, answer: payload.answer ?? null, device: auth.device, jti: payload.jti });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.requestView(account, digest);
   }
 
@@ -453,7 +454,7 @@ export class SecretRecord {
   async recordNotices(digest, results) {
     const meta = await this.meta();
     for (const r of results) await this.log(meta, r.sent && !r.failed ? 'notice.delivered' : 'notice.failed', { digest, ...r });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
   }
 
   /** The requester cancels an open request. */
@@ -465,9 +466,9 @@ export class SecretRecord {
     const { state } = await this.stateOf(meta, r);
     check(!FINAL.includes(state), 'request_closed', `The request is ${state}`);
     r.cancelled_at = new Date(this.context.now()).toISOString();
-    await this.storage.put(`r:${digest}`, r);
+    await this.store.saveRequest(digest, r);
     await this.log(meta, 'request.cancelled', { digest });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.requestView(account, digest);
   }
 

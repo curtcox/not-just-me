@@ -12,7 +12,7 @@ import {
 import { check } from './errors.js';
 import { drillResult } from './health.js';
 import { checkWitnessRelease, evidenceForWitness } from './witnessing.js';
-import { groupOf, pad } from './util.js';
+import { groupOf } from './util.js';
 import { keyFor } from './vault-key.js';
 
 /** Methods of SecretRecord for releasing requests. */
@@ -30,7 +30,7 @@ export const releasing = {
     if (own.key_id !== vault.key_id) {
       const fresh = { ...own, key_id: vault.key_id, wrapped: bytesToHex(wrapShare(hexToBytes(vault.public_key), value, { ...where, path: own.path, key: own.key })) };
       version.shares = version.shares.map((s) => (s === own ? fresh : s));
-      await this.storage.put(`v:${pad(version.version, 6)}`, version);
+      await this.store.saveVersion(version.version, version);
       await this.log(meta, 'vault.share_rewrapped', { version: version.version, key_id: vault.key_id });
     }
     return value;
@@ -82,9 +82,9 @@ export const releasing = {
     }
     // A drill says which of the people involved proved they can still open their shares (R9.8).
     if (drill) r.drill = { ...drillResult(version, r, approved), would_open: !!weights };
-    await this.storage.put(`r:${digest}`, r);
+    await this.store.saveRequest(digest, r);
     await this.log(meta, drill ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder), ...(r.drill ? { drill: r.drill } : {}) });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     const decrypt = r.request.kind === 'decrypt';
     return {
       digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: drill || decrypt ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint,

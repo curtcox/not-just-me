@@ -89,12 +89,12 @@ export const duressMethods = {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     check(Array.isArray(people) && people.length <= 32 && people.every((p) => meta.custodians[p]?.account && p !== me), 'bad_alert', 'Choose other custodians who have joined');
-    await this.storage.put(`duress:${me}`, [...new Set(people)]);
+    await this.store.saveDuressAlert(me, [...new Set(people)]);
     return { alert: [...new Set(people)] };
   },
 
   async duressAlertOf(me) {
-    return (await this.storage.get(`duress:${me}`)) || [];
+    return (await this.store.readDuressAlert(me)) || [];
   },
 
   /** Internal: marks a request as answered under duress (from `statement`). */

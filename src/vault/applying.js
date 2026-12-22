@@ -7,7 +7,7 @@ import { trackHandoff } from './handoff.js';
 import { check } from './errors.js';
 import { checkContributions, reshareVersion } from './changes.js';
 import { evidenceForWitness, versionEvidence } from './witnessing.js';
-import { groupOf, pad, people } from './util.js';
+import { groupOf, people } from './util.js';
 import { checkFinalLoss, receivingKeys } from './bindings.js';
 import { placeAfter } from './places.js';
 
@@ -56,7 +56,7 @@ export const applying = {
     const { procedure } = r.proposal;
     const anchor = version.procedure.place?.anchor;
     const counts = [...approved, me].map((p) => `person:${p}`).concat(anchor ? [`place:${anchor}`] : []);
-    const contributions = [...(await this.storage.list({ prefix: `c:${digest}:` })).values()].filter((c) => counts.includes(c.holder)).map((c) => c.contribution);
+    const contributions = (await this.store.contributions(digest)).filter((c) => counts.includes(c.holder)).map((c) => c.contribution);
     const receiving = receivingKeys(peopleKeys, version, this.context.now(), meta.key_announced);
     checkFinalLoss(meta, procedure, receiving);
     const witness = procedure.time?.witness;
@@ -70,15 +70,15 @@ export const applying = {
     const reason = `change ${digest} (re-shared)`;
     placeAfter(meta, procedure, r.proposal.place_seals);
     trackHandoff(meta, r);
-    await this.storage.put(`v:${pad(next, 6)}`, { version: next, ...dealt, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: me, reason });
+    await this.store.saveVersion(next, { version: next, ...dealt, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: me, reason });
     // Retire every earlier version's shares, so a removed holder's old share opens nothing.
-    for (const [k, v] of await this.storage.list({ prefix: 'v:' })) if (v.version <= meta.version && v.shares.length) await this.storage.put(k, { ...v, shares: [] });
+    await this.store.retireShares(meta.version);
     r.released_at = new Date(this.context.now()).toISOString();
     r.reshared = quorum;
-    await this.storage.put(`r:${digest}`, r);
+    await this.store.saveRequest(digest, r);
     meta.version = next;
     await this.log(meta, 'version.committed', { version: next, by: me, reason, people: people(procedure), quorum });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   },
 
@@ -113,7 +113,7 @@ export const applying = {
     check(digestOf(dealing.procedure || {}) === digestOf(current.procedure), 'procedure_changed', 'Rotating keeps the procedure');
     const view = await this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `rotate ${digest}`, auth, { rotation: true });
     r.released_at = new Date(this.context.now()).toISOString();
-    await this.storage.put(`r:${digest}`, r);
+    await this.store.saveRequest(digest, r);
     return view;
   },
 
@@ -130,21 +130,15 @@ export const applying = {
     const { state, failures } = await this.stateOf(meta, r);
     check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
     const now = this.context.now();
-    const versions = [];
-    for (const [k, v] of await this.storage.list({ prefix: 'v:' })) {
-      versions.push(v.version);
-      await this.storage.put(k, { version: v.version, procedure: v.procedure, created_at: v.created_at, destroyed: true, shares: [] });
-    }
-    for (const k of (await this.storage.list({ prefix: 'c:' })).keys()) await this.storage.delete(k);
-    // Documents' contents are deleted by the caller (src/vault/service.js); their records end here.
-    for (const [k, d] of await this.storage.list({ prefix: 'd:' })) await this.storage.put(k, { id: d.id, deleted_at: new Date(now).toISOString() });
+    // Documents' contents are deleted by the caller (src/vault/service.js).
+    const versions = await this.store.destroyContents(new Date(now).toISOString());
     r.released_at = new Date(now).toISOString();
-    await this.storage.put(`r:${digest}`, r);
+    await this.store.saveRequest(digest, r);
     meta.status = 'destroyed';
     meta.destroyed_at = new Date(now).toISOString();
     meta.delete_after = new Date(now + RETENTION_MS).toISOString();
     await this.log(meta, 'secret.destroyed', { by: me, digest, versions, delete_after: meta.delete_after });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   },
 
@@ -154,8 +148,6 @@ export const applying = {
    * @param {any} meta
    */
   async purge(meta) {
-    for (const prefix of ['r:', 'v:', 'c:', 'd:', 'g:']) for (const k of (await this.storage.list({ prefix })).keys()) await this.storage.delete(k);
-    for (const [k, e] of await this.storage.list({ prefix: 'a:' })) await this.storage.put(k, { seq: e.seq, prev: e.prev, hash: e.hash });
-    await this.storage.put('meta', { id: meta.id, status: 'purged', head: meta.head, destroyed_at: meta.destroyed_at, purged_at: new Date(this.context.now()).toISOString() });
+    await this.store.purge(meta, this.context.now);
   },
 };

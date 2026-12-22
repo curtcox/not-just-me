@@ -42,7 +42,7 @@ export const visibility = {
     }
     delete meta.custodians[person];
     await this.log(meta, 'custodian.removed', { person, role: entry.role || 'approver' });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return this.view(account);
   },
 };

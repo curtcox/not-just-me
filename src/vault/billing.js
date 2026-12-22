@@ -243,7 +243,7 @@ export const fundingMethods = {
     const { block } = meta.use || {};
     if (!due.length && spent) due.push({ kind: 'secret_use', payer: meta.owner, amount: PRICES.secret_use, ref: meta.id, once: `${meta.id}:use:${block}`, block });
     const here = new Set(Object.values(meta.custodians).map((c) => c.account));
-    for (const d of (await this.storage.list({ prefix: 'd:' })).values()) {
+    for (const d of await this.store.documents()) {
       if (d.deleted_at || !over(d)) continue;
       due.push({ kind: 'document', payer: here.has(d.payer) ? d.payer : meta.owner, amount: documentPrice(d.size), units: documentUnits(d.size), ref: `doc:${meta.id}:${d.id}`, once: `${meta.id}:${d.id}:${d.paid_until}`, document: d.id });
     }
@@ -254,15 +254,15 @@ export const fundingMethods = {
   async funded(paidUntil, document) {
     const meta = await this.meta();
     if (document) {
-      const d = await this.storage.get(`d:${document}`);
+      const d = await this.store.readDocument(document);
       if (!d || d.deleted_at) return { paid_until: null };
-      await this.storage.put(`d:${document}`, { ...d, paid_until: paidUntil });
+      await this.store.saveDocument(document, { ...d, paid_until: paidUntil });
     } else {
       meta.paid_until = paidUntil;
       newBlock(meta, this.context.now());
     }
     await this.log(meta, 'secret.funded', { paid_until: paidUntil, ...(document ? { document } : {}) });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     await this.planRenewal();
     return { paid_until: paidUntil };
   },
@@ -271,12 +271,12 @@ export const fundingMethods = {
   async planRenewal() {
     const meta = await this.meta();
     if (ended(meta)) return;
-    const documents = [...(await this.storage.list({ prefix: 'd:' })).values()].filter((d) => !d.deleted_at);
+    const documents = (await this.store.documents()).filter((d) => !d.deleted_at);
     const now = this.context.now();
     const due = [meta, ...documents].filter((x) => x.paid_until).map((x) => Date.parse(x.paid_until));
     const use = useDue(meta, now);
     if (use !== null) due.push(use);
-    if (due.length) await this.storage.setAlarm(Math.min(...due.map((at) => (at > now ? at : now + RENEW_RETRY_MS))));
+    if (due.length) await this.store.setRenewalAlarm(Math.min(...due.map((at) => (at > now ? at : now + RENEW_RETRY_MS))));
   },
 };
 

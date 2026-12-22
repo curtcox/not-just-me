@@ -98,7 +98,7 @@ export const placing = {
     for (const k of drop || []) delete meta.place.seals[k];
     const added = seals ? addSeals(meta, digest, seals) : [];
     if (added.length || drop?.length) await this.log(meta, 'place.sealed', { by: me, added, dropped: drop || [] });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
     return placeView(meta);
   },
 };

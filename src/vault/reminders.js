@@ -100,7 +100,7 @@ export const remindering = {
   async recordReminder(result) {
     const meta = await this.meta();
     await this.log(meta, result.sent && !result.failed ? 'notice.delivered' : 'notice.failed', { event: 'checkin_reminder', ...result });
-    await this.storage.put('meta', meta);
+    await this.store.saveMeta(meta);
   },
 };
 
