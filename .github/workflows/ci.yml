@@ -18,6 +18,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:file-sizes
+      - name: Verify architecture baseline only shrank
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && [ -n "${BASE_SHA//0/}" ]; then
+            git fetch -q --no-tags --depth 1 origin "$BASE_SHA"
+            node scripts/check-architecture.mjs --baseline-against "$BASE_SHA"
+          fi
       - run: npm run lint
       - run: npm test
       - run: npm run vectors:check

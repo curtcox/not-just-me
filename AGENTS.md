@@ -69,7 +69,7 @@ Node 22+. `npm install` (an `.npmrc` sets `legacy-peer-deps`, and `prepare` enab
 | Command | Use it for |
 |---------|-----------|
 | `npm test` | Unit and integration tests (Vitest). Run before every commit. |
-| `npm run lint` | ESLint; must be clean. |
+| `npm run lint` | ESLint and architecture checks with [shrinking baselines](todo/architecture-tool-survey.md#running-the-gates). |
 | `npm run check:file-sizes` | Per-type file size limits and the ratchet (also run by the pre-push hook and CI). |
 | `npm run test:e2e` | Playwright against `wrangler dev --env local`. Set `PW_CHROMIUM_PATH` to use a preinstalled Chromium. |
 | `npx wrangler dev --env local` | The site locally at http://localhost:8787. |

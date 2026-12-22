@@ -202,13 +202,15 @@ the build refuses the next instance rather than relying on review.
 - [x] Identify tools that would have flagged these problems: duplicate code (jscpd), magic numbers (ESLint no-magic-numbers), import boundaries (no-restricted-imports, dependency-cruiser, eslint-plugin-boundaries), complexity (ESLint complexity, max-depth, max-statements), unused exports (knip) and JSDoc type checking (tsc --checkJs). Measure each on the tree and recommend which to adopt, with thresholds ^arch-tools-survey who:claude needs:js,docs done:2026-12-22
   Write the findings in todo/ and add a task for each tool chosen; record any new owner decision in status/decisions.md
   Measurements, reproduction settings and recommended thresholds are in todo/architecture-tool-survey.md. Four integration tasks are under ^arch-tools-ci.
-- [/] Add the chosen checks to npm run lint and CI, with a baseline that may only shrink, as check-file-sizes does, so existing findings are listed and new ones fail ^arch-tools-ci who:claude needs:js after:arch-tools-survey
+- [x] Add the chosen checks to npm run lint and CI, with a baseline that may only shrink, as check-file-sizes does, so existing findings are listed and new ones fail ^arch-tools-ci who:claude needs:js after:arch-tools-survey done:2026-12-22
   - [x] Enforce Worker core imports and ESLint complexity, depth and statement ceilings ^arch-eslint who:claude needs:js done:2026-12-22
     Worker core import and depth checks have zero baseline. Complexity and statement findings are tracked per function and score. Lint and 441 Vitest tests passed.
   - [x] Gate new exact clones with the jscpd fingerprint baseline ^arch-jscpd who:claude needs:js done:2026-12-22
     jscpd 5.4.4 measures exact clones and occurrence counts at 8 lines and 70 tokens. Lint accepts one known fingerprint and rejects new copies.
   - [x] Check Knip unused exports and unresolved imports with the measured entry points ^arch-knip who:claude needs:js done:2026-12-22
     Knip 6.57.0 checks the surveyed entry points. Lint lists 68 known unused exports by file and symbol and requires zero unresolved imports.
-  - [/] Gate the zero-diagnostic TypeScript checkJs pilot ^arch-checkjs who:claude needs:js
+  - [x] Gate the zero-diagnostic TypeScript checkJs pilot ^arch-checkjs who:claude needs:js done:2026-12-22
+    Pinned TypeScript 7.1.2 and Node 22 types. The exact four-file checkJs pilot passes with zero diagnostics and rejects a deliberately mistyped value.
+  npm run lint runs all four checks and lists saved findings. CI compares allowances against the base revision. Regression probes rejected new findings, larger scores and added allowances. Vitest 442, lint and vectors passed.
 - [ ] Add architecture tests that encode this review's rules: storage.put only in the record module, every procedure field classified, every error code listed, src/ reaches core only through its entry point ^arch-tests who:claude needs:js,tests after:arch-tools-ci
 - [ ] Gate releases on the architecture checks: deploy-staging.yml and deploy-prod.yml run them, and the status site shows their counts and baselines over time ^arch-tools-release who:claude needs:js after:arch-tools-ci

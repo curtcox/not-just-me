@@ -4,6 +4,19 @@ Measured 2026-12-22 on `d3fdfea` with Node 26.15.1 and ESLint 10.17.0 on macOS. 
 tree is `69beba9`, before the architecture cleanup. The survey used temporary installs and
 configurations. CI integration and its baselines are tracked under `^arch-tools-ci`.
 
+## Running the gates
+
+`npm run lint` runs ESLint, jscpd, Knip, and the four-file TypeScript pilot. It lists known
+findings and fails on new or larger findings. Worker deep imports, excessive nesting, unresolved
+imports, and pilot type diagnostics fail with zero exceptions. The starting allowances in
+[`scripts/architecture-baseline.json`](../scripts/architecture-baseline.json) are 20 ESLint
+scores, one clone fingerprint, and 68 unused export identities.
+
+When an existing finding is fixed or its score drops, run `npm run lint -- --update-baseline`
+and commit the result with the fix. That command can only lower or remove an allowance. CI
+also compares the committed baseline with the pull request base or the previous pushed tip and
+rejects added or increased allowances.
+
 ## Results and thresholds
 
 | Check | Findings | Recommendation |

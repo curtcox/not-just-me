@@ -1,13 +1,19 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** Runs a pinned package's CLI with the same Node executable as the lint runner. */
 export function runTool(entry, args) {
-  return execFileSync(process.execPath, [join('node_modules', entry), ...args], {
+  const result = spawnSync(process.execPath, [join('node_modules', entry), ...args], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const summary = `${entry} exited with ${result.signal ?? result.status}`;
+    throw new Error([summary, result.stdout.trim(), result.stderr.trim()].filter(Boolean).join('\n'));
+  }
+  return result.stdout;
 }
 
 /** Measures exact clones with jscpd's native fingerprints and occurrence counts. */

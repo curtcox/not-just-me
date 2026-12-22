@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "target": "ES2024",
+    "module": "NodeNext",
+    "types": ["node"]
+  },
+  "files": [
+    "packages/core/src/durations.js",
+    "src/vault/error-codes.js",
+    "src/vault/errors.js",
+    "src/vault/secret-store.js"
+  ]
+}

@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { ESLint } from 'eslint';
-import { increases, tightenedBaseline } from './architecture-baseline.mjs';
-import { exactClones, unusedExports } from './architecture-tools.mjs';
+import { increases, newAllowances, tightenedBaseline } from './architecture-baseline.mjs';
+import { exactClones, runTool, unusedExports } from './architecture-tools.mjs';
 
 const BASELINE_PATH = 'scripts/architecture-baseline.json';
 const METRIC_MESSAGES = {
@@ -47,6 +49,9 @@ const CHECKS = { eslint: lintSources, jscpd: exactClones, knip: unusedExports };
 
 function readBaseline() {
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'));
+  if (Object.keys(baseline).some((name) => !Object.hasOwn(CHECKS, name))) {
+    throw new Error(`Unknown check in ${BASELINE_PATH}`);
+  }
   for (const check of Object.keys(CHECKS)) {
     const entries = baseline[check];
     if (!entries || Array.isArray(entries) || typeof entries !== 'object' ||
@@ -80,6 +85,12 @@ async function checkArchitecture(update) {
       if (Object.hasOwn(allowance, id) && score <= allowance[id]) console.log(`  Known: ${finding}`);
     }
   }
+  try {
+    runTool('typescript/bin/tsc', ['--project', 'tsconfig.checkjs.json', '--pretty', 'false']);
+    console.log('checkJs: zero diagnostics');
+  } catch (error) {
+    problems.push(error.message);
+  }
   if (problems.length) console.error(problems.join('\n'));
   if (stale.length) {
     if (update && !problems.length) {
@@ -93,12 +104,36 @@ async function checkArchitecture(update) {
   return problems.length || (stale.length && !update) ? 1 : 0;
 }
 
+function checkBaselineAgainst(ref) {
+  const baseline = readBaseline();
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+  const base = git('rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`);
+  if (!git('ls-tree', base, '--', BASELINE_PATH)) {
+    console.log('Architecture baseline introduced after the base revision.');
+    return 0;
+  }
+  const previous = JSON.parse(git('show', `${base}:${BASELINE_PATH}`));
+  const additions = newAllowances(baseline, previous);
+  if (additions.length) {
+    console.error(additions.join('\n'));
+    return 1;
+  }
+  console.log('Architecture baseline has no new or increased allowances.');
+  return 0;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length === 1 && args[0] !== '--update-baseline')) {
-    console.error('Usage: npm run lint -- [--update-baseline]');
-    process.exitCode = 2;
-  } else {
-    process.exitCode = await checkArchitecture(args.length === 1);
+  try {
+    const { values: { 'update-baseline': update, 'baseline-against': base } } = parseArgs({
+      options: {
+        'update-baseline': { type: 'boolean' },
+        'baseline-against': { type: 'string' },
+      },
+    });
+    if (update && base) throw new Error('Use only one of --update-baseline and --baseline-against.');
+    process.exitCode = base ? checkBaselineAgainst(base) : await checkArchitecture(update);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
   }
 }
