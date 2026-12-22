@@ -190,7 +190,7 @@ the build refuses the next instance rather than relying on review.
 - [ ] Replace the mixins copied onto SecretRecord.prototype with modules that act on the record only through its named operations ^secret-record-mixins who:claude needs:js after:secret-record-store
 - [x] Put durations (second, hour, day, year in seconds and milliseconds) in one shared module and use them everywhere instead of 86400, 3600 * 1000, 86400e3 and 60_000 ^duration-constants who:claude needs:js done:2026-12-22
   Shared fixed-duration units across the vault, witness, browser and tooling. Vitest 409, Playwright 30, Python 4, lint and vector checks passed.
-- [ ] List the API's error codes in one table with their statuses; check() takes a listed code, a test fails on an unlisted one, and docs or the API publish the list for clients ^error-codes who:claude needs:js
+- [/] List the API's error codes in one table with their statuses; check() takes a listed code, a test fails on an unlisted one, and docs or the API publish the list for clients ^error-codes who:claude needs:js
   About 207 check(..., status, 'code', ...) sites with free-string codes
 - [x] Give packages/core one public entry point; src/ imports core through it instead of ../../packages/core/src/ paths ^core-entry who:claude needs:js done:2026-12-22
   Vault and witness source and tests use packages/core/index.js. All 409 Vitest tests, the local two-Worker smoke test, lint and vector checks passed.
