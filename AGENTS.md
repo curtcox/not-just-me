@@ -20,7 +20,7 @@ on owner steps ([`docs/ops/setup.md`](docs/ops/setup.md)). Phase 8 (native apps)
 
 | Question | Answer lives in |
 |----------|-----------------|
-| What is done and what is next? | [`TASKS.md`](TASKS.md) (the only source of truth for status; see Work tracking) |
+| What is done and what is next? | [`TASKS.md`](TASKS.md) and [`TASKS-done.md`](TASKS-done.md) (see Work tracking) |
 | What was decided, and what is still proposed? | [`status/decisions.md`](status/decisions.md) |
 | What must the app do? | [`docs/requirements.md`](docs/requirements.md) (`R…`, `T…`, `G…`, `Q…` IDs) |
 | How will it be built and shipped? | [`todo/master_plan.md`](todo/master_plan.md) |
@@ -98,8 +98,8 @@ IDs referenced in commits. One difference: production does not deploy on every p
 ## Work tracking
 
 Work is tracked in [TASKS.md](TASKS.md), a
-[Tasklines](https://github.com/curtcox/todo/blob/v0.1.0/docs/formats/tasklines.md) list:
-the only record of what is done, in progress and left. Plans in `todo/` hold the design; their tasks link to them. Run the command line as `npx tasklines` (below
+[Tasklines](https://github.com/curtcox/todo/blob/155fd140095286e1449c6c540c756ec7cb3953a2c71e76383761b6376a044c03/docs/formats/tasklines.md) list,
+with completed work archived in [`TASKS-done.md`](TASKS-done.md). Plans in `todo/` hold the design; their tasks link to them. Run the command line as `npx tasklines` (below
 as `tl`). Use it instead of editing the list by hand when it can make the change:
 its edits are read back and refused if anything else would change.
 
@@ -122,8 +122,9 @@ its edits are read back and refused if anything else would change.
 - Steps within one session stay in the session's own todo list, not here.
 - Never put secrets in the list. Name what is needed: `needs:"npm token"`.
 - Keep each row of a `## Phase N:` section a top-level task named by its ID: the status site
-  (`scripts/status-data.mjs`) reads them for the phase table and the web gate.
-- CI runs `tl check --strict`, so the list must stay free of warnings.
+  (`scripts/status-data.mjs`) reads both files for the phase table and the web gate.
+- Run `tl archive --all` to move finished tasks and their parts to `TASKS-done.md`.
+- CI runs `tl check --strict TASKS.md TASKS-done.md`, so both files must stay free of warnings.
 
 ## Ecosystem principles
 

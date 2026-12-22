@@ -11,13 +11,15 @@ describe('status site', () => {
   it('builds every page from the repository alone', () => {
     const out = join(temp, 'bare');
     const written = writeSite(loadData({ root: '.', reports: join(temp, 'no-reports') }), { out, generatedAt: '2026-12-06T00:00:00Z', sha: 'abcdef1234' });
-    for (const page of ['index.html', 'status.html', 'plan.html', 'decisions.html', 'requirements.html', 'parity.html', 'builds.html', 'live.html', 'gallery.html', 'site.css', '.nojekyll', 'status.json', 'live.json']) {
+    for (const page of ['index.html', 'status.html', 'tasks-done.html', 'plan.html', 'decisions.html', 'requirements.html', 'parity.html', 'builds.html', 'live.html', 'gallery.html', 'site.css', '.nojekyll', 'status.json', 'live.json']) {
       expect(written).toContain(page);
     }
     const index = readFileSync(join(out, 'index.html'), 'utf8');
     expect(index).toContain('Phase 0: foundations');
     expect(index).toContain('Web gate');
     expect(index).toContain('no checks yet');
+    expect(readFileSync(join(out, 'status.html'), 'utf8')).toContain('href="tasks-done.html"');
+    expect(readFileSync(join(out, 'tasks-done.html'), 'utf8')).toContain('Phase 4: lifecycle and changes');
     const status = JSON.parse(readFileSync(join(out, 'status.json'), 'utf8'));
     expect(status.phases).toHaveLength(9);
     expect(status.web_gate.every((item) => item.ok === false)).toBe(true);

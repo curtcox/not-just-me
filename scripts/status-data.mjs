@@ -9,19 +9,21 @@ export const STATES = { '⬜': 'not started', '🟨': 'in progress', '✅': 'don
 const BOXES = { ' ': '⬜', '/': '🟨', x: '✅', X: '✅' };
 
 /**
- * Phases and rows from TASKS.md (Tasklines): each `## Phase N: name` heading followed by top-level
- * tasks `- [ ] Item ^ID fields`. Parts (indented tasks) and notes are not rows.
+ * Phases and rows from Tasklines documents. Matching phase headings share one row list.
+ * Parts (indented tasks) and notes are not rows.
  * @param {string} markdown
+ * @param {string} [archive]
  * @returns {{number: number, title: string, rows: {id: string, item: string, state: string}[]}[]}
  */
-export function parseStatus(markdown) {
-  const phases = [];
+export function parseStatus(markdown, archive = '') {
+  const phases = new Map();
   let current = null;
-  for (const line of markdown.split('\n')) {
+  for (const line of `${markdown}\n## Archive\n${archive}`.split('\n')) {
     const heading = /^##\s+Phase\s+(\d+):\s*(.+?)\s*$/.exec(line);
     if (heading) {
-      current = { number: Number(heading[1]), title: heading[2], rows: [] };
-      phases.push(current);
+      const number = Number(heading[1]);
+      current = phases.get(number) ?? { number, title: heading[2], rows: [] };
+      phases.set(number, current);
       continue;
     }
     if (/^##\s/.test(line)) current = null;
@@ -29,7 +31,7 @@ export function parseStatus(markdown) {
     const task = /^- \[(.)\] (.*?) \^([A-Za-z0-9_.-]+)(?:\s|$)/.exec(line);
     if (task && BOXES[task[1]]) current.rows.push({ id: task[3], item: task[2], state: BOXES[task[1]] });
   }
-  return phases;
+  return [...phases.values()].sort((a, b) => a.number - b.number);
 }
 
 /**

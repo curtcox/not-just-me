@@ -3,7 +3,7 @@
 **Plan. Nothing is built yet.** This file is written to be picked up cold. Requirements (`R…`), tensions
 (`T…`), DBA gaps (`G…`) and questions (`Q…`) are defined in [`docs/requirements.md`](../docs/requirements.md).
 Decisions (`D…`) and accepted proposals (`P…`) are in [`status/decisions.md`](../status/decisions.md).
-Progress is tracked only in [`TASKS.md`](../TASKS.md).
+Progress is tracked in [`TASKS.md`](../TASKS.md) and its [archive](../TASKS-done.md).
 
 ## 1. What we are building
 
@@ -246,7 +246,7 @@ not stored in IndexedDB alone. The app warns whenever a path relies on storage t
 
 ## 8. Phases
 
-Each phase has a section of tasks in TASKS.md. A phase is done when its exit criteria pass in CI and, where noted, on
+Phase tasks are grouped by heading across TASKS.md and TASKS-done.md. A phase is done when its exit criteria pass in CI and, where noted, on
 staging or production.
 
 ### Phase 0: foundations (F)
@@ -377,7 +377,7 @@ staging or production.
 All of the following must hold, and each is shown on the status site:
 
 1. Every feature in `status/features.json` with a Web value other than "—" is `live` on production.
-2. Phases 0–7 are done in TASKS.md.
+2. Phases 0–7 are done in the Tasklines records.
 3. Production live checks have been green for 14 consecutive days.
 4. The external review has no open high or critical findings.
 5. The family drill and at least one public-user drill are recorded.
@@ -393,7 +393,7 @@ artifacts. It has no framework and no client-side calls to production.
 
 | Page | Content | Source |
 |------|---------|--------|
-| Overview | Current phase, web gate checklist, last deploy per environment, live-check badge | TASKS.md, deploy records, live-check results |
+| Overview | Current phase, web gate checklist, last deploy per environment, live-check badge | TASKS.md, TASKS-done.md, deploy records, live-check results |
 | Plan and decisions | Rendered `todo/`, `status/decisions.md`, requirements traceability (each `R…` to its tests) | Markdown and a test-tag scan |
 | Builds | Latest CI runs per branch, unit and e2e totals, coverage, lint, file sizes | Vitest JSON, coverage summary, Playwright report |
 | Conformance | Vector pass matrix: core JS, browser, witness, second implementation | Vector runner output |

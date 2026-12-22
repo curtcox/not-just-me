@@ -4,7 +4,7 @@
  *
  *   node scripts/build-status-site.mjs [--out _site] [--reports build-reports]
  *
- * Inputs: TASKS.md, status/decisions.md, status/features.json, todo/master_plan.md,
+ * Inputs: TASKS.md, TASKS-done.md, status/decisions.md, status/features.json, todo/master_plan.md,
  * docs/requirements.md, and, when present, build-reports/checks.json (scripts/collect-checks.mjs),
  * build-reports/live.json (scripts/live-check.mjs) and build-reports/gallery/*.png (Playwright).
  * It never reads production data: only repository files, CI results and public health endpoints.
@@ -34,6 +34,7 @@ export const REPO_URL = 'https://github.com/curtcox/not-just-me';
 /** Repository markdown files rendered as pages: path -> page. */
 export const MARKDOWN_PAGES = {
   'TASKS.md': 'status.html',
+  'TASKS-done.md': 'tasks-done.html',
   'todo/master_plan.md': 'plan.html',
   'status/decisions.md': 'decisions.html',
   'docs/requirements.md': 'requirements.html',
@@ -219,7 +220,7 @@ function readJson(path) {
  */
 export function loadData({ root, reports }) {
   const markdown = Object.fromEntries(Object.keys(MARKDOWN_PAGES).map((path) => [path, readFileSync(join(root, path), 'utf8')]));
-  const phases = parseStatus(markdown['TASKS.md']);
+  const phases = parseStatus(markdown['TASKS.md'], markdown['TASKS-done.md']);
   const features = JSON.parse(readFileSync(join(root, 'status/features.json'), 'utf8'));
   const history = readJson(join(reports, 'live.json'))?.history || [];
   const galleryDir = join(reports, 'gallery');
@@ -250,6 +251,7 @@ export function writeSite(data, { out, generatedAt = new Date().toISOString(), s
   const pages = {
     'index.html': ['Overview', overviewPage(data)],
     'status.html': ['Status', statusPage(data)],
+    'tasks-done.html': ['Completed tasks', renderMarkdown(data.markdown['TASKS-done.md'], 'TASKS-done.md')],
     'plan.html': ['Plan', renderMarkdown(data.markdown['todo/master_plan.md'], 'todo/master_plan.md')],
     'decisions.html': ['Decisions', renderMarkdown(data.markdown['status/decisions.md'], 'status/decisions.md')],
     'requirements.html': ['Requirements', renderMarkdown(data.markdown['docs/requirements.md'], 'docs/requirements.md')],

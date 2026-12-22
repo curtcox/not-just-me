@@ -39,11 +39,14 @@ describe('parseStatus', () => {
     ]);
   });
 
-  it('parses the real TASKS.md into phases 0–8 with rows', () => {
-    const phases = parseStatus(readFileSync('TASKS.md', 'utf8'));
+  it('parses the active and archived tasks into phases 0–8 with rows', () => {
+    const phases = parseStatus(readFileSync('TASKS.md', 'utf8'), readFileSync('TASKS-done.md', 'utf8'));
     expect(phases.map((p) => p.number)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(phases.every((p) => p.rows.length > 0)).toBe(true);
     expect(phases.flatMap((p) => p.rows.map((r) => r.id))).toContain('PL8');
+    expect(phases[0].rows).toContainEqual(expect.objectContaining({ id: 'F1', state: '✅' }));
+    expect(summarizePhase(phases[4]).done).toBe(true);
+    expect(summarizePhase(phases[5]).done).toBe(true);
   });
 
   it('summarizes and finds the current phase', () => {
@@ -96,7 +99,7 @@ describe('webGate', () => {
   });
 
   it('is unmet on the real repository today, item by item', () => {
-    const phases = parseStatus(readFileSync('TASKS.md', 'utf8'));
+    const phases = parseStatus(readFileSync('TASKS.md', 'utf8'), readFileSync('TASKS-done.md', 'utf8'));
     const matrix = JSON.parse(readFileSync('status/features.json', 'utf8'));
     const gate = webGate({ phases, features: matrix, history: [], decisions: readFileSync('status/decisions.md', 'utf8'), drills: readFileSync('docs/ops/family-drill.md', 'utf8') });
     expect(gate).toHaveLength(6);
