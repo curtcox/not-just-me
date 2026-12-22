@@ -82,28 +82,25 @@ export function alertedFor(meta, chosen, by, requester) {
   return (chosen?.length ? chosen : joined).filter((p) => joined.includes(p) && p !== by && p !== requester);
 }
 
-/** Duress methods for SecretRecord. */
-export const duressMethods = {
-  /** A custodian chooses who hears if they answer under duress on this secret. */
-  async setDuressAlert(account, people) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    check(Array.isArray(people) && people.length <= 32 && people.every((p) => meta.custodians[p]?.account && p !== me), 'bad_alert', 'Choose other custodians who have joined');
-    await this.store.saveDuressAlert(me, [...new Set(people)]);
-    return { alert: [...new Set(people)] };
-  },
+/** A custodian chooses who hears if they answer under duress on this secret. */
+export async function setDuressAlert(record, account, people) {
+  const meta = await record.meta();
+  const me = record.personOf(meta, account);
+  check(Array.isArray(people) && people.length <= 32 && people.every((p) => meta.custodians[p]?.account && p !== me), 'bad_alert', 'Choose other custodians who have joined');
+  await record.store.saveDuressAlert(me, [...new Set(people)]);
+  return { alert: [...new Set(people)] };
+}
 
-  async duressAlertOf(me) {
-    return (await this.store.readDuressAlert(me)) || [];
-  },
+export async function duressAlertOf(record, me) {
+  return (await record.store.readDuressAlert(me)) || [];
+}
 
-  /** Internal: marks a request as answered under duress (from `statement`). */
-  async markDuress(meta, r, me) {
-    if (r.duress) return;
-    const now = this.context.now();
-    r.duress = { by: me, at: new Date(now).toISOString(), hold_until: new Date(now + DURESS_HOLD_MS).toISOString(), alert: alertedFor(meta, await this.duressAlertOf(me), me, r.request.requester) };
-  },
-};
+/** Internal: marks a request as answered under duress (from `statement`). */
+export async function markDuress(record, meta, r, me) {
+  if (r.duress) return;
+  const now = record.context.now();
+  r.duress = { by: me, at: new Date(now).toISOString(), hold_until: new Date(now + DURESS_HOLD_MS).toISOString(), alert: alertedFor(meta, await record.duressAlertOf(me), me, r.request.requester) };
+}
 
 /**
  * A request's state with a duress answer applied: an alerted custodian's veto stops it, and it

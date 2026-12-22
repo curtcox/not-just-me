@@ -78,65 +78,66 @@ export function finalLossView(meta, current) {
 }
 
 /** Methods of SecretRecord for keys and bindings. */
-/** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
-export const binding = {
-  /**
-   * A custodian agrees that a procedure may lose the secret for good (D8, R6.8).
-   * @param {string} account
-   * @param {any} procedure
-   */
-  async consentFinalLoss(account, procedure) {
-    const meta = await this.meta();
-    const me = actorOf(this, meta, account);
-    check(procedure && typeof procedure === 'object', 'bad_procedure', 'Send the procedure you agree to');
-    const digest = digestOf(procedure);
-    meta.final_loss = { ...meta.final_loss, [digest]: { ...meta.final_loss?.[digest], [me]: new Date(this.context.now()).toISOString() } };
-    // Kept so the others can see what they are asked to agree to (finalLossView).
-    const asked = Object.entries({ ...meta.final_loss_asked, [digest]: procedure });
-    meta.final_loss_asked = Object.fromEntries(asked.slice(-MAX_ASKED));
-    await this.log(meta, 'custodian.consented_final_loss', { person: me, procedure: digest });
-    await this.store.saveMeta(meta);
-    return this.view(account);
-  },
+/**
+ * A custodian agrees that a procedure may lose the secret for good (D8, R6.8).
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {string} account
+ * @param {any} procedure
+ */
+export async function consentFinalLoss(record, account, procedure) {
+  const meta = await record.meta();
+  const me = actorOf(record, meta, account);
+  check(procedure && typeof procedure === 'object', 'bad_procedure', 'Send the procedure you agree to');
+  const digest = digestOf(procedure);
+  meta.final_loss = { ...meta.final_loss, [digest]: { ...meta.final_loss?.[digest], [me]: new Date(record.context.now()).toISOString() } };
+  // Kept so the others can see what they are asked to agree to (finalLossView).
+  const asked = Object.entries({ ...meta.final_loss_asked, [digest]: procedure });
+  meta.final_loss_asked = Object.fromEntries(asked.slice(-MAX_ASKED));
+  await record.log(meta, 'custodian.consented_final_loss', { person: me, procedure: digest });
+  await record.store.saveMeta(meta);
+  return record.view(account);
+}
 
-  /**
-   * Announces a custodian's new key to everyone on the secret, and when it may start receiving
-   * shares (R6.5). Called by the router when a person registers a key.
-   * @param {string} account
-   * @param {{key_id: string, label: string, backup_eligible: boolean}} key
-   */
-  async keyAdded(account, key) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const now = this.context.now();
-    meta.key_announced = { ...meta.key_announced, [key.key_id]: now };
-    const from = new Date(now + TRANSFER_DELAY_MS).toISOString();
-    await this.log(meta, 'custodian.key_added', { person: me, key_id: key.key_id, label: key.label, transferable: !!key.backup_eligible, receives_from: from });
-    await this.store.saveMeta(meta);
-  },
+/**
+ * Announces a custodian's new key to everyone on the secret, and when it may start receiving
+ * shares (R6.5). Called by the router when a person registers a key.
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {string} account
+ * @param {{key_id: string, label: string, backup_eligible: boolean}} key
+ */
+export async function keyAdded(record, account, key) {
+  const meta = await record.meta();
+  const me = record.personOf(meta, account);
+  const now = record.context.now();
+  meta.key_announced = { ...meta.key_announced, [key.key_id]: now };
+  const from = new Date(now + TRANSFER_DELAY_MS).toISOString();
+  await record.log(meta, 'custodian.key_added', { person: me, key_id: key.key_id, label: key.label, transferable: !!key.backup_eligible, receives_from: from });
+  await record.store.saveMeta(meta);
+}
 
-  /**
-   * Stops serving shares wrapped to a key at once, and records it (R6.7). Called by the router when
-   * a person disables a key.
-   * @param {string} account
-   * @param {string} keyId
-   */
-  async keyDisabled(account, keyId) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    meta.disabled_keys = [...new Set([...(meta.disabled_keys || []), keyId])];
-    await this.log(meta, 'custodian.key_disabled', { person: me, key_id: keyId });
-    await this.store.saveMeta(meta);
-  },
+/**
+ * Stops serving shares wrapped to a key at once, and records it (R6.7). Called by the router when
+ * a person disables a key.
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {string} account
+ * @param {string} keyId
+ */
+export async function keyDisabled(record, account, keyId) {
+  const meta = await record.meta();
+  const me = record.personOf(meta, account);
+  meta.disabled_keys = [...new Set([...(meta.disabled_keys || []), keyId])];
+  await record.log(meta, 'custodian.key_disabled', { person: me, key_id: keyId });
+  await record.store.saveMeta(meta);
+}
 
-  /**
-   * The keys a client should deal to for this secret's next version.
-   * @param {string} account
-   * @param {Record<string, any[]>} peopleKeys
-   */
-  async receivers(account, peopleKeys) {
-    const meta = await this.meta();
-    this.personOf(meta, account);
-    return receivingKeys(peopleKeys, meta.version ? await this.version(meta.version) : null, this.context.now(), meta.key_announced);
-  },
-};
+/**
+ * The keys a client should deal to for this secret's next version.
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {string} account
+ * @param {Record<string, any[]>} peopleKeys
+ */
+export async function receivers(record, account, peopleKeys) {
+  const meta = await record.meta();
+  record.personOf(meta, account);
+  return receivingKeys(peopleKeys, meta.version ? await record.version(meta.version) : null, record.context.now(), meta.key_announced);
+}

@@ -216,69 +216,64 @@ export const billingMethods = {
 const RENEW_RETRY_MS = 7 * DAY_MS;
 const ended = (meta) => ['destroyed', 'purged'].includes(meta.status);
 
+/** Internal: called by the router, not by custodians. */
+export async function funding(record) {
+  const meta = await record.meta();
+  return { payer: meta.owner };
+}
+
 /**
- * Funding methods for SecretRecord: who pays for the secret and its documents, and until when each is
- * paid (P13). Secrets and documents from before billing carry no paid_until and stay funded.
+ * Internal: the years that are over and not renewed. Whoever added a document pays for it while they
+ * are in the secret; after that its owner does.
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {number} now ms
+ * @returns {Promise<{kind: string, payer: string, amount: number, ref: string, once: string, document?: string, block?: number, spent?: boolean}[]>} `spent`: the year's use is used up too
  */
-export const fundingMethods = {
-  /** Internal: called by the router, not by custodians. */
-  async funding() {
-    const meta = await this.meta();
-    return { payer: meta.owner };
-  },
+export async function rentDue(record, now) {
+  const meta = await record.meta();
+  if (ended(meta)) return [];
+  const over = (x) => x.paid_until && Date.parse(x.paid_until) <= now;
+  const spent = useDue(meta, now) === now;
+  const due = over(meta) ? [{ spent, kind: 'secret_year', payer: meta.owner, amount: PRICES.secret_year, ref: meta.id, once: `${meta.id}:${meta.paid_until}` }] : [];
+  // A new year brings its own use, so a block is due only within a year that is paid for.
+  const { block } = meta.use || {};
+  if (!due.length && spent) due.push({ kind: 'secret_use', payer: meta.owner, amount: PRICES.secret_use, ref: meta.id, once: `${meta.id}:use:${block}`, block });
+  const here = new Set(Object.values(meta.custodians).map((c) => c.account));
+  for (const d of await record.store.documents()) {
+    if (d.deleted_at || !over(d)) continue;
+    due.push({ kind: 'document', payer: here.has(d.payer) ? d.payer : meta.owner, amount: documentPrice(d.size), units: documentUnits(d.size), ref: `doc:${meta.id}:${d.id}`, once: `${meta.id}:${d.id}:${d.paid_until}`, document: d.id });
+  }
+  return due;
+}
 
-  /**
-   * Internal: the years that are over and not renewed. Whoever added a document pays for it while they
-   * are in the secret; after that its owner does.
-   * @param {number} now ms
-   * @returns {Promise<{kind: string, payer: string, amount: number, ref: string, once: string, document?: string, block?: number, spent?: boolean}[]>} `spent`: the year's use is used up too
-   */
-  async rentDue(now) {
-    const meta = await this.meta();
-    if (ended(meta)) return [];
-    const over = (x) => x.paid_until && Date.parse(x.paid_until) <= now;
-    const spent = useDue(meta, now) === now;
-    const due = over(meta) ? [{ spent, kind: 'secret_year', payer: meta.owner, amount: PRICES.secret_year, ref: meta.id, once: `${meta.id}:${meta.paid_until}` }] : [];
-    // A new year brings its own use, so a block is due only within a year that is paid for.
-    const { block } = meta.use || {};
-    if (!due.length && spent) due.push({ kind: 'secret_use', payer: meta.owner, amount: PRICES.secret_use, ref: meta.id, once: `${meta.id}:use:${block}`, block });
-    const here = new Set(Object.values(meta.custodians).map((c) => c.account));
-    for (const d of await this.store.documents()) {
-      if (d.deleted_at || !over(d)) continue;
-      due.push({ kind: 'document', payer: here.has(d.payer) ? d.payer : meta.owner, amount: documentPrice(d.size), units: documentUnits(d.size), ref: `doc:${meta.id}:${d.id}`, once: `${meta.id}:${d.id}:${d.paid_until}`, document: d.id });
-    }
-    return due;
-  },
+/** Internal: records a year paid for the secret, or for one of its documents. */
+export async function funded(record, paidUntil, document) {
+  const meta = await record.meta();
+  if (document) {
+    const d = await record.store.readDocument(document);
+    if (!d || d.deleted_at) return { paid_until: null };
+    await record.store.saveDocument(document, { ...d, paid_until: paidUntil });
+  } else {
+    meta.paid_until = paidUntil;
+    newBlock(meta, record.context.now());
+  }
+  await record.log(meta, 'secret.funded', { paid_until: paidUntil, ...(document ? { document } : {}) });
+  await record.store.saveMeta(meta);
+  await record.planRenewal();
+  return { paid_until: paidUntil };
+}
 
-  /** Internal: records a year paid for the secret, or for one of its documents. */
-  async funded(paidUntil, document) {
-    const meta = await this.meta();
-    if (document) {
-      const d = await this.store.readDocument(document);
-      if (!d || d.deleted_at) return { paid_until: null };
-      await this.store.saveDocument(document, { ...d, paid_until: paidUntil });
-    } else {
-      meta.paid_until = paidUntil;
-      newBlock(meta, this.context.now());
-    }
-    await this.log(meta, 'secret.funded', { paid_until: paidUntil, ...(document ? { document } : {}) });
-    await this.store.saveMeta(meta);
-    await this.planRenewal();
-    return { paid_until: paidUntil };
-  },
-
-  /** Wakes this object when the next year ends or more use is due, or in a week for what is unpaid. */
-  async planRenewal() {
-    const meta = await this.meta();
-    if (ended(meta)) return;
-    const documents = (await this.store.documents()).filter((d) => !d.deleted_at);
-    const now = this.context.now();
-    const due = [meta, ...documents].filter((x) => x.paid_until).map((x) => Date.parse(x.paid_until));
-    const use = useDue(meta, now);
-    if (use !== null) due.push(use);
-    if (due.length) await this.store.setRenewalAlarm(Math.min(...due.map((at) => (at > now ? at : now + RENEW_RETRY_MS))));
-  },
-};
+/** Wakes this object when the next year ends or more use is due, or in a week for what is unpaid. */
+export async function planRenewal(record) {
+  const meta = await record.meta();
+  if (ended(meta)) return;
+  const documents = (await record.store.documents()).filter((d) => !d.deleted_at);
+  const now = record.context.now();
+  const due = [meta, ...documents].filter((x) => x.paid_until).map((x) => Date.parse(x.paid_until));
+  const use = useDue(meta, now);
+  if (use !== null) due.push(use);
+  if (due.length) await record.store.setRenewalAlarm(Math.min(...due.map((at) => (at > now ? at : now + RENEW_RETRY_MS))));
+}
 
 /** Pays for one year that is over, or one more block of use, from its payer's balance; false when the balance is too low. */
 async function renew(env, deps, secret, { payer, document, block, spent: _, ...charge }, now) {

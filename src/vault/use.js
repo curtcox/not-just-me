@@ -57,52 +57,50 @@ export const moreUseView = (meta, now) => {
   return due !== null && due <= now ? { price: PRICES.secret_use, block: meta.use.block } : null;
 };
 
-/** Use methods for SecretRecord. */
-export const useMethods = {
-  /** Internal: counts reads that were sampled (countCall). */
-  async countReads(units) {
-    const meta = await this.store.readMeta();
-    if (!meta || meta.purged_at || ended(meta)) return;
-    if (addUse(meta, units, this.context.now())) await this.useSpent();
-    await this.store.saveMeta(meta);
-  },
+/** Internal: counts reads that were sampled (countCall). */
+export async function countReads(record, units) {
+  const meta = await record.store.readMeta();
+  if (!meta || meta.purged_at || ended(meta)) return;
+  if (addUse(meta, units, record.context.now())) await record.useSpent();
+  await record.store.saveMeta(meta);
+}
 
-  /** Wakes this object soon, to pay for another block (src/vault/billing.js renewAll). */
-  async useSpent() {
-    const soon = this.context.now() + MINUTE_MS;
-    const planned = await this.store.renewalAlarm();
-    if (planned === null || planned > soon) await this.store.setRenewalAlarm(soon);
-  },
+/** Wakes this object soon, to pay for another block (src/vault/billing.js renewAll). */
+export async function useSpent(record) {
+  const soon = record.context.now() + MINUTE_MS;
+  const planned = await record.store.renewalAlarm();
+  if (planned === null || planned > soon) await record.store.setRenewalAlarm(soon);
+}
 
-  /**
-   * Internal: starts the block after `block`, which was paid for or costs its payer nothing.
-   * @param {string} [by] the custodian who paid, when it was not the owner's balance
-   * @returns {Promise<boolean>} false when that block is already over, so a charge for it is given back
-   */
-  async moreUse(block, paid, by) {
-    const meta = await this.meta();
-    if (meta.use?.block !== block) return false;
-    newBlock(meta, this.context.now(), paid);
-    if (paid) await this.log(meta, 'secret.use_paid', { block: meta.use.block, ...(by ? { by } : {}) });
-    await this.store.saveMeta(meta);
-    return true;
-  },
+/**
+ * Internal: starts the block after `block`, which was paid for or costs its payer nothing.
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {string} [by] the custodian who paid, when it was not the owner's balance
+ * @returns {Promise<boolean>} false when that block is already over, so a charge for it is given back
+ */
+export async function moreUse(record, block, paid, by) {
+  const meta = await record.meta();
+  if (meta.use?.block !== block) return false;
+  newBlock(meta, record.context.now(), paid);
+  if (paid) await record.log(meta, 'secret.use_paid', { block: meta.use.block, ...(by ? { by } : {}) });
+  await record.store.saveMeta(meta);
+  return true;
+}
 
-  /**
-   * The block a custodian would pay for (payForUse). Someone who is not a custodian learns nothing.
-   * @returns {Promise<{person: string, block: number, due: number}>}
-   */
-  async useBlock(account) {
-    const meta = await this.meta();
-    const person = this.personOf(meta, account);
-    check(!ended(meta), 'secret_ended', 'This secret was destroyed.');
-    const now = this.context.now();
-    const due = useDue(meta, now);
-    check(due !== null, 'use_not_due', 'This secret\'s use is paid for. Nothing more is needed.');
-    check(due <= now, 'use_paid_today', `A block was paid for less than a day ago. Another can be paid for after ${new Date(due).toLocaleString('en-US', { timeZone: 'UTC' })} UTC.`);
-    return { person, block: meta.use.block, due };
-  },
-};
+/**
+ * The block a custodian would pay for (payForUse). Someone who is not a custodian learns nothing.
+ * @returns {Promise<{person: string, block: number, due: number}>}
+ */
+export async function useBlock(record, account) {
+  const meta = await record.meta();
+  const person = record.personOf(meta, account);
+  check(!ended(meta), 'secret_ended', 'This secret was destroyed.');
+  const now = record.context.now();
+  const due = useDue(meta, now);
+  check(due !== null, 'use_not_due', 'This secret\'s use is paid for. Nothing more is needed.');
+  check(due <= now, 'use_paid_today', `A block was paid for less than a day ago. Another can be paid for after ${new Date(due).toLocaleString('en-US', { timeZone: 'UTC' })} UTC.`);
+  return { person, block: meta.use.block, due };
+}
 
 /**
  * Counts one call to a secret's object, if it is sampled. Only calls that worked count, so a stranger

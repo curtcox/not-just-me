@@ -16,79 +16,76 @@ import { groupOf } from './util.js';
 import { keyFor } from './vault-key.js';
 
 /** Methods of SecretRecord for releasing requests. */
-/** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
-export const releasing = {
-  /**
-   * The vault's own share of a version. A share still wrapped to the previous vault key is
-   * re-wrapped to the current one and stored (docs/ops/runbooks.md §4); the caller stores meta.
-   */
-  async ownShare(meta, version) {
-    const { vault } = this.context;
-    const own = version.shares.find((s) => s.holder === 'vault');
-    const where = { secret: meta.id, version: version.version };
-    const value = openShare(keyFor(vault, own), own, { ...where, order: GROUPS[groupOf(meta)].ORDER });
-    if (own.key_id !== vault.key_id) {
-      const fresh = { ...own, key_id: vault.key_id, wrapped: bytesToHex(wrapShare(hexToBytes(vault.public_key), value, { ...where, path: own.path, key: own.key })) };
-      version.shares = version.shares.map((s) => (s === own ? fresh : s));
-      await this.store.saveVersion(version.version, version);
-      await this.log(meta, 'vault.share_rewrapped', { version: version.version, key_id: vault.key_id });
-    }
-    return value;
-  },
+/**
+ * The vault's own share of a version. A share still wrapped to the previous vault key is
+ * re-wrapped to the current one and stored (docs/ops/runbooks.md §4); the caller stores meta.
+ */
+export async function ownShare(record, meta, version) {
+  const { vault } = record.context;
+  const own = version.shares.find((s) => s.holder === 'vault');
+  const where = { secret: meta.id, version: version.version };
+  const value = openShare(keyFor(vault, own), own, { ...where, order: GROUPS[groupOf(meta)].ORDER });
+  if (own.key_id !== vault.key_id) {
+    const fresh = { ...own, key_id: vault.key_id, wrapped: bytesToHex(wrapShare(hexToBytes(vault.public_key), value, { ...where, path: own.path, key: own.key })) };
+    version.shares = version.shares.map((s) => (s === own ? fresh : s));
+    await record.store.saveVersion(version.version, version);
+    await record.log(meta, 'vault.share_rewrapped', { version: version.version, key_id: vault.key_id });
+  }
+  return value;
+}
 
-  /** The vault's own share for a request: re-wrapped, or as a partial decryption. */
-  async vaultPart(meta, version, r, digest) {
-    const own = version.shares.find((s) => s.holder === 'vault');
-    const where = { secret: meta.id, version: version.version };
-    const value = await this.ownShare(meta, version);
-    if (r.request.kind === 'decrypt') return wrapPartial({ ...where, path: own.path, share: value, commitments: version.commitments, target: r.request.target, digest, ephemeralKey: r.request.ephemeral_key });
-    return bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { ...where, path: own.path, key: releaseKey(digest) }));
-  },
+/** The vault's own share for a request: re-wrapped, or as a partial decryption. */
+export async function vaultPart(record, meta, version, r, digest) {
+  const own = version.shares.find((s) => s.holder === 'vault');
+  const where = { secret: meta.id, version: version.version };
+  const value = await record.ownShare(meta, version);
+  if (r.request.kind === 'decrypt') return wrapPartial({ ...where, path: own.path, share: value, commitments: version.commitments, target: r.request.target, digest, ephemeralKey: r.request.ephemeral_key });
+  return bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { ...where, path: own.path, key: releaseKey(digest) }));
+}
 
-  async release(account, digest) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const r = await this.loadRequest(digest);
-    check(r.request.requester === me, 'requester_only', 'Only the requester receives the release');
-    const { state, failures, approved, version } = await this.stateOf(meta, r);
-    check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
-    check(!['rotate', 'destroy', 'sign'].includes(r.request.kind), 'not_a_use', `A ${r.request.kind} request is applied with its own call, not released`);
-    check(r.request.kind !== 'change', 'reshare_instead', 'A change is applied by re-sharing, so nobody needs to see the value');
-    const tree = effectiveTree(version.procedure);
-    const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
-    // A decrypt request's requester may add their own partials: asking is their consent.
-    const own = r.request.kind === 'decrypt' ? `person:${r.request.requester}` : null;
-    const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === own || x.holder === `place:${version.procedure.place?.anchor}`);
-    const time = version.procedure.time;
-    const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
-    // A drill counts proven shares instead of released ones, and finishes either way with what it found.
-    const drill = r.request.kind === 'drill';
-    const proven = drill ? leaves(tree).filter((l) => l.holder.startsWith('place:') || (r.proven?.[l.path] && [...approved, r.request.requester].includes(l.holder.slice(7)))).map((l) => l.path) : [];
-    const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p), ...proven], GROUPS[groupOf(meta)].ORDER);
-    check(weights || drill, 'shares_missing', 'Approvers have not released enough shares yet');
-    // The witness judges the request again with its own clock, and releases its share only then.
-    let witnessed = null;
-    if (time) {
-      const share = version.shares.find((s) => s.holder === timeLeaf.holder);
-      const out = await this.context.witness.release(time.witness, meta.id, digest, { statements: evidenceForWitness(r.statements), share: { wrapped: share.wrapped, parts: share.parts } });
-      witnessed = checkWitnessRelease(out, { id: time.witness, digest, path: timeLeaf.path, signKey: (await this.context.witness.keys(time.witness)).sign_key, drill: r.request.kind === 'drill' });
-      r.witness_release = out;
-    }
-    r.released_at = new Date(this.context.now()).toISOString();
-    let releases = [];
-    if (!drill) {
-      releases = [{ path: vaultLeaf.path, holder: 'vault', wrapped: await this.vaultPart(meta, version, r, digest) }, ...(witnessed ? [{ path: witnessed.path, holder: timeLeaf.holder, wrapped: witnessed.wrapped }] : []), ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
-      meta.uses.push({ at: r.released_at, digest });
-    }
-    // A drill says which of the people involved proved they can still open their shares (R9.8).
-    if (drill) r.drill = { ...drillResult(version, r, approved), would_open: !!weights };
-    await this.store.saveRequest(digest, r);
-    await this.log(meta, drill ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder), ...(r.drill ? { drill: r.drill } : {}) });
-    await this.store.saveMeta(meta);
-    const decrypt = r.request.kind === 'decrypt';
-    return {
-      digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: drill || decrypt ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint,
-      value_version: version.value_version || version.version, releases, drill: r.drill || null, ...(decrypt ? { target: r.request.target, document: r.request.document || null } : {}),
-    };
-  },
-};
+export async function release(record, account, digest) {
+  const meta = await record.meta();
+  const me = record.personOf(meta, account);
+  const r = await record.loadRequest(digest);
+  check(r.request.requester === me, 'requester_only', 'Only the requester receives the release');
+  const { state, failures, approved, version } = await record.stateOf(meta, r);
+  check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
+  check(!['rotate', 'destroy', 'sign'].includes(r.request.kind), 'not_a_use', `A ${r.request.kind} request is applied with its own call, not released`);
+  check(r.request.kind !== 'change', 'reshare_instead', 'A change is applied by re-sharing, so nobody needs to see the value');
+  const tree = effectiveTree(version.procedure);
+  const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
+  // A decrypt request's requester may add their own partials: asking is their consent.
+  const own = r.request.kind === 'decrypt' ? `person:${r.request.requester}` : null;
+  const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === own || x.holder === `place:${version.procedure.place?.anchor}`);
+  const time = version.procedure.time;
+  const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
+  // A drill counts proven shares instead of released ones, and finishes either way with what it found.
+  const drill = r.request.kind === 'drill';
+  const proven = drill ? leaves(tree).filter((l) => l.holder.startsWith('place:') || (r.proven?.[l.path] && [...approved, r.request.requester].includes(l.holder.slice(7)))).map((l) => l.path) : [];
+  const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p), ...proven], GROUPS[groupOf(meta)].ORDER);
+  check(weights || drill, 'shares_missing', 'Approvers have not released enough shares yet');
+  // The witness judges the request again with its own clock, and releases its share only then.
+  let witnessed = null;
+  if (time) {
+    const share = version.shares.find((s) => s.holder === timeLeaf.holder);
+    const out = await record.context.witness.release(time.witness, meta.id, digest, { statements: evidenceForWitness(r.statements), share: { wrapped: share.wrapped, parts: share.parts } });
+    witnessed = checkWitnessRelease(out, { id: time.witness, digest, path: timeLeaf.path, signKey: (await record.context.witness.keys(time.witness)).sign_key, drill: r.request.kind === 'drill' });
+    r.witness_release = out;
+  }
+  r.released_at = new Date(record.context.now()).toISOString();
+  let releases = [];
+  if (!drill) {
+    releases = [{ path: vaultLeaf.path, holder: 'vault', wrapped: await record.vaultPart(meta, version, r, digest) }, ...(witnessed ? [{ path: witnessed.path, holder: timeLeaf.holder, wrapped: witnessed.wrapped }] : []), ...counted.filter(([p]) => weights.has(p)).map(([path, x]) => ({ path, holder: x.holder, wrapped: x.wrapped }))];
+    meta.uses.push({ at: r.released_at, digest });
+  }
+  // A drill says which of the people involved proved they can still open their shares (R9.8).
+  if (drill) r.drill = { ...drillResult(version, r, approved), would_open: !!weights };
+  await record.store.saveRequest(digest, r);
+  await record.log(meta, drill ? 'request.rehearsed' : 'request.released', { digest, holders: releases.map((x) => x.holder), ...(r.drill ? { drill: r.drill } : {}) });
+  await record.store.saveMeta(meta);
+  const decrypt = r.request.kind === 'decrypt';
+  return {
+    digest, kind: r.request.kind, version: version.version, procedure: version.procedure, ciphertext: drill || decrypt ? null : version.ciphertext, commitments: version.commitments, fingerprint: version.fingerprint,
+    value_version: version.value_version || version.version, releases, drill: r.drill || null, ...(decrypt ? { target: r.request.target, document: r.request.document || null } : {}),
+  };
+}

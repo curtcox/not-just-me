@@ -23,26 +23,24 @@ export function actorOf(record, meta, account) {
 }
 
 /** Methods of SecretRecord for who can see a secret. */
-/** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
-export const visibility = {
-  /**
-   * Stops someone seeing the secret at once (R10.3): an observer, or a custodian the procedure in
-   * force no longer names. Their invitation, if unused, ends too.
-   * @param {string} account the owner
-   * @param {string} person
-   */
-  async removeCustodian(account, person) {
-    const meta = await this.meta();
-    check(meta.owner === account, 'owner_only', 'Only the owner removes people');
-    const entry = meta.custodians[person];
-    check(entry && entry.account !== meta.owner, 'unknown_person', 'No such person, or it is you');
-    if (meta.version) {
-      const { procedure } = await this.version(meta.version);
-      check(!people(procedure).includes(person) && procedure.liveness?.person !== person, 'named_in_procedure', `${entry.name} is named in the procedure; change it first`);
-    }
-    delete meta.custodians[person];
-    await this.log(meta, 'custodian.removed', { person, role: entry.role || 'approver' });
-    await this.store.saveMeta(meta);
-    return this.view(account);
-  },
-};
+/**
+ * Stops someone seeing the secret at once (R10.3): an observer, or a custodian the procedure in
+ * force no longer names. Their invitation, if unused, ends too.
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {string} account the owner
+ * @param {string} person
+ */
+export async function removeCustodian(record, account, person) {
+  const meta = await record.meta();
+  check(meta.owner === account, 'owner_only', 'Only the owner removes people');
+  const entry = meta.custodians[person];
+  check(entry && entry.account !== meta.owner, 'unknown_person', 'No such person, or it is you');
+  if (meta.version) {
+    const { procedure } = await record.version(meta.version);
+    check(!people(procedure).includes(person) && procedure.liveness?.person !== person, 'named_in_procedure', `${entry.name} is named in the procedure; change it first`);
+  }
+  delete meta.custodians[person];
+  await record.log(meta, 'custodian.removed', { person, role: entry.role || 'approver' });
+  await record.store.saveMeta(meta);
+  return record.view(account);
+}

@@ -5,34 +5,34 @@
  * wrapped to the vault's key (D2); `release` unwraps it for a request that is ready, and wraps it
  * again to the requester's ephemeral key.
  */
-import {
-  SECOND_MS, appendEntry, describeProcedure, checkStatement, matchingNumber, requestDigest,
-  validateRequest, FINAL, requestState, digestOf,
-} from '../../packages/core/index.js';
-import { fundingMethods } from './billing.js';
-import { duressMethods, duressView, withDuress } from './duress.js';
-import { checkHandoff, HANDOFF_WAITS } from './handoff.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { SECOND_MS, appendEntry, describeProcedure } from '../../packages/core/index.js';
+import { rekey, reshare, witnessContribution, rotate, destroy, purge } from './applying.js';
+import { funding, rentDue, funded, planRenewal } from './billing.js';
+import { checkFinalLoss, finalLossView, receivingKeys, consentFinalLoss, keyAdded, keyDisabled, receivers } from './bindings.js';
 import { checkDealing } from './dealing.js';
+import { setDuressAlert, duressAlertOf, markDuress } from './duress.js';
 import { check } from './errors.js';
+import { pathHealth } from './health.js';
+import {
+  generationView, inPlace, keptByWitness, startGeneration, addPart, finishGeneration,
+  signStatement, advanceSigning, addDocument, documents, document,
+} from './in-place.js';
+import { placeAfter, placeView, updatePlaceSeals } from './places.js';
+import { ownShare, vaultPart, release } from './releasing.js';
+import { livenessWatch, recordReminder } from './reminders.js';
+import {
+  open, loadRequest, stateOf, listRequests, requestView, statement, noticeTargets, recordNotices, cancel,
+} from './secret-requests.js';
 import { SecretStore, draftMeta } from './secret-store.js';
-import { TYPES, groupOf, people } from './util.js';
-import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
-import { applying } from './applying.js';
-import { checkSeals, needsSeals, placeAfter, placeView, placing } from './places.js';
-import { remindering } from './reminders.js';
-import { releasing } from './releasing.js';
-import { KINDS_BY_TYPE, generationView, inPlace, inPlaceMethods, keptByWitness, signingView } from './in-place.js';
-import { binding, checkFinalLoss, finalLossView, receivingKeys } from './bindings.js';
-import { actorOf, ROLES, visibility } from './visibility.js';
-import { checkPossession, pathHealth } from './health.js';
-import { addUse, CHANGE_UNITS, moreUseView, useMethods, useView } from './use.js';
-import { applyReceipt, versionEvidence } from './witnessing.js';
+import { addUse, CHANGE_UNITS, moreUseView, useView, countReads, useSpent, moreUse, useBlock } from './use.js';
+import { TYPES, people } from './util.js';
+import { actorOf, ROLES, removeCustodian } from './visibility.js';
+import { versionEvidence } from './witnessing.js';
+
+export { MAX_OPEN_REQUESTS } from './secret-requests.js';
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-const HEX = /^[0-9a-f]+$/;
-/** Open requests one person may have on one secret at a time (prompt fatigue, R3.10). */
-export const MAX_OPEN_REQUESTS = 2;
 const sha256Hex = async (text) => bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
 
 /**
@@ -259,220 +259,70 @@ export class SecretRecord {
     return this.view(account);
   }
 
-  // ---- requests ----------------------------------------------------------------------------
+  // Version changes.
+  rekey(account, digest, dealing, peopleKeys, auth) { return rekey(this, account, digest, dealing, peopleKeys, auth); }
+  reshare(account, digest, peopleKeys, body, auth) { return reshare(this, account, digest, peopleKeys, body, auth); }
+  witnessContribution(meta, version, r, digest, keys) { return witnessContribution(this, meta, version, r, digest, keys); }
+  rotate(account, digest, dealing, peopleKeys, auth) { return rotate(this, account, digest, dealing, peopleKeys, auth); }
+  destroy(account, digest) { return destroy(this, account, digest); }
+  purge(meta) { return purge(this, meta); }
 
-  /**
-   * Opens a request (spec/statements.md §1).
-   * @param {string} account
-   * @param {string} device the requesting DBA device
-   * @param {{kind: string, purpose: string, ephemeral_key: string, proposal?: any}} input proposal: the procedure a change proposes
-   */
-  async open(account, device, input) {
-    const { kind, purpose, ephemeral_key, proposal } = input;
-    const meta = await this.meta();
-    const me = actorOf(this, meta, account);
-    check(meta.status === 'active', 'not_active', 'The secret has no version yet');
-    const allowed = KINDS_BY_TYPE[meta.type || 'value'];
-    check(allowed.includes(kind), 'bad_kind', `Requests for this secret may ${allowed.join(', ')}`);
-    const current = await this.version(meta.version);
-    const document = kind === 'decrypt' && input.document ? await this.store.readDocument(input.document) : null;
-    check(!input.document || (document && !document.deleted_at && document.key.e === input.target), 'no_document', 'No such document, or it was not encrypted to this key');
-    check(!['rotate', 'destroy'].includes(kind) || !current.procedure.time, 'witness_unsupported', 'Rotating or destroying a secret kept by a time witness arrives later');
-    let proposed = null;
-    let handoff = null;
-    if (kind === 'change') {
-      // One change at a time, so concurrent changes cannot combine into something nobody approved (R7.8).
-      for (const r of await this.store.requests()) {
-        if (r.request.kind === 'change' && !FINAL.includes((await this.stateOf(meta, r)).state)) check(false, 'change_pending', 'Another change is pending; it must end first');
-      }
-      handoff = input.handoff ? checkHandoff({ meta, current: current.procedure, proposed: proposal, handoff: input.handoff, me, now: this.context.now() }) : null;
-      proposed = checkProposal({ meta, current: current.procedure, proposed: proposal, witnesses: this.context.witness.list().map((w) => w.id), waits: handoff ? HANDOFF_WAITS : undefined });
-      check(!inPlace(meta) || !keptByWitness(proposed.procedure), 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
-      // A new weak place comes sealed to the custodians, to be kept once the change applies (R5.4).
-      if (needsSeals(meta, proposed.procedure)) proposed.place_seals = checkSeals(input.place_seals);
-    }
-    let open = 0;
-    for (const r of await this.store.requests()) {
-      if (r.request.requester === me && !FINAL.includes((await this.stateOf(meta, r)).state)) open++;
-    }
-    check(open < MAX_OPEN_REQUESTS, 'too_many_requests', `You already have ${open} open requests for this secret; finish or cancel one first`);
-    let request = {
-      format: 'notjustme-request/1', secret: meta.id, procedure_version: meta.version, kind, purpose: typeof purpose === 'string' ? purpose.trim() : purpose,
-      requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / SECOND_MS), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
-      ...(proposed ? { proposal: digestOf(proposed.procedure) } : {}), ...(handoff ? { handoff } : {}),
-      ...(['decrypt', 'sign'].includes(kind) ? { target: input.target } : {}), ...(document ? { document: input.document } : {}),
-    };
-    const problems = validateRequest(request);
-    check(!problems.length, 'bad_request', 'The request is not valid', { problems });
-    // With a time witness, the witness's clock fixes when the request opened (spec/witness.md §2).
-    const { time } = current.procedure;
-    let receipt = null;
-    if (time) {
-      const { opened_at: _ignored, ...partial } = request;
-      receipt = await this.context.witness.receipt(time.witness, meta.id, partial, proposed?.procedure);
-      request = applyReceipt(request, receipt, time.witness, (await this.context.witness.keys(time.witness)).sign_key);
-    }
-    const digest = requestDigest(request);
-    await this.store.saveRequest(digest, { request, digest, receipt, proposal: proposed, statements: [], releases: {}, released_at: null, cancelled_at: null });
-    await this.log(meta, 'request.opened', { digest, requester: me, kind, purpose: request.purpose, version: meta.version, ...(proposed ? { proposal: request.proposal, class: proposed.class, wait_seconds: proposed.wait_seconds, removed: proposed.removed_people } : {}) });
-    await this.store.saveMeta(meta);
-    return this.requestView(account, digest);
-  }
+  // Private place copies.
+  updatePlaceSeals(account, input, ownKeys) { return updatePlaceSeals(this, account, input, ownKeys); }
 
-  async loadRequest(digest) {
-    const r = await this.store.readRequest(digest);
-    check(r, 'not_found', 'No such request');
-    return r;
-  }
+  // Liveness reminders.
+  livenessWatch() { return livenessWatch(this); }
+  recordReminder(result) { return recordReminder(this, result); }
 
-  async stateOf(meta, r) {
-    const v = await this.version(r.request.procedure_version);
-    const uses = meta.uses.map((u) => u.at);
-    // A check-in, or the secret's creation, is a sign of life (task W3).
-    const last_seen = Object.fromEntries(Object.keys(meta.custodians).map((p) => [p, meta.checkins?.[p] || meta.created_at]));
-    // The anchor proves presence by releasing its share, or for a change by contributing it (L2).
-    const placeHolder = `place:${v.procedure.place?.anchor}`;
-    const anchored = Object.values(r.releases).some((x) => x.holder === placeHolder) || v.shares.some((s) => s.holder === placeHolder && r.contributed?.[s.path]);
-    const judged = judging(v.procedure, r, r.statements.map((s) => s.payload));
-    const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
-    const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored }, now: Math.floor(this.context.now() / SECOND_MS), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names });
-    // A duress answer holds the request and lets the people it alerted stop it (src/vault/duress.js).
-    return { ...withDuress(result, r, this.context.now(), names), version: v };
-  }
+  // Custodian keys.
+  consentFinalLoss(account, procedure) { return consentFinalLoss(this, account, procedure); }
+  keyAdded(account, key) { return keyAdded(this, account, key); }
+  keyDisabled(account, keyId) { return keyDisabled(this, account, keyId); }
+  receivers(account, peopleKeys) { return receivers(this, account, peopleKeys); }
 
-  /** The secret's requests, newest first, with their states: how approvers find what waits for them. */
-  async listRequests(account) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const out = [];
-    for (const r of await this.store.requests()) {
-      const { state, expires_at } = await this.stateOf(meta, r);
-      const mine = r.statements.filter((s) => s.payload.person === me && s.payload.typ === 'notjustme-answer/1').at(-1);
-      out.push({ digest: r.digest, requester: r.request.requester, kind: r.request.kind, purpose: r.request.purpose, opened_at: r.request.opened_at, state, expires_at, my_answer: mine?.payload.answer || null });
-    }
-    return out.sort((a, b) => b.opened_at - a.opened_at);
-  }
+  // Custodian visibility.
+  removeCustodian(account, person) { return removeCustodian(this, account, person); }
 
-  /** What a custodian sees of a request (R3.5): who asks, what for, the answers so far, the state. */
-  async requestView(account, digest) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const r = await this.loadRequest(digest);
-    const { state, failures, approved, expires_at, version } = await this.stateOf(meta, r);
-    const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
-    return {
-      request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
-      failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
-      answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, via: s.payload.via || 'typed', jti: s.payload.jti } : {}) })),
-      released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
-      description: describeProcedure(version.procedure, names),
-      proposal: proposalView(r.proposal, names),
-      commitments: version.commitments || null, fingerprint: version.fingerprint || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
-      signing: signingView(r, me), duress: duressView(r, me), me, my_shares: version.shares.filter((s) => (s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account) && !meta.disabled_keys?.includes(s.key_id)),
-    };
-  }
+  // Releases.
+  ownShare(meta, version) { return ownShare(this, meta, version); }
+  vaultPart(meta, version, r, digest) { return vaultPart(this, meta, version, r, digest); }
+  release(account, digest) { return release(this, account, digest); }
 
-  /**
-   * Accepts a statement already authenticated by the router: the call's DBA-Statement header signs
-   * it (src/auth.js signsStatement). Checks everything else itself (D3).
-   * @param {string} account
-   * @param {{device: string, credential: string, statement: string}} auth
-   * @param {string} digest
-   * @param {any} payload
-   */
-  async statement(account, auth, digest, payload, { duress = false } = {}) {
-    const meta = await this.meta();
-    const me = actorOf(this, meta, account);
-    const r = await this.loadRequest(digest);
-    const { state, version } = await this.stateOf(meta, r);
-    check(!FINAL.includes(state), 'request_closed', `The request is ${state}`);
-    const seen = new Set([...r.statements.map((s) => s.payload.jti), ...Object.values(r.contributed || {})]);
-    const result = checkStatement(payload, { digest, audience: this.context.audience, now: Math.floor(this.context.now() / SECOND_MS), seen });
-    check(result.ok, 'bad_statement', result.reason);
-    check(payload.device === auth.device, 'bad_statement', 'The statement names another device');
-    if (payload.typ === 'notjustme-release/1') {
-      // Shares go to the requester only for a reveal or a decryption; a change is re-shared (L2).
-      check(['reveal', 'decrypt'].includes(r.request.kind), 'no_release', `Nothing is released for a ${r.request.kind} request`);
-      const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
-      check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can release only your own shares');
-      const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
-      const paths = Object.keys(payload.wrapped || {});
-      check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 'bad_release', 'wrapped must map your leaf paths to hex');
-      for (const p of paths) r.releases[p] = { holder: payload.holder, wrapped: payload.wrapped[p] };
-    } else if (payload.typ.startsWith('notjustme-sign-')) {
-      check(payload.holder === `person:${me}`, 'not_your_share', 'You can sign only with your own shares');
-      this.signStatement(meta, r, version, payload, digest);
-    } else if (payload.typ === 'notjustme-possession/1') {
-      check(payload.holder === `person:${me}`, 'not_your_share', 'You can prove only your own shares');
-      for (const p of checkPossession({ r, version, holder: payload.holder, payload, digest, group: groupOf(meta) })) (r.proven ||= {})[p] = payload.holder;
-      (meta.health ||= {})[payload.holder] = new Date(this.context.now()).toISOString();
-    } else if (payload.typ === 'notjustme-contribution/1') {
-      // Large, so each is kept on its own, with its evidence; it does not count towards judging.
-      const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
-      check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can contribute only your own shares');
-      for (const c of checkContributions({ r, version, holder: payload.holder, payload, group: groupOf(meta) })) {
-        await this.store.saveContribution(digest, c.from, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, statement: auth.statement } });
-        (r.contributed ||= {})[c.from] = payload.jti;
-      }
-    } else {
-      check(payload.person === me, 'not_you', 'A statement must be in your own name (R3.2)');
-      if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
-      if (duress && payload.typ === 'notjustme-answer/1' && payload.answer === 'approve') await this.markDuress(meta, r, me);
-    }
-    if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, statement: auth.statement });
-    // Once approvals and nonce commitments allow it, the vault fixes the signing session (spec/inplace.md §3).
-    if (r.request.kind === 'sign') await this.advanceSigning(meta, r, digest);
-    await this.store.saveRequest(digest, r);
-    await this.log(meta, 'statement.accepted', { digest, typ: payload.typ, person: me, answer: payload.answer ?? null, device: auth.device, jti: payload.jti });
-    await this.store.saveMeta(meta);
-    return this.requestView(account, digest);
-  }
+  // Keys used in place and documents.
+  startGeneration(account, procedure, peopleKeys, placeSeals) { return startGeneration(this, account, procedure, peopleKeys, placeSeals); }
+  addPart(account, part) { return addPart(this, account, part); }
+  finishGeneration(meta) { return finishGeneration(this, meta); }
+  signStatement(meta, r, version, payload) { return signStatement(this, meta, r, version, payload); }
+  advanceSigning(meta, r, digest) { return advanceSigning(this, meta, r, digest); }
+  addDocument(account, document, paidUntil) { return addDocument(this, account, document, paidUntil); }
+  documents(account) { return documents(this, account); }
+  document(account, id) { return document(this, account, id); }
 
-  /**
-   * Who should hear about a request event, as {person, account, name} (internal: called by the
-   * router after the event, not by custodians).
-   * @param {string} digest
-   * @param {'opened' | 'ready' | 'closed' | 'released'} event
-   */
-  async noticeTargets(digest, event) {
-    const meta = await this.meta();
-    const r = await this.loadRequest(digest);
-    const all = Object.entries(meta.custodians).filter(([, c]) => c.account).map(([person, c]) => ({ person, account: c.account }));
-    const requester = r.request.requester;
-    const targets = event === 'duress' ? all.filter((t) => r.duress?.alert.includes(t.person)) : event === 'ready' || event === 'closed' ? all.filter((t) => t.person === requester) : all.filter((t) => t.person !== requester);
-    const { procedure } = await this.version(r.request.procedure_version);
-    const who = event === 'duress' ? r.duress.by : requester;
-    return { label: meta.label, requester: meta.custodians[who]?.name || who, kind: r.request.kind, targets, watched: procedure.liveness?.person ?? null };
-  }
+  // Funding.
+  funding() { return funding(this); }
+  rentDue(now) { return rentDue(this, now); }
+  funded(paidUntil, document) { return funded(this, paidUntil, document); }
+  planRenewal() { return planRenewal(this); }
 
-  /**
-   * Records what happened to notices about a request (R10.2): a failed delivery is shown, and never
-   * counts as consent or as silence.
-   * @param {string} digest
-   * @param {{person: string, event: string, sent: number, failed: number, statuses: number[]}[]} results
-   */
-  async recordNotices(digest, results) {
-    const meta = await this.meta();
-    for (const r of results) await this.log(meta, r.sent && !r.failed ? 'notice.delivered' : 'notice.failed', { digest, ...r });
-    await this.store.saveMeta(meta);
-  }
+  // Usage.
+  countReads(units) { return countReads(this, units); }
+  useSpent() { return useSpent(this); }
+  moreUse(block, paid, by) { return moreUse(this, block, paid, by); }
+  useBlock(account) { return useBlock(this, account); }
 
-  /** The requester cancels an open request. */
-  async cancel(account, digest) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    const r = await this.loadRequest(digest);
-    check(r.request.requester === me, 'requester_only', 'Only the requester can cancel');
-    const { state } = await this.stateOf(meta, r);
-    check(!FINAL.includes(state), 'request_closed', `The request is ${state}`);
-    r.cancelled_at = new Date(this.context.now()).toISOString();
-    await this.store.saveRequest(digest, r);
-    await this.log(meta, 'request.cancelled', { digest });
-    await this.store.saveMeta(meta);
-    return this.requestView(account, digest);
-  }
+  // Duress.
+  setDuressAlert(account, people) { return setDuressAlert(this, account, people); }
+  duressAlertOf(me) { return duressAlertOf(this, me); }
+  markDuress(meta, r, me) { return markDuress(this, meta, r, me); }
 
+  // Requests.
+  open(account, device, input) { return open(this, account, device, input); }
+  loadRequest(digest) { return loadRequest(this, digest); }
+  stateOf(meta, r) { return stateOf(this, meta, r); }
+  listRequests(account) { return listRequests(this, account); }
+  requestView(account, digest) { return requestView(this, account, digest); }
+  statement(account, auth, digest, payload, options) { return statement(this, account, auth, digest, payload, options); }
+  noticeTargets(digest, event) { return noticeTargets(this, digest, event); }
+  recordNotices(digest, results) { return recordNotices(this, digest, results); }
+  cancel(account, digest) { return cancel(this, account, digest); }
 }
-
-// Re-keying and applying changes (src/vault/applying.js) make the next version.
-Object.assign(SecretRecord.prototype, applying, placing, remindering, binding, visibility, releasing, inPlaceMethods, fundingMethods, useMethods, duressMethods);

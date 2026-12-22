@@ -80,29 +80,27 @@ export class ReminderRecord {
   }
 }
 
-/** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
-export const remindering = {
-  /** Who this secret's dead man's switch watches, and when it fires; null if none. */
-  async livenessWatch() {
-    const meta = await this.meta();
-    if (meta.status !== 'active' || !meta.version) return null;
-    const { liveness } = (await this.version(meta.version)).procedure;
-    const watched = liveness && meta.custodians[liveness.person];
-    if (!watched?.account) return null;
-    const since = Date.parse(meta.checkins?.[liveness.person] || meta.created_at);
-    return { secret: meta.id, person: liveness.person, account: watched.account, label: meta.label, due_at: since + liveness.after_days * DAY_MS };
-  },
+/** Who this secret's dead man's switch watches, and when it fires; null if none. */
+export async function livenessWatch(record) {
+  const meta = await record.meta();
+  if (meta.status !== 'active' || !meta.version) return null;
+  const { liveness } = (await record.version(meta.version)).procedure;
+  const watched = liveness && meta.custodians[liveness.person];
+  if (!watched?.account) return null;
+  const since = Date.parse(meta.checkins?.[liveness.person] || meta.created_at);
+  return { secret: meta.id, person: liveness.person, account: watched.account, label: meta.label, due_at: since + liveness.after_days * DAY_MS };
+}
 
-  /**
-   * Records a reminder's delivery in the audit chain (R10.2), like any notice.
-   * @param {{person: string, days: number, sent: number, failed: number, statuses: number[], reason?: string}} result
-   */
-  async recordReminder(result) {
-    const meta = await this.meta();
-    await this.log(meta, result.sent && !result.failed ? 'notice.delivered' : 'notice.failed', { event: 'checkin_reminder', ...result });
-    await this.store.saveMeta(meta);
-  },
-};
+/**
+ * Records a reminder's delivery in the audit chain (R10.2), like any notice.
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {{person: string, days: number, sent: number, failed: number, statuses: number[], reason?: string}} result
+ */
+export async function recordReminder(record, result) {
+  const meta = await record.meta();
+  await record.log(meta, result.sent && !result.failed ? 'notice.delivered' : 'notice.failed', { event: 'checkin_reminder', ...result });
+  await record.store.saveMeta(meta);
+}
 
 /**
  * Brings a secret's registry entry up to date. Never throws.

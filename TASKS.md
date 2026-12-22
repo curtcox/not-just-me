@@ -190,7 +190,8 @@ the build refuses the next instance rather than relying on review.
 - [x] Give one module the secret record's storage keys and the shape of meta, with named operations; no other module calls storage.put or writes meta directly ^secret-record-store who:claude needs:js done:2026-12-22
   'meta' is written by 10 modules (secret, billing, use, places, in-place, applying, releasing, bindings, reminders, visibility); key prefixes r:, d:, w:, v:, m:, g:, once:, duress:, credit: are string literals
   SecretStore owns persisted secret metadata, keys and named operations. Person, usage and reminder Durable Objects retain their separate storage. Legacy layout test, Vitest 438, real Worker smoke, lint and vectors passed.
-- [/] Replace the mixins copied onto SecretRecord.prototype with modules that act on the record only through its named operations ^secret-record-mixins who:claude needs:js after:secret-record-store
+- [x] Replace the mixins copied onto SecretRecord.prototype with modules that act on the record only through its named operations ^secret-record-mixins who:claude needs:js after:secret-record-store done:2026-12-22
+  SecretRecord declares all 61 existing methods explicitly. Feature modules take the record as an argument and use its named operations. Vitest 438, lint, vectors and real two-Worker smoke passed.
 - [x] Put durations (second, hour, day, year in seconds and milliseconds) in one shared module and use them everywhere instead of 86400, 3600 * 1000, 86400e3 and 60_000 ^duration-constants who:claude needs:js done:2026-12-22
   Shared fixed-duration units across the vault, witness, browser and tooling. Vitest 409, Playwright 30, Python 4, lint and vector checks passed.
 - [x] List the API's error codes in one table with their statuses; check() takes a listed code, a test fails on an unlisted one, and docs or the API publish the list for clients ^error-codes who:claude needs:js done:2026-12-22

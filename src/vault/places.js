@@ -80,25 +80,23 @@ export function addSeals(meta, digest, seals) {
 /** What custodians see: the place's digest and every sealed copy (each opens only with its key). */
 export const placeView = (meta) => (meta.place ? { digest: meta.place.digest, seals: meta.place.seals } : null);
 
-/** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
-export const placing = {
-  /**
-   * `POST /secrets/:id/place-seals` (spec/procedure.md §3.1): a custodian adds sealed copies of the
-   * current place for keys that have none, and may drop copies sealed to their own keys that fail
-   * to open, so another custodian can seal them again.
-   * @param {string} account
-   * @param {{digest?: string, seals?: any, drop?: string[]}} body
-   * @param {string[]} ownKeys the caller's own key ids
-   */
-  async updatePlaceSeals(account, { digest, seals, drop } = {}, ownKeys = []) {
-    const meta = await this.meta();
-    const me = this.personOf(meta, account);
-    check(meta.place && meta.place.digest === digest, 'stale_place', 'These copies are of a place the secret no longer uses');
-    check(drop === undefined || (Array.isArray(drop) && drop.length <= MAX_SEALS && drop.every((k) => ownKeys.includes(k))), 'not_your_key', 'Only copies sealed to your own keys can be dropped');
-    for (const k of drop || []) delete meta.place.seals[k];
-    const added = seals ? addSeals(meta, digest, seals) : [];
-    if (added.length || drop?.length) await this.log(meta, 'place.sealed', { by: me, added, dropped: drop || [] });
-    await this.store.saveMeta(meta);
-    return placeView(meta);
-  },
-};
+/**
+ * `POST /secrets/:id/place-seals` (spec/procedure.md §3.1): a custodian adds sealed copies of the
+ * current place for keys that have none, and may drop copies sealed to their own keys that fail
+ * to open, so another custodian can seal them again.
+ * @param {import('./secret.js').SecretRecord} record
+ * @param {string} account
+ * @param {{digest?: string, seals?: any, drop?: string[]}} body
+ * @param {string[]} ownKeys the caller's own key ids
+ */
+export async function updatePlaceSeals(record, account, { digest, seals, drop } = {}, ownKeys = []) {
+  const meta = await record.meta();
+  const me = record.personOf(meta, account);
+  check(meta.place && meta.place.digest === digest, 'stale_place', 'These copies are of a place the secret no longer uses');
+  check(drop === undefined || (Array.isArray(drop) && drop.length <= MAX_SEALS && drop.every((k) => ownKeys.includes(k))), 'not_your_key', 'Only copies sealed to your own keys can be dropped');
+  for (const k of drop || []) delete meta.place.seals[k];
+  const added = seals ? addSeals(meta, digest, seals) : [];
+  if (added.length || drop?.length) await record.log(meta, 'place.sealed', { by: me, added, dropped: drop || [] });
+  await record.store.saveMeta(meta);
+  return placeView(meta);
+}
