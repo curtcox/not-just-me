@@ -181,7 +181,7 @@ From a review on 2026-12-20 of how well the code keeps each constant and behavio
 place. The first group fixes what it found; the second adds tools that would have flagged it, so
 the build refuses the next instance rather than relying on review.
 
-- [ ] Declare the procedure's members, types and limits in one schema in packages/core that drives validateProcedure and its messages; generate or check spec/procedure.md's table from it ^procedure-schema who:claude needs:js
+- [/] Declare the procedure's members, types and limits in one schema in packages/core that drives validateProcedure and its messages; generate or check spec/procedure.md's table from it ^procedure-schema who:claude needs:js
   Today the ranges are written three times: in validateProcedure's conditions, again in its messages (packages/core/src/procedure.js:185-200), and in spec/procedure.md:69-70. impl/python must still pass the vectors
 - [ ] Classify changes from a rule table over the schema's fields (lower is weaker, removed is weaker, ...), and fail a test when a procedure field has no classification rule ^change-rules who:claude needs:js after:procedure-schema
   compareRest (packages/core/src/changes.js:155-185) has a hand-written if pair per field; a forgotten field reads as neutral, which would let a weakening skip the D10 delay. Add vectors for each rule
