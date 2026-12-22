@@ -199,8 +199,13 @@ the build refuses the next instance rather than relying on review.
   Local API errors share a status table and a checked client reference. Preserved code/status pairs at 243 check and throw sites. Vitest 412, local two-Worker smoke, lint and vectors passed.
 - [x] Give packages/core one public entry point; src/ imports core through it instead of ../../packages/core/src/ paths ^core-entry who:claude needs:js done:2026-12-22
   Vault and witness source and tests use packages/core/index.js. All 409 Vitest tests, the local two-Worker smoke test, lint and vector checks passed.
-- [/] Identify tools that would have flagged these problems: duplicate code (jscpd), magic numbers (ESLint no-magic-numbers), import boundaries (no-restricted-imports, dependency-cruiser, eslint-plugin-boundaries), complexity (ESLint complexity, max-depth, max-statements), unused exports (knip) and JSDoc type checking (tsc --checkJs). Measure each on the tree and recommend which to adopt, with thresholds ^arch-tools-survey who:claude needs:js,docs
+- [x] Identify tools that would have flagged these problems: duplicate code (jscpd), magic numbers (ESLint no-magic-numbers), import boundaries (no-restricted-imports, dependency-cruiser, eslint-plugin-boundaries), complexity (ESLint complexity, max-depth, max-statements), unused exports (knip) and JSDoc type checking (tsc --checkJs). Measure each on the tree and recommend which to adopt, with thresholds ^arch-tools-survey who:claude needs:js,docs done:2026-12-22
   Write the findings in todo/ and add a task for each tool chosen; record any new owner decision in status/decisions.md
+  Measurements, reproduction settings and recommended thresholds are in todo/architecture-tool-survey.md. Four integration tasks are under ^arch-tools-ci.
 - [ ] Add the chosen checks to npm run lint and CI, with a baseline that may only shrink, as check-file-sizes does, so existing findings are listed and new ones fail ^arch-tools-ci who:claude needs:js after:arch-tools-survey
+  - [ ] Enforce Worker core imports and ESLint complexity, depth and statement ceilings ^arch-eslint who:claude needs:js
+  - [ ] Gate new exact clones with the jscpd fingerprint baseline ^arch-jscpd who:claude needs:js
+  - [ ] Check Knip unused exports and unresolved imports with the measured entry points ^arch-knip who:claude needs:js
+  - [ ] Gate the zero-diagnostic TypeScript checkJs pilot ^arch-checkjs who:claude needs:js
 - [ ] Add architecture tests that encode this review's rules: storage.put only in the record module, every procedure field classified, every error code listed, src/ reaches core only through its entry point ^arch-tests who:claude needs:js,tests after:arch-tools-ci
 - [ ] Gate releases on the architecture checks: deploy-staging.yml and deploy-prod.yml run them, and the status site shows their counts and baselines over time ^arch-tools-release who:claude needs:js after:arch-tools-ci
