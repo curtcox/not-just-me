@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "lint": "eslint .",
+    "lint": "node scripts/check-architecture.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:python": "python3 -m unittest discover -s impl/python -v",

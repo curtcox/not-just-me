@@ -13,4 +13,21 @@ export default [
       'no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
     },
   },
+  {
+    files: ['src/**/*.js', 'witness/src/**/*.js'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '(^|/)packages/core/src/', message: 'Import through packages/core/index.js.' }],
+      }],
+    },
+  },
+  {
+    files: ['src/**/*.js', 'witness/src/**/*.js', 'packages/**/*.js', 'frontend/js/**/*.js'],
+    ignores: ['**/*.test.js'],
+    rules: {
+      complexity: ['error', 20],
+      'max-depth': ['error', 4],
+      'max-statements': ['error', 30],
+    },
+  },
 ];

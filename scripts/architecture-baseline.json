@@ -1,0 +1,24 @@
+{
+  "eslint": {
+    "frontend/js/app/anchor-view.js | complexity | const tick = async () =>": 23,
+    "frontend/js/app/anchor-view.js | max-statements | const tick = async () =>": 52,
+    "frontend/js/app/main.js | complexity | Async function 'showRoute'": 21,
+    "frontend/js/app/request-view.js | complexity | Async function 'requestView'": 54,
+    "packages/core/src/evaluate.js | complexity | Function 'evaluateRequest'": 49,
+    "packages/core/src/evaluate.js | max-statements | Function 'evaluateRequest'": 58,
+    "packages/core/src/procedure-schema.js | complexity | Function 'checkTime'": 25,
+    "packages/core/src/procedure.js | complexity | Function 'describeProcedure'": 23,
+    "packages/core/src/statements.js | complexity | Function 'checkStatement'": 28,
+    "packages/core/src/statements.js | complexity | Function 'validateRequest'": 36,
+    "src/router.js | complexity | Async function 'handle'": 22,
+    "src/vault/applying.js | max-statements | Async function 'reshare'": 32,
+    "src/vault/attestation.js | complexity | Async function 'androidKey'": 29,
+    "src/vault/attestation.js | max-statements | Async function 'androidKey'": 34,
+    "src/vault/in-place.js | complexity | Function 'signStatement'": 21,
+    "src/vault/releasing.js | max-statements | Async function 'release'": 35,
+    "src/vault/secret-requests.js | complexity | Async function 'open'": 27,
+    "src/vault/secret-requests.js | complexity | Async function 'statement'": 35,
+    "src/vault/secret-requests.js | max-statements | Async function 'open'": 37,
+    "src/vault/secret-requests.js | max-statements | Async function 'statement'": 36
+  }
+}

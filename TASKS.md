@@ -203,7 +203,8 @@ the build refuses the next instance rather than relying on review.
   Write the findings in todo/ and add a task for each tool chosen; record any new owner decision in status/decisions.md
   Measurements, reproduction settings and recommended thresholds are in todo/architecture-tool-survey.md. Four integration tasks are under ^arch-tools-ci.
 - [/] Add the chosen checks to npm run lint and CI, with a baseline that may only shrink, as check-file-sizes does, so existing findings are listed and new ones fail ^arch-tools-ci who:claude needs:js after:arch-tools-survey
-  - [/] Enforce Worker core imports and ESLint complexity, depth and statement ceilings ^arch-eslint who:claude needs:js
+  - [x] Enforce Worker core imports and ESLint complexity, depth and statement ceilings ^arch-eslint who:claude needs:js done:2026-12-22
+    Worker core import and depth checks have zero baseline. Complexity and statement findings are tracked per function and score. Lint and 441 Vitest tests passed.
   - [/] Gate new exact clones with the jscpd fingerprint baseline ^arch-jscpd who:claude needs:js
   - [/] Check Knip unused exports and unresolved imports with the measured entry points ^arch-knip who:claude needs:js
   - [/] Gate the zero-diagnostic TypeScript checkJs pilot ^arch-checkjs who:claude needs:js
