@@ -17,6 +17,7 @@ Android apps.
 | Status | [TASKS.md](TASKS.md) |
 | Decisions | [status/decisions.md](status/decisions.md) |
 | Requirements | [docs/requirements.md](docs/requirements.md) |
+| API error codes | [spec/api-errors.md](spec/api-errors.md) |
 | Build and status site | https://curtcox.github.io/not-just-me/ |
 | Owner setup | [docs/ops/setup.md](docs/ops/setup.md) |
 

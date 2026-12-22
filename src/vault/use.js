@@ -95,11 +95,11 @@ export const useMethods = {
   async useBlock(account) {
     const meta = await this.meta();
     const person = this.personOf(meta, account);
-    check(!ended(meta), 409, 'secret_ended', 'This secret was destroyed.');
+    check(!ended(meta), 'secret_ended', 'This secret was destroyed.');
     const now = this.context.now();
     const due = useDue(meta, now);
-    check(due !== null, 409, 'use_not_due', 'This secret\'s use is paid for. Nothing more is needed.');
-    check(due <= now, 409, 'use_paid_today', `A block was paid for less than a day ago. Another can be paid for after ${new Date(due).toLocaleString('en-US', { timeZone: 'UTC' })} UTC.`);
+    check(due !== null, 'use_not_due', 'This secret\'s use is paid for. Nothing more is needed.');
+    check(due <= now, 'use_paid_today', `A block was paid for less than a day ago. Another can be paid for after ${new Date(due).toLocaleString('en-US', { timeZone: 'UTC' })} UTC.`);
     return { person, block: meta.use.block, due };
   },
 };

@@ -25,11 +25,11 @@ export const applying = {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const r = await this.loadRequest(digest);
-    check(r.request.requester === me && r.released_at && r.request.kind === 'reveal', 403, 'not_allowed', 'Only the requester re-keys, after a reveal');
-    check(this.context.now() - Date.parse(r.released_at) <= REKEY_WINDOW_MS, 409, 'too_late', 'Re-keying must follow the reveal within an hour');
-    check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this request');
+    check(r.request.requester === me && r.released_at && r.request.kind === 'reveal', 'not_allowed', 'Only the requester re-keys, after a reveal');
+    check(this.context.now() - Date.parse(r.released_at) <= REKEY_WINDOW_MS, 'too_late', 'Re-keying must follow the reveal within an hour');
+    check(r.request.procedure_version === meta.version, 'stale', 'The secret has changed since this request');
     const current = await this.version(meta.version);
-    check(JSON.stringify(dealing.procedure) === JSON.stringify(current.procedure), 400, 'procedure_changed', 'Re-keying keeps the procedure');
+    check(JSON.stringify(dealing.procedure) === JSON.stringify(current.procedure), 'procedure_changed', 'Re-keying keeps the procedure');
     return this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `rekey after ${digest}`, auth);
   },
 
@@ -49,10 +49,10 @@ export const applying = {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const r = await this.loadRequest(digest);
-    check(r.request.kind === 'change' && r.request.requester === me, 403, 'not_allowed', 'Only the proposer applies a change');
+    check(r.request.kind === 'change' && r.request.requester === me, 'not_allowed', 'Only the proposer applies a change');
     const { state, failures, approved, version } = await this.stateOf(meta, r);
-    check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
-    check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this proposal');
+    check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
+    check(r.request.procedure_version === meta.version, 'stale', 'The secret has changed since this proposal');
     const { procedure } = r.proposal;
     const anchor = version.procedure.place?.anchor;
     const counts = [...approved, me].map((p) => `person:${p}`).concat(anchor ? [`place:${anchor}`] : []);
@@ -105,12 +105,12 @@ export const applying = {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const r = await this.loadRequest(digest);
-    check(r.request.kind === 'rotate' && r.request.requester === me, 403, 'not_allowed', 'Only the requester rotates, with a rotate request');
+    check(r.request.kind === 'rotate' && r.request.requester === me, 'not_allowed', 'Only the requester rotates, with a rotate request');
     const { state, failures } = await this.stateOf(meta, r);
-    check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
-    check(r.request.procedure_version === meta.version, 409, 'stale', 'The secret has changed since this request');
+    check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
+    check(r.request.procedure_version === meta.version, 'stale', 'The secret has changed since this request');
     const current = await this.version(meta.version);
-    check(digestOf(dealing.procedure || {}) === digestOf(current.procedure), 400, 'procedure_changed', 'Rotating keeps the procedure');
+    check(digestOf(dealing.procedure || {}) === digestOf(current.procedure), 'procedure_changed', 'Rotating keeps the procedure');
     const view = await this.commit(meta, meta.version + 1, dealing, peopleKeys, account, `rotate ${digest}`, auth, { rotation: true });
     r.released_at = new Date(this.context.now()).toISOString();
     await this.storage.put(`r:${digest}`, r);
@@ -126,9 +126,9 @@ export const applying = {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const r = await this.loadRequest(digest);
-    check(r.request.kind === 'destroy' && r.request.requester === me, 403, 'not_allowed', 'Only the requester destroys, with a destroy request');
+    check(r.request.kind === 'destroy' && r.request.requester === me, 'not_allowed', 'Only the requester destroys, with a destroy request');
     const { state, failures } = await this.stateOf(meta, r);
-    check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
+    check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
     const now = this.context.now();
     const versions = [];
     for (const [k, v] of await this.storage.list({ prefix: 'v:' })) {

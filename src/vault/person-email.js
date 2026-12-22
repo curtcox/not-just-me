@@ -33,7 +33,7 @@ export const emailMethods = {
   async startEmail(account, address, now) {
     const p = await this.profile(account);
     const asked = (p.email_codes || []).filter((at) => at > now - DAY_MS);
-    check(asked.length < CODES_A_DAY, 429, 'too_many_codes', `At most ${CODES_A_DAY} codes a day. Try again tomorrow.`);
+    check(asked.length < CODES_A_DAY, 'too_many_codes', `At most ${CODES_A_DAY} codes a day. Try again tomorrow.`);
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
     p.email_codes = [...asked, now];
     p.email_pending = { address, hash: await hashOf(address, code), expires: now + HOUR_MS, tries: 0 };
@@ -48,11 +48,11 @@ export const emailMethods = {
   async confirmEmail(account, code, now) {
     const p = await this.profile(account);
     const pending = p.email_pending;
-    check(pending && pending.expires > now && pending.tries < TRIES, 409, 'no_code', 'Ask for a new code: this one has expired or was tried too often.');
+    check(pending && pending.expires > now && pending.tries < TRIES, 'no_code', 'Ask for a new code: this one has expired or was tried too often.');
     if ((await hashOf(pending.address, String(code ?? '').trim())) !== pending.hash) {
       pending.tries += 1;
       await this.storage.put('profile', p);
-      check(false, 400, 'wrong_code', 'That code is not right. Check the latest email and try again.');
+      check(false, 'wrong_code', 'That code is not right. Check the latest email and try again.');
     }
     p.email = { address: pending.address, confirmed_at: new Date(now).toISOString() };
     delete p.email_pending;

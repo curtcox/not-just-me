@@ -13,7 +13,7 @@
  */
 import { DAY_MS, MINUTE_MS, SECOND_MS, FINAL } from '../../packages/core/index.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { check, VaultError } from './errors.js';
+import { apiError, check } from './errors.js';
 
 export const DURESS_HOLD_MS = DAY_MS;
 const PIN = /^[0-9]{4,8}$/;
@@ -40,9 +40,9 @@ export const pinMethods = {
    * @param {number} now ms
    */
   async setPins(_account, { current, pin, duress_pin }, now) {
-    check(PIN.test(pin || '') && PIN.test(duress_pin || ''), 400, 'bad_pin', 'Each PIN is 4 to 8 digits');
-    check(pin !== duress_pin, 400, 'bad_pin', 'The two PINs must differ');
-    if (await this.storage.get('pins')) check((await this.checkPin(_account, current, now)) === 'normal', 403, 'wrong_pin', 'Enter your current ordinary PIN to change them');
+    check(PIN.test(pin || '') && PIN.test(duress_pin || ''), 'bad_pin', 'Each PIN is 4 to 8 digits');
+    check(pin !== duress_pin, 'bad_pin', 'The two PINs must differ');
+    if (await this.storage.get('pins')) check((await this.checkPin(_account, current, now)) === 'normal', 'wrong_pin', 'Enter your current ordinary PIN to change them');
     const salt = crypto.getRandomValues(new Uint8Array(16));
     await this.storage.put('pins', { salt: bytesToHex(salt), normal: await hashPin(pin, salt), duress: await hashPin(duress_pin, salt), failures: 0, locked_until: 0 });
     return { pins_set: true };
@@ -58,15 +58,15 @@ export const pinMethods = {
   async checkPin(_account, pin, now) {
     const pins = await this.storage.get('pins');
     if (!pins) return 'none';
-    check(now >= pins.locked_until, 429, 'pin_locked', 'Too many wrong PINs. Try again in a few minutes.');
-    check(typeof pin === 'string' && PIN.test(pin), 401, 'pin_required', 'Enter your approval PIN');
+    check(now >= pins.locked_until, 'pin_locked', 'Too many wrong PINs. Try again in a few minutes.');
+    check(typeof pin === 'string' && PIN.test(pin), 'pin_required', 'Enter your approval PIN');
     const hash = await hashPin(pin, hexToBytes(pins.salt));
     const which = hash === pins.normal ? 'normal' : hash === pins.duress ? 'duress' : null;
     if (!which) {
       pins.failures += 1;
       if (pins.failures >= MAX_FAILURES) Object.assign(pins, { failures: 0, locked_until: now + LOCK_MS });
       await this.storage.put('pins', pins);
-      throw new VaultError(403, 'wrong_pin', 'That PIN is not right');
+      throw apiError('wrong_pin', 'That PIN is not right');
     }
     if (pins.failures) await this.storage.put('pins', { ...pins, failures: 0 });
     return which;
@@ -88,7 +88,7 @@ export const duressMethods = {
   async setDuressAlert(account, people) {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
-    check(Array.isArray(people) && people.length <= 32 && people.every((p) => meta.custodians[p]?.account && p !== me), 400, 'bad_alert', 'Choose other custodians who have joined');
+    check(Array.isArray(people) && people.length <= 32 && people.every((p) => meta.custodians[p]?.account && p !== me), 'bad_alert', 'Choose other custodians who have joined');
     await this.storage.put(`duress:${me}`, [...new Set(people)]);
     return { alert: [...new Set(people)] };
   },

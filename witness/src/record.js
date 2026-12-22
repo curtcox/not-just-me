@@ -39,7 +39,7 @@ export class WitnessRecord {
 
   async version(n) {
     const v = await this.storage.get(`v:${pad(n)}`);
-    check(v, 404, 'unknown_version', `This witness has not accepted version ${n}`);
+    check(v, 'unknown_version', `This witness has not accepted version ${n}`);
     return v;
   }
 
@@ -50,24 +50,24 @@ export class WitnessRecord {
    * @param {{doc: any, evidence: import('../../src/evidence.js').Evidence}} input
    */
   async acceptVersion({ doc, evidence }) {
-    check(doc?.secret === this.secret, 400, 'wrong_secret', 'The version is for another secret');
-    check(doc?.format === 'notjustme-version/1' && Number.isSafeInteger(doc.version) && doc.version >= 1, 400, 'bad_version', 'Not a version document');
-    check(!validateProcedure(doc.procedure).length, 400, 'bad_procedure', 'The procedure is not valid');
-    check(doc.procedure.time?.witness === this.context.keys.id, 400, 'not_mine', 'The procedure does not name this witness');
-    check(!(await this.storage.get(`v:${pad(doc.version)}`)), 409, 'exists', 'That version is already accepted');
+    check(doc?.secret === this.secret, 'wrong_secret', 'The version is for another secret');
+    check(doc?.format === 'notjustme-version/1' && Number.isSafeInteger(doc.version) && doc.version >= 1, 'bad_version', 'Not a version document');
+    check(!validateProcedure(doc.procedure).length, 'bad_procedure', 'The procedure is not valid');
+    check(doc.procedure.time?.witness === this.context.keys.id, 'not_mine', 'The procedure does not name this witness');
+    check(!(await this.storage.get(`v:${pad(doc.version)}`)), 'exists', 'That version is already accepted');
     const digest = digestOf(doc);
     const signed = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest });
-    check(signed.ok, 403, 'bad_evidence', `The version statement does not check out: ${signed.reason}`);
-    check(evidence.payload.typ === 'notjustme-version/1' && doc.custodians[evidence.payload.person] === signed.account, 403, 'not_custodian', 'The version must be signed by one of its custodians');
+    check(signed.ok, 'bad_evidence', `The version statement does not check out: ${signed.reason}`);
+    check(evidence.payload.typ === 'notjustme-version/1' && doc.custodians[evidence.payload.person] === signed.account, 'custodian_required', 'The version must be signed by one of its custodians');
     const previous = doc.version > 1 ? await this.storage.get(`v:${pad(doc.version - 1)}`) : null;
     // Every version keeps the value, so it keeps the fingerprint fixed when the value was dealt (spec/keys.md §6).
-    check(!previous?.doc.fingerprint || previous.doc.fingerprint === doc.fingerprint, 409, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
+    check(!previous?.doc.fingerprint || previous.doc.fingerprint === doc.fingerprint, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
     // A procedure change must be one this witness released a change request for (spec/witness.md §4).
     // A witness new to the secret (a time condition just added, a strengthening) has nothing to compare.
     if (previous && !sameDoc(previous.doc, doc)) {
       const approved = await this.storage.get(`change:${pad(doc.version - 1)}`);
-      check(approved === digestOf(doc.procedure), 409, 'changed', 'This witness did not release a change to that procedure');
-      check(Object.entries(doc.custodians).every(([p, a]) => previous.doc.custodians[p] === a), 409, 'changed', 'A change may not add or swap custodians');
+      check(approved === digestOf(doc.procedure), 'changed', 'This witness did not release a change to that procedure');
+      check(Object.entries(doc.custodians).every(([p, a]) => previous.doc.custodians[p] === a), 'changed', 'A change may not add or swap custodians');
     }
     await this.storage.put(`v:${pad(doc.version)}`, { doc, digest, evidence, accepted_at: new Date(this.context.now()).toISOString() });
     return { accepted: doc.version, digest };
@@ -80,10 +80,10 @@ export class WitnessRecord {
    */
   async receipt(partial, proposal) {
     const request = { ...partial, opened_at: this.nowSeconds() };
-    check(request.secret === this.secret, 400, 'wrong_secret', 'The request is for another secret');
-    check(!validateRequest(request).length, 400, 'bad_request', 'The request is not valid');
+    check(request.secret === this.secret, 'wrong_secret', 'The request is for another secret');
+    check(!validateRequest(request).length, 'bad_request', 'The request is not valid');
     await this.version(request.procedure_version);
-    if (request.kind === 'change') check(proposal && digestOf(proposal) === request.proposal, 400, 'bad_proposal', 'Send the procedure the change proposes');
+    if (request.kind === 'change') check(proposal && digestOf(proposal) === request.proposal, 'bad_proposal', 'Send the procedure the change proposes');
     const digest = requestDigest(request);
     await this.storage.put(`r:${digest}`, { request, proposal: request.kind === 'change' ? proposal : null, statements: [], released_at: null });
     const payload = receiptPayload({ witness: this.context.keys.id, digest, opened_at: request.opened_at });
@@ -105,11 +105,11 @@ export class WitnessRecord {
    */
   async statement(digest, evidence) {
     const r = await this.storage.get(`r:${digest}`);
-    check(r, 404, 'unknown_request', 'This witness has no receipt for that request');
-    check(['notjustme-veto/1', 'notjustme-withdraw/1', 'notjustme-answer/1'].includes(evidence?.payload?.typ), 400, 'bad_statement', 'Send answers, withdrawals or vetoes');
+    check(r, 'unknown_request', 'This witness has no receipt for that request');
+    check(['notjustme-veto/1', 'notjustme-withdraw/1', 'notjustme-answer/1'].includes(evidence?.payload?.typ), 'bad_statement', 'Send answers, withdrawals or vetoes');
     const { doc } = await this.version(r.request.procedure_version);
     const payload = await this.checked(evidence, r, doc, digest);
-    check(payload, 403, 'bad_evidence', 'The statement does not check out');
+    check(payload, 'bad_evidence', 'The statement does not check out');
     if (!r.statements.some((s) => s.payload.jti === payload.jti)) r.statements.push(evidence);
     await this.storage.put(`r:${digest}`, r);
     return { ok: true };
@@ -141,7 +141,7 @@ export class WitnessRecord {
     }
     const { place: _place, liveness: _liveness, ...judged } = procedure;
     const result = requestState({ procedure: judged, request: r.request, statements: payloads, now: this.nowSeconds(), uses });
-    check(result.state === 'ready', 409, 'not_ready', `The witness says the request is ${result.state}`, { failures: result.failures.map(({ requirement, code, message }) => ({ requirement, code, message })) });
+    check(result.state === 'ready', 'not_ready', `The witness says the request is ${result.state}`, { failures: result.failures.map(({ requirement, code, message }) => ({ requirement, code, message })) });
     const leaf = leaves(effectiveTree(doc.procedure)).find((l) => l.holder === `time:${this.context.keys.id}`);
     return { doc, leaf, uses };
   }
@@ -162,7 +162,7 @@ export class WitnessRecord {
         // try the next key
       }
     }
-    return check(false, 400, 'bad_share', "That is not this witness's share of this secret version");
+    return check(false, 'bad_share', "That is not this witness's share of this secret version");
   }
 
   /**
@@ -174,11 +174,11 @@ export class WitnessRecord {
    */
   async release(digest, { statements, share, wrapped }) {
     const r = await this.storage.get(`r:${digest}`);
-    check(r, 404, 'unknown_request', 'This witness has no receipt for that request');
+    check(r, 'unknown_request', 'This witness has no receipt for that request');
     // Releasing again returns the same answer: it opens only with the requester's ephemeral key.
     if (r.released) return r.released;
     // A change is re-shared (spec/sharing.md §6): nobody sees the value, so nothing is released.
-    check(r.request.kind !== 'change', 409, 'reshare_instead', 'A change is applied by re-sharing; ask this witness to contribute');
+    check(r.request.kind !== 'change', 'reshare_instead', 'A change is applied by re-sharing; ask this witness to contribute');
     const { doc, leaf, uses } = await this.judge(r, digest, statements);
     let out = null;
     // A drill is checked the same way, and releases nothing (R2.12).
@@ -204,18 +204,18 @@ export class WitnessRecord {
    */
   async contribute(digest, { statements, share, keys }) {
     const r = await this.storage.get(`r:${digest}`);
-    check(r, 404, 'unknown_request', 'This witness has no receipt for that request');
-    check(r.request.kind === 'change', 409, 'not_a_change', 'Only a change is re-shared');
+    check(r, 'unknown_request', 'This witness has no receipt for that request');
+    check(r.request.kind === 'change', 'not_a_change', 'Only a change is re-shared');
     // Asking again returns the same contribution: the vault may have failed after the first.
     if (r.contribution) return r.contribution;
     const { doc, leaf } = await this.judge(r, digest, statements);
-    check(keys && typeof keys === 'object', 400, 'bad_keys', 'Send the keys the new procedure is dealt to');
+    check(keys && typeof keys === 'object', 'bad_keys', 'Send the keys the new procedure is dealt to');
     const value = this.openMine(share, doc, leaf);
     let contribution;
     try {
       contribution = contribute({ secret: doc.secret, version: doc.version + 1, from: leaf.path, share: value, procedure: r.proposal, keys });
     } catch (error) {
-      check(false, 400, 'bad_keys', error.message);
+      check(false, 'bad_keys', error.message);
     }
     r.contribution = contribution;
     r.released_at = new Date(this.context.now()).toISOString();

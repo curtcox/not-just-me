@@ -6,7 +6,7 @@
  * credential's grants (src/auth.js).
  */
 import { ACCESS, authorize, verifierFor } from './auth.js';
-import { VaultError } from './vault/errors.js';
+import { apiError, respondError, VaultError } from './vault/errors.js';
 import { VAULT_HANDLERS } from './vault/service.js';
 import { stubs } from './vault/stubs.js';
 import { syncReminder } from './vault/reminders.js';
@@ -107,17 +107,17 @@ const HANDLERS = {
   // DBA proves that whoever registers the notjustme.us audience controls the domain by reading
   // {"account": "<DBA account id>"} here (DBA src/api/audiences.js). The id is not a secret.
   'dba-domain': (env) =>
-    env.DBA_ACCOUNT ? json({ account: env.DBA_ACCOUNT }) : json({ error: 'DBA_ACCOUNT is not configured', code: 'not_configured' }, 404),
+    env.DBA_ACCOUNT ? json({ account: env.DBA_ACCOUNT }) : respondError(json, 'configuration_not_found', 'DBA_ACCOUNT is not configured'),
   // Universal links and App Links (task PL6): the native apps open notjustme.us/app/ links. Both
   // files stay 404 until the apps exist and their ids are set (docs/ops/store-review.md).
   'apple-app-links': (env) => {
     const ids = listed(env.APPLE_APP_IDS);
-    if (!ids.length) return json({ error: 'APPLE_APP_IDS is not configured', code: 'not_configured' }, 404);
+    if (!ids.length) return respondError(json, 'configuration_not_found', 'APPLE_APP_IDS is not configured');
     return json({ applinks: { details: [{ appIDs: ids, components: [{ '/': '/app/*', comment: 'The web app, in the native app' }] }] }, webcredentials: { apps: ids } });
   },
   'android-app-links': (env) => {
     const fingerprints = listed(env.ANDROID_CERT_SHA256);
-    if (!env.ANDROID_PACKAGE || !fingerprints.length) return json({ error: 'ANDROID_PACKAGE and ANDROID_CERT_SHA256 are not configured', code: 'not_configured' }, 404);
+    if (!env.ANDROID_PACKAGE || !fingerprints.length) return respondError(json, 'configuration_not_found', 'ANDROID_PACKAGE and ANDROID_CERT_SHA256 are not configured');
     return json([{ relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'], target: { namespace: 'android_app', package_name: env.ANDROID_PACKAGE, sha256_cert_fingerprints: fingerprints } }]);
   },
 };
@@ -160,14 +160,14 @@ export function findRoute(method, pathname) {
 /** Reads a JSON body of at most `max` bytes. */
 export async function readBody(request, max = MAX_BODY) {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
-  if (Number(request.headers.get('content-length') || 0) > max) throw new VaultError(413, 'too_large', 'The body is too large');
+  if (Number(request.headers.get('content-length') || 0) > max) throw apiError('too_large', 'The body is too large');
   // Counted in bytes as they arrive, so a body with no content-length cannot run past the limit.
   const chunks = [];
   let size = 0;
   if (request.body) {
     for await (const chunk of request.body) {
       size += chunk.byteLength;
-      if (size > max) throw new VaultError(413, 'too_large', 'The body is too large');
+      if (size > max) throw apiError('too_large', 'The body is too large');
       chunks.push(chunk);
     }
   }
@@ -181,7 +181,7 @@ export async function readBody(request, max = MAX_BODY) {
   try {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    throw new VaultError(400, 'bad_json', 'The body is not JSON');
+    throw apiError('bad_json', 'The body is not JSON');
   }
 }
 
@@ -196,7 +196,7 @@ export const CORS_HEADERS = ['authorization', 'dpop', 'dba-confirmation', 'dba-s
  */
 export function preflight(pathname) {
   const methods = [...new Set(ROUTES.filter((r) => r.path.startsWith(V1) && match(r.path, pathname)).map((r) => r.method))];
-  if (!methods.length) return json({ error: 'Not found', code: 'not_found' }, 404);
+  if (!methods.length) return respondError(json, 'not_found', 'Not found');
   return new Response(null, {
     status: 204,
     headers: {
@@ -223,8 +223,8 @@ export async function handle(request, env, overrides = {}) {
   if (request.method === 'OPTIONS') return preflight(url.pathname);
   const found = findRoute(request.method, url.pathname);
   if (!found) {
-    if (ROUTES.some((r) => match(r.path, url.pathname))) return json({ error: 'Method not allowed', code: 'method_not_allowed' }, 405);
-    return json({ error: 'Not found', code: 'not_found' }, 404);
+    if (ROUTES.some((r) => match(r.path, url.pathname))) return respondError(json, 'method_not_allowed', 'Method not allowed');
+    return respondError(json, 'not_found', 'Not found');
   }
   const { route, params } = found;
   if (HANDLERS[route.handler]) return HANDLERS[route.handler](env, request);
@@ -237,7 +237,7 @@ export async function handle(request, env, overrides = {}) {
     // Bounds what one person can make the vault do, whatever it costs them (P15). Cloudflare counts per
     // minute; far more than a person needs, so it never stands in the way of an approval or a veto.
     const limiter = auth && (request.method === 'GET' ? env.READS : env.CHANGES);
-    if (limiter && !(await limiter.limit({ key: auth.account })).success) throw new VaultError(429, 'slow_down', 'That is too many calls in a minute. Wait a minute, then try again.');
+    if (limiter && !(await limiter.limit({ key: auth.account })).success) throw apiError('slow_down', 'That is too many calls in a minute. Wait a minute, then try again.');
     const deps = overrides.deps || stubs(env);
     const body = await readBody(request, route.max_body);
     const result = await VAULT_HANDLERS[route.handler]({ auth, body, params, query: url.searchParams, headers: request.headers, deps, env, defer: (p) => overrides.ctx?.waitUntil(p) });
@@ -251,6 +251,6 @@ export async function handle(request, env, overrides = {}) {
   } catch (error) {
     if (error instanceof VaultError) return json({ error: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) }, error.status);
     console.error(JSON.stringify({ level: 'error', route: route.handler, message: error.message }));
-    return json({ error: 'Internal error', code: 'internal' }, 500);
+    return respondError(json, 'internal', 'Internal error');
   }
 }

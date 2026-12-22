@@ -40,7 +40,7 @@ export const EXPORT_HANDLERS = {
   },
   // One secret at a time, so that an export's size never depends on how many there are.
   'me-export-secret': async ({ auth, params, deps }) => {
-    check(/^sec_[0-9a-f]{20}$/.test(params.id || ''), 404, 'not_found', 'No such secret');
+    check(/^sec_[0-9a-f]{20}$/.test(params.id || ''), 'not_found', 'No such secret');
     return exportSecret(deps, auth.account, params.id);
   },
 };

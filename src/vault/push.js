@@ -8,13 +8,8 @@
  */
 import { DAY_SECONDS, HOUR_SECONDS, SECOND_MS } from '../../packages/core/index.js';
 import { b64u, unb64u } from '../../vendor/dba-verify/src/jose.js';
-import { VaultError } from './errors.js';
+import { check } from './errors.js';
 import { sendNativeNotice } from './native-push.js';
-
-// The assert of the original module, over VaultError.
-const assert = (condition, code, message, status = 400) => {
-  if (!condition) throw new VaultError(status, code, message);
-};
 
 /** At most this many browsers per person get notices. */
 export const MAX_SUBSCRIPTIONS = 5;
@@ -35,15 +30,15 @@ const encoder = new TextEncoder();
  * Local development also accepts http on localhost.
  */
 export function cleanSubscription(value, env) {
-  assert(value && typeof value === 'object', 'invalid_subscription', 'subscription must be a PushSubscription object');
-  let u; try { u = new URL(String(value.endpoint)); } catch { assert(false, 'invalid_subscription', 'subscription.endpoint must be a URL'); }
+  check(value && typeof value === 'object', 'invalid_subscription', 'subscription must be a PushSubscription object');
+  let u; try { u = new URL(String(value.endpoint)); } catch { check(false, 'invalid_subscription', 'subscription.endpoint must be a URL'); }
   const local = env.ENVIRONMENT === 'local' && isLocalHost(u.hostname);
-  assert(u.protocol === 'https:' || (local && u.protocol === 'http:'), 'invalid_subscription', 'subscription.endpoint must use https');
-  assert(!u.username && !u.password && !u.hash, 'invalid_subscription', 'subscription.endpoint cannot contain credentials or a fragment');
-  assert(local || (!u.port && (PUSH_HOSTS.includes(u.hostname) || PUSH_HOST_SUFFIXES.some(s => u.hostname.endsWith(s)))), 'invalid_subscription', 'subscription.endpoint is not a known browser push service');
-  assert(u.toString().length <= 1024, 'invalid_subscription', 'subscription.endpoint is too long');
+  check(u.protocol === 'https:' || (local && u.protocol === 'http:'), 'invalid_subscription', 'subscription.endpoint must use https');
+  check(!u.username && !u.password && !u.hash, 'invalid_subscription', 'subscription.endpoint cannot contain credentials or a fragment');
+  check(local || (!u.port && (PUSH_HOSTS.includes(u.hostname) || PUSH_HOST_SUFFIXES.some(s => u.hostname.endsWith(s)))), 'invalid_subscription', 'subscription.endpoint is not a known browser push service');
+  check(u.toString().length <= 1024, 'invalid_subscription', 'subscription.endpoint is too long');
   const p256dh = decodeKey(value.keys?.p256dh, 65, 'p256dh');
-  assert(p256dh[0] === 4, 'invalid_subscription', 'subscription.keys.p256dh must be an uncompressed P-256 point');
+  check(p256dh[0] === 4, 'invalid_subscription', 'subscription.keys.p256dh must be an uncompressed P-256 point');
   decodeKey(value.keys?.auth, 16, 'auth');
   return { endpoint: u.toString(), keys: { p256dh: value.keys.p256dh, auth: value.keys.auth } };
 }
@@ -51,7 +46,7 @@ export function cleanSubscription(value, env) {
 function decodeKey(value, length, name) {
   let bytes;
   try { bytes = typeof value === 'string' && /^[A-Za-z0-9_-]+={0,2}$/.test(value) ? unb64u(value.replace(/=+$/, '')) : null; } catch { bytes = null; }
-  assert(bytes && bytes.length === length, 'invalid_subscription', `subscription.keys.${name} must be ${length} bytes, base64url`);
+  check(bytes && bytes.length === length, 'invalid_subscription', `subscription.keys.${name} must be ${length} bytes, base64url`);
   return bytes;
 }
 
@@ -122,7 +117,7 @@ export async function encryptMessage(subscription, plaintext, { ephemeral, salt 
   const cek = await hkdf(salt, ikm, encoder.encode('Content-Encoding: aes128gcm\0'), 16);
   const nonce = await hkdf(salt, ikm, encoder.encode('Content-Encoding: nonce\0'), 12);
   const body = typeof plaintext === 'string' ? encoder.encode(plaintext) : plaintext;
-  assert(body.length + 1 + 16 <= RECORD_SIZE, 'push_too_large', 'Push message too large', 500);
+  check(body.length + 1 + 16 <= RECORD_SIZE, 'push_too_large', 'Push message too large');
   const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
   // A single record: content, then the last-record delimiter 0x02, no padding.
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, concat(body, new Uint8Array([2]))));

@@ -57,7 +57,7 @@ export function checkFinalLoss(meta, procedure, peopleKeys) {
   if (!canBeLost(procedure, peopleKeys)) return;
   const consented = meta.final_loss?.[digestOf(procedure)] || {};
   const missing = people(procedure).filter((p) => !consented[p]);
-  check(!missing.length, 409, 'final_loss_consent', `Only device-bound keys can open this, so losing them loses the secret for good. Everyone named must agree first; waiting for ${missing.join(', ')}`, { missing });
+  check(!missing.length, 'final_loss_consent', `Only device-bound keys can open this, so losing them loses the secret for good. Everyone named must agree first; waiting for ${missing.join(', ')}`, { missing });
 }
 
 /** At most this many procedures wait for final-loss consent at once; older ones are dropped. */
@@ -88,7 +88,7 @@ export const binding = {
   async consentFinalLoss(account, procedure) {
     const meta = await this.meta();
     const me = actorOf(this, meta, account);
-    check(procedure && typeof procedure === 'object', 400, 'bad_procedure', 'Send the procedure you agree to');
+    check(procedure && typeof procedure === 'object', 'bad_procedure', 'Send the procedure you agree to');
     const digest = digestOf(procedure);
     meta.final_loss = { ...meta.final_loss, [digest]: { ...meta.final_loss?.[digest], [me]: new Date(this.context.now()).toISOString() } };
     // Kept so the others can see what they are asked to agree to (finalLossView).

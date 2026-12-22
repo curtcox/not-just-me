@@ -12,7 +12,7 @@
  */
 import { DAY_SECONDS, HOUR_SECONDS, MINUTE_MS, SECOND_MS } from '../../packages/core/index.js';
 import { b64u } from '../../vendor/dba-verify/src/jose.js';
-import { VaultError } from './errors.js';
+import { apiError } from './errors.js';
 
 const TIMEOUT_MS = 5 * SECOND_MS;
 const TTL_SECONDS = DAY_SECONDS;
@@ -28,7 +28,7 @@ const encoder = new TextEncoder();
  */
 export function cleanNativeToken(value) {
   const ok = value && typeof value === 'object' && ['ios', 'android'].includes(value.platform) && typeof value.token === 'string' && FCM_TOKEN.test(value.token);
-  if (!ok) throw new VaultError(400, 'invalid_token', 'native must be {platform: "ios" or "android", token: an FCM registration token}');
+  if (!ok) throw apiError('invalid_token', 'native must be {platform: "ios" or "android", token: an FCM registration token}');
   return { native: 'fcm', platform: value.platform, token: value.token, endpoint: `fcm:${value.token}` };
 }
 

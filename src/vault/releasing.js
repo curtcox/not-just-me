@@ -49,11 +49,11 @@ export const releasing = {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const r = await this.loadRequest(digest);
-    check(r.request.requester === me, 403, 'requester_only', 'Only the requester receives the release');
+    check(r.request.requester === me, 'requester_only', 'Only the requester receives the release');
     const { state, failures, approved, version } = await this.stateOf(meta, r);
-    check(state === 'ready', 409, 'not_ready', `The request is ${state}`, { failures });
-    check(!['rotate', 'destroy', 'sign'].includes(r.request.kind), 409, 'not_a_use', `A ${r.request.kind} request is applied with its own call, not released`);
-    check(r.request.kind !== 'change', 409, 'reshare_instead', 'A change is applied by re-sharing, so nobody needs to see the value');
+    check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
+    check(!['rotate', 'destroy', 'sign'].includes(r.request.kind), 'not_a_use', `A ${r.request.kind} request is applied with its own call, not released`);
+    check(r.request.kind !== 'change', 'reshare_instead', 'A change is applied by re-sharing, so nobody needs to see the value');
     const tree = effectiveTree(version.procedure);
     const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
     // A decrypt request's requester may add their own partials: asking is their consent.
@@ -65,7 +65,7 @@ export const releasing = {
     const drill = r.request.kind === 'drill';
     const proven = drill ? leaves(tree).filter((l) => l.holder.startsWith('place:') || (r.proven?.[l.path] && [...approved, r.request.requester].includes(l.holder.slice(7)))).map((l) => l.path) : [];
     const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p), ...proven], GROUPS[groupOf(meta)].ORDER);
-    check(weights || drill, 409, 'shares_missing', 'Approvers have not released enough shares yet');
+    check(weights || drill, 'shares_missing', 'Approvers have not released enough shares yet');
     // The witness judges the request again with its own clock, and releases its share only then.
     let witnessed = null;
     if (time) {

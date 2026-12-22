@@ -27,15 +27,15 @@ const named = (procedure) => leaves(effectiveTree(procedure)).filter((l) => l.ho
  */
 export function checkHandoff({ meta, current, proposed, handoff, me, now }) {
   const { from, to, until } = handoff || {};
-  check(from === me, 403, 'not_your_role', 'You can hand off only your own role');
-  check(named(current).includes(from), 400, 'bad_handoff', 'You are not named in the procedure');
-  check(typeof to === 'string' && meta.custodians[to]?.account && meta.custodians[to].role !== 'observer', 400, 'bad_handoff', 'Hand off to a custodian who has joined as an approver');
-  check(!named(current).includes(to) && current.liveness?.person !== to, 409, 'two_roles', 'That custodian already has a role here, and nobody may hold two (T15)');
+  check(from === me, 'not_your_role', 'You can hand off only your own role');
+  check(named(current).includes(from), 'bad_handoff', 'You are not named in the procedure');
+  check(typeof to === 'string' && meta.custodians[to]?.account && meta.custodians[to].role !== 'observer', 'bad_handoff', 'Hand off to a custodian who has joined as an approver');
+  check(!named(current).includes(to) && current.liveness?.person !== to, 'two_roles', 'That custodian already has a role here, and nobody may hold two (T15)');
   // Handing the role back ends the hand-off, whenever it happens.
   const returning = meta.handoff?.to === from && meta.handoff.from === to;
   const seconds = Math.floor(now / SECOND_MS);
-  check(Number.isSafeInteger(until) && (returning || (until > seconds + DAY_SECONDS && until <= seconds + MAX_DAYS * DAY_SECONDS)), 400, 'bad_handoff', `A hand-off lasts between a day and ${MAX_DAYS} days`);
-  check(canonicalJson(replacePerson(current, from, to)) === canonicalJson(proposed), 400, 'bad_handoff', 'A hand-off changes nothing but who holds the role');
+  check(Number.isSafeInteger(until) && (returning || (until > seconds + DAY_SECONDS && until <= seconds + MAX_DAYS * DAY_SECONDS)), 'bad_handoff', `A hand-off lasts between a day and ${MAX_DAYS} days`);
+  check(canonicalJson(replacePerson(current, from, to)) === canonicalJson(proposed), 'bad_handoff', 'A hand-off changes nothing but who holds the role');
   return { from, to, until };
 }
 

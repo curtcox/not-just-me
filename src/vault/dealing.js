@@ -10,7 +10,7 @@ import {
   commitmentsFromJson, verifyDealing, verifyShare,
 } from '../../packages/core/index.js';
 import { groupOf } from './util.js';
-import { check, VaultError } from './errors.js';
+import { apiError, check } from './errors.js';
 
 const HEX = /^[0-9a-f]+$/;
 const MAX_VALUE_HEX = 2 * 8192;
@@ -25,10 +25,10 @@ const MAX_COMMITMENTS_CHARS = 64 * 1024;
  */
 export function checkProcedureFor(meta, procedure, people) {
   const problems = validateProcedure(procedure);
-  check(!problems.length, 400, 'bad_procedure', 'The procedure is not valid', { problems });
-  if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
-  if (procedure.liveness) check(meta.custodians[procedure.liveness.person]?.account, 400, 'not_custodian', `${procedure.liveness.person} has not joined this secret`);
-  for (const p of people(procedure)) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 400, 'not_custodian', `${p} has not joined this secret as an approver`);
+  check(!problems.length, 'bad_procedure', 'The procedure is not valid', { problems });
+  if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
+  if (procedure.liveness) check(meta.custodians[procedure.liveness.person]?.account, 'not_custodian', `${procedure.liveness.person} has not joined this secret`);
+  for (const p of people(procedure)) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 'not_custodian', `${p} has not joined this secret as an approver`);
 }
 
 /**
@@ -46,27 +46,27 @@ export const expectedShares = (procedure, keys) => leaves(effectiveTree(procedur
  */
 export function checkDealing({ meta, version, dealing: { procedure, ciphertext, shares, commitments, fingerprint }, keys, previous, people, rotation = false }) {
   checkProcedureFor(meta, procedure, people);
-  check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 400, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
-  check(Array.isArray(shares), 400, 'bad_shares', 'shares must be a list');
+  check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
+  check(Array.isArray(shares), 'bad_shares', 'shares must be a list');
   const tree = effectiveTree(procedure);
   const expected = [];
   for (const leaf of leaves(tree)) for (const r of receiversOf(leaf, keys)) expected.push(`${leaf.path} ${leaf.holder} ${leaf.key} ${r.key_id}`);
   const given = shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`);
-  check(expected.length === given.length && expected.every((e) => given.includes(e)), 400, 'bad_shares', 'shares must hold one wrapped share for each receiving key of each leaf', { expected });
-  check(shares.every((s) => typeof s.wrapped === 'string' && HEX.test(s.wrapped) && s.wrapped.length < 512), 400, 'bad_shares', 'wrapped shares must be hex');
+  check(expected.length === given.length && expected.every((e) => given.includes(e)), 'bad_shares', 'shares must hold one wrapped share for each receiving key of each leaf', { expected });
+  check(shares.every((s) => typeof s.wrapped === 'string' && HEX.test(s.wrapped) && s.wrapped.length < 512), 'bad_shares', 'wrapped shares must be hex');
   // Verifiable dealing (spec/keys.md §6): one consistent dealing, and the vault's own share in it.
   const group = GROUPS[groupOf(meta)];
   const checks = JSON.stringify(commitments || null).length <= MAX_COMMITMENTS_CHARS ? commitmentsFromJson(commitments, group) : null;
-  check(checks && verifyDealing(tree, checks), 400, 'bad_commitments', 'commitments must describe one consistent dealing over the procedure');
-  check(typeof fingerprint === 'string' && /^[0-9a-f]{64}$/.test(fingerprint), 400, 'bad_fingerprint', 'fingerprint must be 64 hex digits');
-  check(rotation || !previous?.fingerprint || previous.fingerprint === fingerprint, 409, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
+  check(checks && verifyDealing(tree, checks), 'bad_commitments', 'commitments must describe one consistent dealing over the procedure');
+  check(typeof fingerprint === 'string' && /^[0-9a-f]{64}$/.test(fingerprint), 'bad_fingerprint', 'fingerprint must be 64 hex digits');
+  check(rotation || !previous?.fingerprint || previous.fingerprint === fingerprint, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
   const own = shares.find((s) => s.holder === 'vault');
   let mine;
   try {
     mine = unwrapShare(keys.vault.secretKey, hexToBytes(own.wrapped), { secret: meta.id, version, path: own.path, key: own.key }, group.ORDER);
   } catch {
-    throw new VaultError(400, 'bad_vault_share', "The vault's share does not open at its place");
+    throw apiError('bad_vault_share', "The vault's share does not open at its place");
   }
-  check(verifyShare(checks, own.path, mine), 400, 'bad_vault_share', "The vault's share does not match the commitments");
+  check(verifyShare(checks, own.path, mine), 'bad_vault_share', "The vault's share does not match the commitments");
   return shares.map(({ path, holder, key, key_id, wrapped }) => ({ path, holder, key, key_id, wrapped }));
 }

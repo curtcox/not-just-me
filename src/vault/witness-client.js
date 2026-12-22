@@ -6,7 +6,7 @@
 import { MINUTE_MS } from '../../packages/core/index.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { check, VaultError } from './errors.js';
+import { apiError, check, VaultError } from './errors.js';
 
 const KEY_TTL_MS = 10 * MINUTE_MS;
 /** Witness keys by URL, shared by the clients in one isolate. */
@@ -25,7 +25,7 @@ export function witnessClient(env, { fetch = (...args) => globalThis.fetch(...ar
   }
   const find = (id) => {
     const w = list.find((x) => x.id === id);
-    check(w, 400, 'unknown_witness', `This vault does not work with a time witness called ${id}`);
+    check(w, 'unknown_witness', `This vault does not work with a time witness called ${id}`);
     return w;
   };
   const call = async (id, path, body) => {
@@ -34,11 +34,11 @@ export function witnessClient(env, { fetch = (...args) => globalThis.fetch(...ar
     try {
       response = await fetch(new Request(`${w.url}${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
     } catch {
-      throw new VaultError(503, 'witness_unavailable', `The time witness ${id} cannot be reached; nothing was changed`);
+      throw apiError('witness_unavailable', `The time witness ${id} cannot be reached; nothing was changed`);
     }
     const answer = await response.json().catch(() => ({}));
     if (response.ok) return answer;
-    if (response.status >= 500) throw new VaultError(503, 'witness_unavailable', `The time witness ${id} is not answering; nothing was changed`);
+    if (response.status >= 500) throw apiError('witness_unavailable', `The time witness ${id} is not answering; nothing was changed`);
     throw new VaultError(response.status, answer.code || 'witness_refused', `The time witness ${id} says: ${answer.error || 'no'}`, answer.details);
   };
   return {
@@ -49,7 +49,7 @@ export function witnessClient(env, { fetch = (...args) => globalThis.fetch(...ar
       const hit = cache.get(`${find(id).url} ${id}`);
       if (hit && now() - hit.at < KEY_TTL_MS) return hit.keys;
       const k = await call(id, '/.well-known/notjustme-witness.json');
-      check(k.id === id && /^[0-9a-f]{64}$/.test(k.sign_key || '') && /^04[0-9a-f]{128}$/.test(k.hpke_key || ''), 503, 'witness_unavailable', `The time witness ${id} published bad keys`);
+      check(k.id === id && /^[0-9a-f]{64}$/.test(k.sign_key || '') && /^04[0-9a-f]{128}$/.test(k.hpke_key || ''), 'witness_unavailable', `The time witness ${id} published bad keys`);
       const keys = { key_id: `witness_${bytesToHex(sha256(hexToBytes(k.hpke_key))).slice(0, 16)}`, public_key: k.hpke_key, sign_key: k.sign_key };
       cache.set(`${find(id).url} ${id}`, { at: now(), keys });
       return keys;

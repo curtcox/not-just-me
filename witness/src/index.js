@@ -4,6 +4,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { VaultError } from '../../src/vault/errors.js';
+import { errorCode } from '../../src/vault/error-codes.js';
 import { WitnessRecord } from './record.js';
 import { handleWitness, witnessContext } from './router.js';
 
@@ -11,7 +12,7 @@ export class WitnessSecretDO extends DurableObject {
   /** @param {string} secret @param {string} method @param {unknown[]} args */
   async call(secret, method, args) {
     const record = new WitnessRecord(this.ctx.storage, witnessContext(this.env), secret);
-    if (!['acceptVersion', 'receipt', 'statement', 'release', 'contribute'].includes(method)) return { ok: false, status: 500, code: 'no_method', message: method };
+    if (!['acceptVersion', 'receipt', 'statement', 'release', 'contribute'].includes(method)) return { ok: false, ...errorCode('no_method'), message: method };
     try {
       return { ok: true, value: await record[method](...args) };
     } catch (error) {

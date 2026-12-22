@@ -25,18 +25,18 @@ import { HANDOFF_WAITS } from './handoff.js';
  */
 export function checkProposal({ meta, current, proposed, witnesses, waits }) {
   const problems = validateProcedure(proposed);
-  check(!problems.length, 400, 'bad_procedure', 'The proposed procedure is not valid', { problems });
-  check(digestOf(proposed) !== digestOf(current), 400, 'no_change', 'The proposal is the procedure as it stands');
+  check(!problems.length, 'bad_procedure', 'The proposed procedure is not valid', { problems });
+  check(digestOf(proposed) !== digestOf(current), 'no_change', 'The proposal is the procedure as it stands');
   const named = leaves(effectiveTree(proposed)).filter((l) => l.holder.startsWith('person:')).map((l) => l.holder.slice(7));
-  for (const p of [...named, ...(proposed.liveness ? [proposed.liveness.person] : [])]) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 400, 'not_custodian', `${p} has not joined this secret as an approver`);
-  if (proposed.place?.strength === 'witnessed') check(meta.anchors?.[proposed.place.anchor], 400, 'unknown_anchor', `Pair the anchor ${proposed.place.anchor} first`);
-  if (proposed.time) check(witnesses.includes(proposed.time.witness), 400, 'unknown_witness', `This vault does not work with a time witness called ${proposed.time.witness}`);
+  for (const p of [...named, ...(proposed.liveness ? [proposed.liveness.person] : [])]) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 'not_custodian', `${p} has not joined this secret as an approver`);
+  if (proposed.place?.strength === 'witnessed') check(meta.anchors?.[proposed.place.anchor], 'unknown_anchor', `Pair the anchor ${proposed.place.anchor} first`);
+  if (proposed.time) check(witnesses.includes(proposed.time.witness), 'unknown_witness', `This vault does not work with a time witness called ${proposed.time.witness}`);
   const rules = changeRules(current, proposed, waits);
   if (rules.removed_people.length && !waits) {
     // The new version is dealt from the current one, so the holders who remain must be able to open it.
     const tree = effectiveTree(current);
     const remaining = leaves(tree).filter((l) => !rules.removed_people.includes(l.holder.slice(7))).map((l) => l.path);
-    check(coefficients(tree, remaining), 400, 'would_lose_secret', `Without ${rules.removed_people.join(', ')} the current version cannot be opened, so the change could never be applied. Use the break-glass procedure instead.`);
+    check(coefficients(tree, remaining), 'would_lose_secret', `Without ${rules.removed_people.join(', ')} the current version cannot be opened, so the change could never be applied. Use the break-glass procedure instead.`);
   }
   const { class: kind, wait_seconds, removed_people, strengthens, weakens } = rules;
   return { procedure: proposed, class: kind, wait_seconds, removed_people, strengthens, weakens };
@@ -78,14 +78,14 @@ export const reshares = (_version, r) => r.request.kind === 'change';
  * @param {{r: any, version: any, holder: string, payload: any}} input
  */
 export function checkContributions({ r, version, holder, payload, group = 'p256' }) {
-  check(reshares(version, r), 409, 'not_reshared', 'This request is not a change that is re-shared');
+  check(reshares(version, r), 'not_reshared', 'This request is not a change that is re-shared');
   const mine = new Set(version.shares.filter((s) => s.holder === holder).map((s) => s.path));
   const list = payload.contributions;
-  check(Array.isArray(list) && list.length >= 1 && list.length <= 16, 400, 'bad_contribution', 'contributions must be a list of 1 to 16');
+  check(Array.isArray(list) && list.length >= 1 && list.length <= 16, 'bad_contribution', 'contributions must be a list of 1 to 16');
   for (const c of list) {
-    check(mine.has(c?.from), 403, 'not_your_share', 'You can contribute only your own shares');
-    check(checkContribution({ oldCommitments: version.commitments, procedure: r.proposal.procedure, contribution: c, group }), 400, 'bad_contribution', `The contribution from ${c.from} does not match its commitments`);
-    check(Array.isArray(c.shares) && c.shares.every((s) => typeof s.wrapped === 'string' && /^[0-9a-f]{1,511}$/.test(s.wrapped)), 400, 'bad_contribution', 'shares must hold wrapped parts in hex');
+    check(mine.has(c?.from), 'not_your_share', 'You can contribute only your own shares');
+    check(checkContribution({ oldCommitments: version.commitments, procedure: r.proposal.procedure, contribution: c, group }), 'bad_contribution', `The contribution from ${c.from} does not match its commitments`);
+    check(Array.isArray(c.shares) && c.shares.every((s) => typeof s.wrapped === 'string' && /^[0-9a-f]{1,511}$/.test(s.wrapped)), 'bad_contribution', 'shares must hold wrapped parts in hex');
   }
   return list.map(({ from, commitments, shares }) => ({ from, commitments, shares: shares.map(({ path, holder: h, key, key_id, wrapped }) => ({ path, holder: h, key, key_id, wrapped })) }));
 }
@@ -101,15 +101,15 @@ export function reshareVersion({ secret, version, next, procedure, contributions
   const mine = contribute({ secret, version: next, from: own.path, share: openShare(keyFor(vault, own), own, { secret, version: version.version, order: ORDER }), procedure, keys, group });
   const tree = effectiveTree(procedure);
   const expected = leaves(tree).flatMap((leaf) => receiversOf(leaf, keys).map((k) => `${leaf.path} ${leaf.holder} ${leaf.key} ${k.key_id}`)).sort().join('|');
-  for (const c of contributions) check(c.shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`).sort().join('|') === expected, 409, 'bad_contribution', `The contribution from ${c.from} is not wrapped to the keys the new procedure needs; it must be sent again`);
+  for (const c of contributions) check(c.shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`).sort().join('|') === expected, 'conflicting_contribution', `The contribution from ${c.from} is not wrapped to the keys the new procedure needs; it must be sent again`);
   const combined = combine({ before: version.procedure, contributions: [mine, ...contributions], group });
-  check(combined, 409, 'shares_missing', 'Not enough holders have contributed yet');
+  check(combined, 'shares_missing', 'Not enough holders have contributed yet');
   const checks = commitmentsFromJson(combined.commitments, GROUPS[group]);
-  check(verifyDealing(tree, checks), 500, 'bad_reshare', 'The combined commitments are not consistent');
+  check(verifyDealing(tree, checks), 'bad_reshare', 'The combined commitments are not consistent');
   const shares = combined.shares.map((s) => {
     if (s.holder !== 'vault') return s;
     const value = openShare(vault.secretKey, s, { secret, version: next, order: ORDER });
-    check(verifyShare(checks, s.path, value), 409, 'bad_contribution', "A contribution to the vault's share does not match its commitments");
+    check(verifyShare(checks, s.path, value), 'conflicting_contribution', "A contribution to the vault's share does not match its commitments");
     return { path: s.path, holder: s.holder, key: s.key, key_id: s.key_id, wrapped: bytesToHex(wrapShare(hexToBytes(vault.public_key), value, { secret, version: next, path: s.path, key: s.key })) };
   });
   return { procedure, ciphertext: version.ciphertext, value_version: version.value_version || version.version, fingerprint: version.fingerprint, commitments: combined.commitments, shares, quorum: combined.quorum };

@@ -63,19 +63,19 @@ export function mayCreate(env, account, profile) {
 /** Where a document's ciphertext lives in the R2 bucket. */
 const documentKey = (secret, doc) => `docs/${secret}/${doc}`;
 const documents = (deps) => {
-  check(deps.documents, 503, 'not_configured', 'Document storage is not configured');
+  check(deps.documents, 'not_configured', 'Document storage is not configured');
   return deps.documents;
 };
 
 const secretId = (params) => {
-  check(SECRET_ID.test(params.id || ''), 404, 'not_found', 'No such secret');
+  check(SECRET_ID.test(params.id || ''), 'not_found', 'No such secret');
   return params.id;
 };
 
 /** The call's device statement, for a version statement sent with a dealing (it must sign the statement). */
 async function signedVersion(auth, body, env) {
   if (!body?.statement) return undefined;
-  check(await signsStatement(auth, body.statement, auth.statement, dbaSettings(env).audience), 401, 'statement_not_signed', 'The DBA-Statement header must sign the version statement (spec/witness.md §1)');
+  check(await signsStatement(auth, body.statement, auth.statement, dbaSettings(env).audience), 'statement_not_signed', 'The DBA-Statement header must sign the version statement (spec/witness.md §1)');
   return { device: auth.device, credential: auth.credential, statement: auth.statement };
 }
 
@@ -112,13 +112,13 @@ export const VAULT_HANDLERS = {
       }
       if (view && view.status !== 'destroyed') involved.push({ id, label: view.label });
     }
-    check(!involved.length, 409, 'still_involved', 'Leave or destroy each of your secrets first, so nobody loses them', { secrets: involved });
+    check(!involved.length, 'still_involved', 'Leave or destroy each of your secrets first, so nobody loses them', { secrets: involved });
     return person.erase();
   },
   'me-put': async ({ auth, body, deps }) => deps.person(auth.account).setName(auth.account, body?.name),
   'push-key': async ({ env }) => {
     const keys = await vapidKeys(env);
-    check(keys, 503, 'not_configured', 'Notices by Web Push are not configured');
+    check(keys, 'not_configured', 'Notices by Web Push are not configured');
     return { public_key: keys.publicKey };
   },
   // A browser registers its Web Push subscription; a native app its FCM token (task M1).
@@ -143,8 +143,8 @@ export const VAULT_HANDLERS = {
 
   'secret-create': async ({ auth, body, deps, env }) => {
     const profile = await deps.person(auth.account).profile(auth.account);
-    check(profile.name, 409, 'name_required', 'Set your name first');
-    check(mayCreate(env, auth.account, profile), 403, 'invite_only', 'Not Just Me is invite-only for now: accept an invitation from someone you know first');
+    check(profile.name, 'name_required', 'Set your name first');
+    check(mayCreate(env, auth.account, profile), 'invite_only', 'Not Just Me is invite-only for now: accept an invitation from someone you know first');
     const id = `sec_${[...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
     // Paid in advance (PL1): the first year is charged before the secret exists, and refunded if
     // creating it fails.
@@ -199,10 +199,10 @@ export const VAULT_HANDLERS = {
   // Documents (spec/inplace.md §5): the record keeps who added what; R2 keeps the ciphertext.
   'document-list': async ({ auth, params, deps }) => ({ documents: await deps.secret(secretId(params)).documents(auth.account) }),
   'document-add': async ({ auth, params, body, deps, env }) => {
-    check(typeof body?.content === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(body.content), 400, 'bad_document', 'content is the ciphertext in base64');
+    check(typeof body?.content === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(body.content), 'bad_document', 'content is the ciphertext in base64');
     const bytes = Uint8Array.from(atob(body.content), (c) => c.charCodeAt(0));
-    check(bytes.length === body.size, 400, 'bad_document', 'size must be the ciphertext length');
-    check(DOC_ID.test(body.id || ''), 400, 'bad_document', 'A document id is doc_ and 16 hex digits');
+    check(bytes.length === body.size, 'bad_document', 'size must be the ciphertext length');
+    check(DOC_ID.test(body.id || ''), 'bad_document', 'A document id is doc_ and 16 hex digits');
     documents(deps);
     // Whoever adds a document pays for keeping it (PL1), and is refunded if it is refused.
     const price = charged(env, auth.account) ? documentPrice(bytes.length) : 0;
@@ -223,7 +223,7 @@ export const VAULT_HANDLERS = {
   'document-get': async ({ auth, params, deps }) => {
     const doc = await deps.secret(secretId(params)).document(auth.account, params.doc);
     const object = await documents(deps).get(documentKey(params.id, doc.id));
-    check(object, 404, 'no_document', 'The document content is missing');
+    check(object, 'no_document', 'The document content is missing');
     const bytes = new Uint8Array(await object.arrayBuffer());
     let binary = '';
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -235,16 +235,16 @@ export const VAULT_HANDLERS = {
   'request-open': async ({ auth, params, body, deps, env, defer }) => {
     // An app (secret-scoped credential) may open drills only: nothing is released to it, and approvers cannot
     // yet see which app asks (task K2) or approve a reveal into another origin (K5).
-    check(!auth.scoped || body?.kind === 'drill', 403, 'app_drill_only', 'An app may only ask for a drill');
+    check(!auth.scoped || body?.kind === 'drill', 'app_drill_only', 'An app may only ask for a drill');
     // Past what the year covers, the owner's balance pays for more use, or no new request opens (P15).
-    check(await ensureUse(env, deps, secretId(params), auth.account, Date.now()), 402, 'use_unpaid', 'This secret was used more than its year covers, and its owner\'s balance does not cover more. Open requests still work. New ones can be made once the owner adds to their balance, or once any custodian pays for more use.');
+    check(await ensureUse(env, deps, secretId(params), auth.account, Date.now()), 'use_unpaid', 'This secret was used more than its year covers, and its owner\'s balance does not cover more. Open requests still work. New ones can be made once the owner adds to their balance, or once any custodian pays for more use.');
     const view = await deps.secret(secretId(params)).open(auth.account, auth.device, body || {});
     defer(notify(env, deps, params.id, view.digest, 'opened'));
     return view;
   },
   'request-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).requestView(auth.account, params.digest),
   'request-statement': async ({ auth, params, body, headers, deps, env, defer }) => {
-    check(await signsStatement(auth, body, auth.statement, dbaSettings(env).audience), 401, 'statement_not_signed', 'The DBA-Statement header must sign the statement (spec/statements.md §2)');
+    check(await signsStatement(auth, body, auth.statement, dbaSettings(env).audience), 'statement_not_signed', 'The DBA-Statement header must sign the statement (spec/statements.md §2)');
     // An approval asks for the person's PIN once they have set one; the duress PIN marks it (PL3).
     const approving = body?.typ === 'notjustme-answer/1' && body.answer === 'approve';
     const pin = approving ? await deps.person(auth.account).checkPin(auth.account, headers?.get('x-njm-pin'), Date.now()) : 'none';

@@ -24,7 +24,7 @@ export const weakOf = (procedure) => (procedure?.place?.strength === 'weak' ? pr
 export function checkSeals(seals) {
   const ok = seals && typeof seals === 'object' && !Array.isArray(seals) && Object.keys(seals).length >= 1 && Object.keys(seals).length <= MAX_SEALS &&
     Object.entries(seals).every(([k, v]) => KEY_ID.test(k) && typeof v === 'string' && SEALED.test(v));
-  check(ok, 400, 'bad_place_seals', `place_seals maps 1–${MAX_SEALS} key ids to the place sealed to each (hex)`);
+  check(ok, 'bad_place_seals', `place_seals maps 1–${MAX_SEALS} key ids to the place sealed to each (hex)`);
   return { ...seals };
 }
 
@@ -56,7 +56,7 @@ export function placeAfter(meta, procedure, seals) {
     if (seals) addSeals(meta, meta.place.digest, seals);
     return;
   }
-  check(seals, 400, 'place_seals_needed', "A new weak place must come sealed to the custodians' keys (place_seals)");
+  check(seals, 'place_seals_needed', "A new weak place must come sealed to the custodians' keys (place_seals)");
   meta.place = { digest: placeDigest(weak), seals: checkSeals(seals) };
 }
 
@@ -70,9 +70,9 @@ export function placeAfter(meta, procedure, seals) {
  * @returns {string[]} the key ids added
  */
 export function addSeals(meta, digest, seals) {
-  check(meta.place && meta.place.digest === digest, 409, 'stale_place', 'These copies are of a place the secret no longer uses');
+  check(meta.place && meta.place.digest === digest, 'stale_place', 'These copies are of a place the secret no longer uses');
   const added = Object.entries(checkSeals(seals)).filter(([k]) => !meta.place.seals[k]);
-  check(Object.keys(meta.place.seals).length + added.length <= MAX_SEALS, 400, 'bad_place_seals', `At most ${MAX_SEALS} sealed copies`);
+  check(Object.keys(meta.place.seals).length + added.length <= MAX_SEALS, 'bad_place_seals', `At most ${MAX_SEALS} sealed copies`);
   for (const [k, v] of added) meta.place.seals[k] = v;
   return added.map(([k]) => k);
 }
@@ -93,8 +93,8 @@ export const placing = {
   async updatePlaceSeals(account, { digest, seals, drop } = {}, ownKeys = []) {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
-    check(meta.place && meta.place.digest === digest, 409, 'stale_place', 'These copies are of a place the secret no longer uses');
-    check(drop === undefined || (Array.isArray(drop) && drop.length <= MAX_SEALS && drop.every((k) => ownKeys.includes(k))), 403, 'not_your_key', 'Only copies sealed to your own keys can be dropped');
+    check(meta.place && meta.place.digest === digest, 'stale_place', 'These copies are of a place the secret no longer uses');
+    check(drop === undefined || (Array.isArray(drop) && drop.length <= MAX_SEALS && drop.every((k) => ownKeys.includes(k))), 'not_your_key', 'Only copies sealed to your own keys can be dropped');
     for (const k of drop || []) delete meta.place.seals[k];
     const added = seals ? addSeals(meta, digest, seals) : [];
     if (added.length || drop?.length) await this.log(meta, 'place.sealed', { by: me, added, dropped: drop || [] });

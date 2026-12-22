@@ -11,7 +11,7 @@
  */
 import { DAY_MS, MINUTE_MS, YEAR_MS } from '../../packages/core/index.js';
 import { PRICE_TABLE } from '../../pricing/generated/prices.js';
-import { check, VaultError } from './errors.js';
+import { apiError, check } from './errors.js';
 import { LEASE_LOW } from './tally.js';
 import { newBlock, useDue } from './use.js';
 import { totals } from './usage.js';
@@ -136,11 +136,11 @@ export const billingMethods = {
 
   /** One charge, whether or not it was made before. */
   async take(account, { amount, units = 1, kind, ref }, now) {
-    check(Number.isSafeInteger(amount) && amount > 0, 400, 'bad_amount', 'A charge is a positive whole number of micro-dollars');
+    check(Number.isSafeInteger(amount) && amount > 0, 'bad_amount', 'A charge is a positive whole number of micro-dollars');
     const paid = await this.meter.authorize(account, amount);
     if (!paid.ok) {
-      check(paid.code === 'allowance_exhausted', 503, 'ledger_unavailable', 'Payments cannot be checked right now. Nothing was charged; try again shortly.');
-      throw new VaultError(402, 'insufficient_balance', 'Your balance does not cover this. Add to it, then try again.', { balance: paid.available_microdollars, needed: amount, required_microdollars: amount });
+      check(paid.code === 'allowance_exhausted', 'ledger_unavailable', 'Payments cannot be checked right now. Nothing was charged; try again shortly.');
+      throw apiError('insufficient_balance', 'Your balance does not cover this. Add to it, then try again.', { balance: paid.available_microdollars, needed: amount, required_microdollars: amount });
     }
     await this.wakeAt(paid.flush_at);
     // A large charge can use the whole lease. Renew it now, while tally answers, so that a later
@@ -159,7 +159,7 @@ export const billingMethods = {
    * @param {number} now ms
    */
   async refund(account, { amount, units = 1, refunds, ref }, now) {
-    check(Number.isSafeInteger(amount) && amount > 0 && typeof ref === 'string' && ref, 400, 'bad_amount', 'A refund is a positive whole number of micro-dollars with a reference');
+    check(Number.isSafeInteger(amount) && amount > 0 && typeof ref === 'string' && ref, 'bad_amount', 'A refund is a positive whole number of micro-dollars with a reference');
     if (await this.storage.get(`credit:${ref}`)) return { balance: await this.allowance(account), duplicate: true };
     await this.storage.put(`credit:${ref}`, true);
     const { remainder_microdollars: owed } = await this.meter.refund(account, amount);

@@ -53,11 +53,11 @@ export class SecretRecord {
 
   async meta() {
     const meta = await this.storage.get('meta');
-    check(meta && !meta.purged_at, 404, 'not_found', 'No such secret');
+    check(meta && !meta.purged_at, 'not_found', 'No such secret');
     // Records end with the retention period after destruction (P8).
     if (meta.delete_after && this.context.now() >= Date.parse(meta.delete_after)) {
       await this.purge(meta);
-      check(false, 404, 'not_found', 'No such secret');
+      check(false, 'not_found', 'No such secret');
     }
     return meta;
   }
@@ -66,13 +66,13 @@ export class SecretRecord {
   personOf(meta, account) {
     const entry = Object.entries(meta.custodians).find(([, c]) => c.account === account);
     // Someone who is not a custodian learns nothing, not even that the secret exists.
-    check(entry, 404, 'not_found', 'No such secret');
+    check(entry, 'not_found', 'No such secret');
     return entry[0];
   }
 
   async version(n) {
     const v = await this.storage.get(`v:${pad(n, 6)}`);
-    check(v, 404, 'no_version', `No version ${n}`);
+    check(v, 'no_version', `No version ${n}`);
     return v;
   }
 
@@ -117,10 +117,10 @@ export class SecretRecord {
    *   type: a value revealed, or a key used in place (spec/inplace.md §1); fixed for good
    */
   async create({ id, account, person, name, label, type = 'value' }) {
-    check(!(await this.storage.get('meta')), 409, 'exists', 'That secret already exists');
-    check(ID.test(person || ''), 400, 'bad_person', 'Your id in this secret must be a lowercase id such as "me"');
-    check(typeof label === 'string' && label.trim() && label.length <= 120, 400, 'bad_label', 'A label is 1–120 characters');
-    check(TYPES.includes(type), 400, 'bad_type', `type is one of ${TYPES.join(', ')}`);
+    check(!(await this.storage.get('meta')), 'exists', 'That secret already exists');
+    check(ID.test(person || ''), 'bad_person', 'Your id in this secret must be a lowercase id such as "me"');
+    check(typeof label === 'string' && label.trim() && label.length <= 120, 'bad_label', 'A label is 1–120 characters');
+    check(TYPES.includes(type), 'bad_type', `type is one of ${TYPES.join(', ')}`);
     const meta = { id, label: label.trim(), type, owner: account, status: 'draft', version: 0, head: null, created_at: new Date(this.context.now()).toISOString(), custodians: { [person]: { account, name, invite: null } }, uses: [] };
     await this.log(meta, 'secret.created', { label: meta.label, owner: person, type });
     await this.storage.put('meta', meta);
@@ -134,12 +134,12 @@ export class SecretRecord {
    */
   async invite(account, { person, name, role = 'approver' }) {
     const meta = await this.meta();
-    check(meta.owner === account, 403, 'owner_only', 'Only the owner invites custodians');
-    check(ROLES.includes(role), 400, 'bad_role', `role is one of ${ROLES.join(', ')}`);
+    check(meta.owner === account, 'owner_only', 'Only the owner invites custodians');
+    check(ROLES.includes(role), 'bad_role', `role is one of ${ROLES.join(', ')}`);
     // Observers can join at any time: seeing is not a procedure change (R10.3).
-    check(meta.status === 'draft' || role === 'observer', 409, 'not_draft', 'Approvers are added before the first version; afterwards, invite an observer');
-    check(ID.test(person || '') && !meta.custodians[person], 400, 'bad_person', 'Choose a new lowercase id such as "wife"');
-    check(typeof name === 'string' && name.trim() && name.length <= 80, 400, 'bad_name', 'A name is 1–80 characters');
+    check(meta.status === 'draft' || role === 'observer', 'not_draft', 'Approvers are added before the first version; afterwards, invite an observer');
+    check(ID.test(person || '') && !meta.custodians[person], 'bad_person', 'Choose a new lowercase id such as "wife"');
+    check(typeof name === 'string' && name.trim() && name.length <= 80, 'bad_name', 'A name is 1–80 characters');
     const code = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
     meta.custodians[person] = { account: null, name: name.trim(), role, invite: await sha256Hex(code) };
     await this.log(meta, 'custodian.invited', { person, name: name.trim(), role });
@@ -154,10 +154,10 @@ export class SecretRecord {
    */
   async accept(account, { code }) {
     const meta = await this.meta();
-    check(!Object.values(meta.custodians).some((c) => c.account === account), 409, 'already_custodian', 'You are already a custodian of this secret');
+    check(!Object.values(meta.custodians).some((c) => c.account === account), 'already_custodian', 'You are already a custodian of this secret');
     const hash = await sha256Hex(String(code || ''));
     const entry = Object.entries(meta.custodians).find(([, c]) => c.invite && c.invite === hash);
-    check(entry, 404, 'not_found', 'That invitation is not valid');
+    check(entry, 'not_found', 'That invitation is not valid');
     entry[1].account = account;
     entry[1].invite = null;
     await this.log(meta, 'custodian.joined', { person: entry[0] });
@@ -183,12 +183,12 @@ export class SecretRecord {
    */
   async addAnchor(account, device, { anchor, name, key_id }, ownKeys) {
     const meta = await this.meta();
-    check(meta.owner === account, 403, 'owner_only', 'Only the owner pairs an anchor');
-    check(meta.status === 'draft', 409, 'not_draft', 'Anchors are paired before the first version; later, adding one is a procedure change (phase 4)');
-    check(ID.test(anchor || '') && !meta.anchors?.[anchor], 400, 'bad_anchor', 'Choose a new lowercase id such as "parents"');
-    check(typeof name === 'string' && name.trim() && name.length <= 80, 400, 'bad_name', 'A name is 1–80 characters');
+    check(meta.owner === account, 'owner_only', 'Only the owner pairs an anchor');
+    check(meta.status === 'draft', 'not_draft', 'Anchors are paired before the first version; later, adding one is a procedure change (phase 4)');
+    check(ID.test(anchor || '') && !meta.anchors?.[anchor], 'bad_anchor', 'Choose a new lowercase id such as "parents"');
+    check(typeof name === 'string' && name.trim() && name.length <= 80, 'bad_name', 'A name is 1–80 characters');
     const key = ownKeys.find((k) => k.key_id === key_id);
-    check(key && key.label === `anchor-${anchor}` && key.device === device, 400, 'bad_key', `Register a key labelled anchor-${anchor} from this device first`);
+    check(key && key.label === `anchor-${anchor}` && key.device === device, 'bad_key', `Register a key labelled anchor-${anchor} from this device first`);
     meta.anchors = { ...meta.anchors, [anchor]: { name: name.trim(), account, device, key_id, public_key: key.public_key } };
     await this.log(meta, 'anchor.paired', { anchor, name: name.trim(), device });
     await this.storage.put('meta', meta);
@@ -237,13 +237,13 @@ export class SecretRecord {
    */
   async commitFirst(account, dealing, peopleKeys, auth) {
     const meta = await this.meta();
-    check(meta.owner === account, 403, 'owner_only', 'Only the owner sets the first version');
-    check(meta.status === 'draft', 409, 'not_draft', 'Procedure changes arrive in phase 4');
+    check(meta.owner === account, 'owner_only', 'Only the owner sets the first version');
+    check(meta.status === 'draft', 'not_draft', 'Procedure changes arrive in phase 4');
     return this.commit(meta, 1, dealing, peopleKeys, account, 'first', auth);
   }
 
   async commit(meta, version, dealing, peopleKeys, account, reason, auth, { rotation = false } = {}) {
-    check(!inPlace(meta) || !keptByWitness(dealing.procedure || {}), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
+    check(!inPlace(meta) || !keptByWitness(dealing.procedure || {}), 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
     const shares = await this.checkDealing(meta, version, dealing, peopleKeys, rotation);
     placeAfter(meta, dealing.procedure, dealing.place_seals);
     const by = this.personOf(meta, account);
@@ -270,23 +270,23 @@ export class SecretRecord {
     const { kind, purpose, ephemeral_key, proposal } = input;
     const meta = await this.meta();
     const me = actorOf(this, meta, account);
-    check(meta.status === 'active', 409, 'not_active', 'The secret has no version yet');
+    check(meta.status === 'active', 'not_active', 'The secret has no version yet');
     const allowed = KINDS_BY_TYPE[meta.type || 'value'];
-    check(allowed.includes(kind), 400, 'bad_kind', `Requests for this secret may ${allowed.join(', ')}`);
+    check(allowed.includes(kind), 'bad_kind', `Requests for this secret may ${allowed.join(', ')}`);
     const current = await this.version(meta.version);
     const document = kind === 'decrypt' && input.document ? await this.storage.get(`d:${input.document}`) : null;
-    check(!input.document || (document && !document.deleted_at && document.key.e === input.target), 404, 'no_document', 'No such document, or it was not encrypted to this key');
-    check(!['rotate', 'destroy'].includes(kind) || !current.procedure.time, 409, 'witness_unsupported', 'Rotating or destroying a secret kept by a time witness arrives later');
+    check(!input.document || (document && !document.deleted_at && document.key.e === input.target), 'no_document', 'No such document, or it was not encrypted to this key');
+    check(!['rotate', 'destroy'].includes(kind) || !current.procedure.time, 'witness_unsupported', 'Rotating or destroying a secret kept by a time witness arrives later');
     let proposed = null;
     let handoff = null;
     if (kind === 'change') {
       // One change at a time, so concurrent changes cannot combine into something nobody approved (R7.8).
       for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
-        if (r.request.kind === 'change' && !FINAL.includes((await this.stateOf(meta, r)).state)) check(false, 409, 'change_pending', 'Another change is pending; it must end first');
+        if (r.request.kind === 'change' && !FINAL.includes((await this.stateOf(meta, r)).state)) check(false, 'change_pending', 'Another change is pending; it must end first');
       }
       handoff = input.handoff ? checkHandoff({ meta, current: current.procedure, proposed: proposal, handoff: input.handoff, me, now: this.context.now() }) : null;
       proposed = checkProposal({ meta, current: current.procedure, proposed: proposal, witnesses: this.context.witness.list().map((w) => w.id), waits: handoff ? HANDOFF_WAITS : undefined });
-      check(!inPlace(meta) || !keptByWitness(proposed.procedure), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
+      check(!inPlace(meta) || !keptByWitness(proposed.procedure), 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
       // A new weak place comes sealed to the custodians, to be kept once the change applies (R5.4).
       if (needsSeals(meta, proposed.procedure)) proposed.place_seals = checkSeals(input.place_seals);
     }
@@ -294,7 +294,7 @@ export class SecretRecord {
     for (const r of (await this.storage.list({ prefix: 'r:' })).values()) {
       if (r.request.requester === me && !FINAL.includes((await this.stateOf(meta, r)).state)) open++;
     }
-    check(open < MAX_OPEN_REQUESTS, 429, 'too_many_requests', `You already have ${open} open requests for this secret; finish or cancel one first`);
+    check(open < MAX_OPEN_REQUESTS, 'too_many_requests', `You already have ${open} open requests for this secret; finish or cancel one first`);
     let request = {
       format: 'notjustme-request/1', secret: meta.id, procedure_version: meta.version, kind, purpose: typeof purpose === 'string' ? purpose.trim() : purpose,
       requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / SECOND_MS), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
@@ -302,7 +302,7 @@ export class SecretRecord {
       ...(['decrypt', 'sign'].includes(kind) ? { target: input.target } : {}), ...(document ? { document: input.document } : {}),
     };
     const problems = validateRequest(request);
-    check(!problems.length, 400, 'bad_request', 'The request is not valid', { problems });
+    check(!problems.length, 'bad_request', 'The request is not valid', { problems });
     // With a time witness, the witness's clock fixes when the request opened (spec/witness.md §2).
     const { time } = current.procedure;
     let receipt = null;
@@ -320,7 +320,7 @@ export class SecretRecord {
 
   async loadRequest(digest) {
     const r = await this.storage.get(`r:${digest}`);
-    check(r, 404, 'not_found', 'No such request');
+    check(r, 'not_found', 'No such request');
     return r;
   }
 
@@ -384,38 +384,38 @@ export class SecretRecord {
     const me = actorOf(this, meta, account);
     const r = await this.loadRequest(digest);
     const { state, version } = await this.stateOf(meta, r);
-    check(!FINAL.includes(state), 409, 'request_closed', `The request is ${state}`);
+    check(!FINAL.includes(state), 'request_closed', `The request is ${state}`);
     const seen = new Set([...r.statements.map((s) => s.payload.jti), ...Object.values(r.contributed || {})]);
     const result = checkStatement(payload, { digest, audience: this.context.audience, now: Math.floor(this.context.now() / SECOND_MS), seen });
-    check(result.ok, 400, 'bad_statement', result.reason);
-    check(payload.device === auth.device, 400, 'bad_statement', 'The statement names another device');
+    check(result.ok, 'bad_statement', result.reason);
+    check(payload.device === auth.device, 'bad_statement', 'The statement names another device');
     if (payload.typ === 'notjustme-release/1') {
       // Shares go to the requester only for a reveal or a decryption; a change is re-shared (L2).
-      check(['reveal', 'decrypt'].includes(r.request.kind), 409, 'no_release', `Nothing is released for a ${r.request.kind} request`);
+      check(['reveal', 'decrypt'].includes(r.request.kind), 'no_release', `Nothing is released for a ${r.request.kind} request`);
       const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
-      check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 403, 'not_your_share', 'You can release only your own shares');
+      check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can release only your own shares');
       const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
       const paths = Object.keys(payload.wrapped || {});
-      check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 400, 'bad_release', 'wrapped must map your leaf paths to hex');
+      check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 'bad_release', 'wrapped must map your leaf paths to hex');
       for (const p of paths) r.releases[p] = { holder: payload.holder, wrapped: payload.wrapped[p] };
     } else if (payload.typ.startsWith('notjustme-sign-')) {
-      check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can sign only with your own shares');
+      check(payload.holder === `person:${me}`, 'not_your_share', 'You can sign only with your own shares');
       this.signStatement(meta, r, version, payload, digest);
     } else if (payload.typ === 'notjustme-possession/1') {
-      check(payload.holder === `person:${me}`, 403, 'not_your_share', 'You can prove only your own shares');
+      check(payload.holder === `person:${me}`, 'not_your_share', 'You can prove only your own shares');
       for (const p of checkPossession({ r, version, holder: payload.holder, payload, digest, group: groupOf(meta) })) (r.proven ||= {})[p] = payload.holder;
       (meta.health ||= {})[payload.holder] = new Date(this.context.now()).toISOString();
     } else if (payload.typ === 'notjustme-contribution/1') {
       // Large, so each is kept on its own, with its evidence; it does not count towards judging.
       const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
-      check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 403, 'not_your_share', 'You can contribute only your own shares');
+      check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can contribute only your own shares');
       for (const c of checkContributions({ r, version, holder: payload.holder, payload, group: groupOf(meta) })) {
         await this.storage.put(`c:${digest}:${c.from}`, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, statement: auth.statement } });
         (r.contributed ||= {})[c.from] = payload.jti;
       }
     } else {
-      check(payload.person === me, 403, 'not_you', 'A statement must be in your own name (R3.2)');
-      if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 403, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
+      check(payload.person === me, 'not_you', 'A statement must be in your own name (R3.2)');
+      if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
       if (duress && payload.typ === 'notjustme-answer/1' && payload.answer === 'approve') await this.markDuress(meta, r, me);
     }
     if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, statement: auth.statement });
@@ -461,9 +461,9 @@ export class SecretRecord {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const r = await this.loadRequest(digest);
-    check(r.request.requester === me, 403, 'requester_only', 'Only the requester can cancel');
+    check(r.request.requester === me, 'requester_only', 'Only the requester can cancel');
     const { state } = await this.stateOf(meta, r);
-    check(!FINAL.includes(state), 409, 'request_closed', `The request is ${state}`);
+    check(!FINAL.includes(state), 'request_closed', `The request is ${state}`);
     r.cancelled_at = new Date(this.context.now()).toISOString();
     await this.storage.put(`r:${digest}`, r);
     await this.log(meta, 'request.cancelled', { digest });

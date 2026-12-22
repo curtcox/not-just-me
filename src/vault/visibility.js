@@ -18,7 +18,7 @@ export const ROLES = ['approver', 'observer'];
  */
 export function actorOf(record, meta, account) {
   const me = record.personOf(meta, account);
-  check(meta.custodians[me].role !== 'observer', 403, 'observer', 'You can see this secret, but not ask, approve or stop requests');
+  check(meta.custodians[me].role !== 'observer', 'observer', 'You can see this secret, but not ask, approve or stop requests');
   return me;
 }
 
@@ -33,12 +33,12 @@ export const visibility = {
    */
   async removeCustodian(account, person) {
     const meta = await this.meta();
-    check(meta.owner === account, 403, 'owner_only', 'Only the owner removes people');
+    check(meta.owner === account, 'owner_only', 'Only the owner removes people');
     const entry = meta.custodians[person];
-    check(entry && entry.account !== meta.owner, 404, 'unknown_person', 'No such person, or it is you');
+    check(entry && entry.account !== meta.owner, 'unknown_person', 'No such person, or it is you');
     if (meta.version) {
       const { procedure } = await this.version(meta.version);
-      check(!people(procedure).includes(person) && procedure.liveness?.person !== person, 409, 'named_in_procedure', `${entry.name} is named in the procedure; change it first`);
+      check(!people(procedure).includes(person) && procedure.liveness?.person !== person, 'named_in_procedure', `${entry.name} is named in the procedure; change it first`);
     }
     delete meta.custodians[person];
     await this.log(meta, 'custodian.removed', { person, role: entry.role || 'approver' });

@@ -19,7 +19,7 @@ export const BILLING_HANDLERS = {
   // Every entry, oldest first, a page at a time: `?after=<seq>`; `next_after` is null on the last page.
   'me-billing-ledger': async ({ auth, query, deps }) => {
     const after = Number(query?.get('after') || 0);
-    check(Number.isSafeInteger(after) && after >= 0, 400, 'bad_after', 'after is a sequence number');
+    check(Number.isSafeInteger(after) && after >= 0, 'bad_after', 'after is a sequence number');
     const page = await deps.person(auth.account).ledger(auth.account, { after });
     return { account: auth.account, currency: 'usd', unit: 'micro-dollars', exported_at: new Date().toISOString(), ...page };
   },

@@ -8,7 +8,7 @@ import { extract, expand } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { deriveLeafKey } from '../../packages/core/index.js';
-import { VaultError } from '../../src/vault/errors.js';
+import { apiError } from '../../src/vault/errors.js';
 
 const cache = new Map();
 const HEX = /^[0-9a-f]{64}$/;
@@ -24,12 +24,12 @@ export function witnessKeys(env) {
   const current = derive(env, env.WITNESS_SECRET);
   const old = env.WITNESS_SECRET_PREVIOUS;
   if (old === undefined || old === '') return current;
-  if (typeof old !== 'string' || !HEX.test(old) || old === env.WITNESS_SECRET) throw new VaultError(503, 'not_configured', 'The previous witness key is not valid');
+  if (typeof old !== 'string' || !HEX.test(old) || old === env.WITNESS_SECRET) throw apiError('not_configured', 'The previous witness key is not valid');
   return { ...current, previousHpkeSecret: derive(env, old).hpkeSecret };
 }
 
 function derive(env, hex) {
-  if (typeof hex !== 'string' || !HEX.test(hex)) throw new VaultError(503, 'not_configured', 'The witness key is not configured');
+  if (typeof hex !== 'string' || !HEX.test(hex)) throw apiError('not_configured', 'The witness key is not configured');
   const id = env.WITNESS_ID || 'clock';
   const key = `${id} ${hex}`;
   if (!cache.has(key)) {

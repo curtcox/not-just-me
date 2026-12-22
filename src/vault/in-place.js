@@ -76,11 +76,11 @@ export const inPlaceMethods = {
    */
   async startGeneration(account, procedure, peopleKeys, placeSeals) {
     const meta = await this.meta();
-    check(meta.owner === account, 403, 'owner_only', 'Only the owner starts generating the key');
-    check(meta.status === 'draft' && !meta.generating, 409, 'not_draft', 'The key is generated once, before the first version');
-    check(inPlace(meta), 409, 'not_a_key', 'Only a key used in place is generated; a value is dealt');
+    check(meta.owner === account, 'owner_only', 'Only the owner starts generating the key');
+    check(meta.status === 'draft' && !meta.generating, 'not_draft', 'The key is generated once, before the first version');
+    check(inPlace(meta), 'not_a_key', 'Only a key used in place is generated; a value is dealt');
     checkProcedureFor(meta, procedure, people);
-    check(!keptByWitness(procedure), 409, 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
+    check(!keptByWitness(procedure), 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
     const receiving = receivingKeys(peopleKeys, null, this.context.now(), meta.key_announced);
     const keys = { vault: { key_id: this.context.vault.key_id, public_key: this.context.vault.public_key }, people: receiving, witnesses: {}, anchors: {} };
     meta.generating = { procedure, keys, people: people(procedure), contributed: [], started_at: new Date(this.context.now()).toISOString(), ...(needsSeals(meta, procedure) ? { place_seals: checkSeals(placeSeals) } : {}) };
@@ -98,17 +98,17 @@ export const inPlaceMethods = {
     const meta = await this.meta();
     const me = actorOf(this, meta, account);
     const g = meta.generating;
-    check(g, 409, 'not_generating', 'The key is not being generated');
-    check(g.people.includes(me) && !g.contributed.includes(me), 409, 'not_needed', 'Your part is not needed');
+    check(g, 'not_generating', 'The key is not being generated');
+    check(g.people.includes(me) && !g.contributed.includes(me), 'not_needed', 'Your part is not needed');
     const group = groupOf(meta);
-    check(part?.from === `gen:${me}` && checkGenerated({ procedure: g.procedure, part, group }), 400, 'bad_part', 'The part must be one consistent dealing over the procedure, from you');
-    check(Array.isArray(part.shares) && part.shares.every((s) => typeof s.wrapped === 'string' && /^[0-9a-f]{1,511}$/.test(s.wrapped)), 400, 'bad_part', 'shares must hold wrapped parts in hex');
+    check(part?.from === `gen:${me}` && checkGenerated({ procedure: g.procedure, part, group }), 'bad_part', 'The part must be one consistent dealing over the procedure, from you');
+    check(Array.isArray(part.shares) && part.shares.every((s) => typeof s.wrapped === 'string' && /^[0-9a-f]{1,511}$/.test(s.wrapped)), 'bad_part', 'shares must hold wrapped parts in hex');
     const expected = expectedShares(g.procedure, g.keys).sort().join('|');
-    check(part.shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`).sort().join('|') === expected, 400, 'bad_part', 'The part must be wrapped to the keys the generation lists');
+    check(part.shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`).sort().join('|') === expected, 'bad_part', 'The part must be wrapped to the keys the generation lists');
     // The vault checks its own piece now, so a bad part cannot make the key unusable later.
     const theirs = part.shares.find((s) => s.holder === 'vault');
     const value = openShare(keyFor(this.context.vault, theirs), { ...theirs, parts: [{ from: part.from, weight: '1', wrapped: theirs.wrapped }] }, { secret: meta.id, version: 1, order: GROUPS[group].ORDER });
-    check(verifyShare(commitmentsFromJson(part.commitments, GROUPS[group]), theirs.path, value), 400, 'bad_part', "The vault's piece does not match the part's commitments");
+    check(verifyShare(commitmentsFromJson(part.commitments, GROUPS[group]), theirs.path, value), 'bad_part', "The vault's piece does not match the part's commitments");
     const clean = { from: part.from, commitments: part.commitments, shares: part.shares.map(({ path, holder, key, key_id, wrapped }) => ({ path, holder, key, key_id, wrapped })) };
     await this.storage.put(`g:${me}`, clean);
     g.contributed.push(me);
@@ -126,7 +126,7 @@ export const inPlaceMethods = {
     for (const p of g.people) parts.push(await this.storage.get(`g:${p}`));
     const combined = combineGenerated({ parts, group });
     const checks = commitmentsFromJson(combined.commitments, GROUPS[group]);
-    check(verifyDealing(effectiveTree(g.procedure), checks), 500, 'bad_generation', 'The parts do not combine');
+    check(verifyDealing(effectiveTree(g.procedure), checks), 'bad_generation', 'The parts do not combine');
     // The vault keeps its own summed share as one, like any other version.
     const shares = combined.shares.map((s) => {
       if (s.holder !== 'vault') return s;
@@ -146,26 +146,26 @@ export const inPlaceMethods = {
 
   /** Checks and records a signing statement (round one or two) from one holder. */
   signStatement(meta, r, version, payload) {
-    check(r.request.kind === 'sign', 409, 'not_signing', 'Only a sign request takes signing statements');
+    check(r.request.kind === 'sign', 'not_signing', 'Only a sign request takes signing statements');
     const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
     const entries = Object.entries(payload.typ === 'notjustme-sign-commit/1' ? payload.commitments : payload.shares || {});
-    check(entries.length >= 1 && entries.length <= 16 && entries.every(([path]) => mine.has(path)), 403, 'not_your_share', 'You can sign only with your own shares');
+    check(entries.length >= 1 && entries.length <= 16 && entries.every(([path]) => mine.has(path)), 'not_your_share', 'You can sign only with your own shares');
     if (payload.typ === 'notjustme-sign-commit/1') {
-      check(!r.signing, 409, 'session_fixed', 'The signing session is already fixed');
+      check(!r.signing, 'session_fixed', 'The signing session is already fixed');
       for (const [path, c] of entries) {
-        check(SCALAR.test(c?.hiding) && SCALAR.test(c?.binding) && HEX.test(c?.sealed || '') && c.sealed.length <= 512 && typeof c.key_id === 'string', 400, 'bad_commitment', 'A commitment is {hiding, binding, sealed, key_id} in hex');
+        check(SCALAR.test(c?.hiding) && SCALAR.test(c?.binding) && HEX.test(c?.sealed || '') && c.sealed.length <= 512 && typeof c.key_id === 'string', 'bad_commitment', 'A commitment is {hiding, binding, sealed, key_id} in hex');
         (r.sign_commits ||= {})[path] = { holder: payload.holder, hiding: c.hiding, binding: c.binding, sealed: c.sealed, key_id: c.key_id };
       }
       return;
     }
-    check(r.signing && payload.session === r.signing.id, 409, 'no_session', 'This is not the current signing session');
+    check(r.signing && payload.session === r.signing.id, 'no_session', 'This is not the current signing session');
     const pkg = sessionPackage(r.signing, version.commitments);
     const list = listFromJson(r.signing.list);
     const message = hexToBytes(r.request.target);
     for (const [path, share] of entries) {
       const member = r.signing.members.find((m) => m.path === path);
-      check(member && SCALAR.test(share), 400, 'bad_signature_share', `${path} is not in the session`);
-      check(verifySigShare(pkg, list, message, member.identifier, hexToBytes(share)), 400, 'bad_signature_share', `The signature share for ${path} does not check out`);
+      check(member && SCALAR.test(share), 'bad_signature_share', `${path} is not in the session`);
+      check(verifySigShare(pkg, list, message, member.identifier, hexToBytes(share)), 'bad_signature_share', `The signature share for ${path} does not check out`);
       r.signing.shares[member.identifier] = share;
       // Nonces are single-use: the vault never hands them out again (spec/inplace.md §3).
       if (r.sign_commits?.[path]) delete r.sign_commits[path].sealed;
@@ -204,7 +204,7 @@ export const inPlaceMethods = {
     if (Object.keys(r.signing.shares).length < r.signing.members.length) return;
     const shares = Object.fromEntries(Object.entries(r.signing.shares).map(([id, hex]) => [id, hexToBytes(hex)]));
     const signature = aggregate(sessionPackage(r.signing, version.commitments), listFromJson(r.signing.list), message, shares);
-    check(ed25519.verify(signature, message, hexToBytes(version.commitments.r[0])), 500, 'bad_signature', 'The signature does not verify');
+    check(ed25519.verify(signature, message, hexToBytes(version.commitments.r[0])), 'bad_signature', 'The signature does not verify');
     r.signature = bytesToHex(signature);
     r.released_at = new Date(this.context.now()).toISOString();
     meta.uses.push({ at: r.released_at, digest });
@@ -223,11 +223,11 @@ export const inPlaceMethods = {
   async addDocument(account, { id, name, size, key }, paidUntil) {
     const meta = await this.meta();
     const me = actorOf(this, meta, account);
-    check(meta.type === 'decryption-key' && meta.status === 'active', 409, 'not_a_document_key', 'Documents are kept under an active decryption key');
-    check(DOC_ID.test(id || '') && !(await this.storage.get(`d:${id}`)), 400, 'bad_document', 'A document id is doc_ and 16 hex digits, and new');
-    check(typeof name === 'string' && name.trim() && name.length <= 200, 400, 'bad_document', 'A name is 1–200 characters');
-    check(Number.isSafeInteger(size) && size > 0 && size <= MAX_DOCUMENT_BYTES, 400, 'bad_document', `A document is at most ${MAX_DOCUMENT_BYTES} bytes`);
-    check(/^0[23][0-9a-f]{64}$/.test(key?.e) && /^[0-9a-f]{24}$/.test(key.iv) && /^[0-9a-f]{64,128}$/.test(key.ct), 400, 'bad_document', 'key is the content key encrypted to the public key: {e, iv, ct}');
+    check(meta.type === 'decryption-key' && meta.status === 'active', 'not_a_document_key', 'Documents are kept under an active decryption key');
+    check(DOC_ID.test(id || '') && !(await this.storage.get(`d:${id}`)), 'bad_document', 'A document id is doc_ and 16 hex digits, and new');
+    check(typeof name === 'string' && name.trim() && name.length <= 200, 'bad_document', 'A name is 1–200 characters');
+    check(Number.isSafeInteger(size) && size > 0 && size <= MAX_DOCUMENT_BYTES, 'bad_document', `A document is at most ${MAX_DOCUMENT_BYTES} bytes`);
+    check(/^0[23][0-9a-f]{64}$/.test(key?.e) && /^[0-9a-f]{24}$/.test(key.iv) && /^[0-9a-f]{64,128}$/.test(key.ct), 'bad_document', 'key is the content key encrypted to the public key: {e, iv, ct}');
     const doc = { id, name: name.trim(), size, key: { e: key.e, iv: key.iv, ct: key.ct }, added_by: me, added_at: new Date(this.context.now()).toISOString() };
     await this.storage.put(`d:${id}`, { ...doc, payer: account, ...(paidUntil ? { paid_until: paidUntil } : {}) });
     await this.log(meta, 'document.added', { id, name: doc.name, size, by: me });
@@ -248,7 +248,7 @@ export const inPlaceMethods = {
     const meta = await this.meta();
     this.personOf(meta, account);
     const doc = await this.storage.get(`d:${id}`);
-    check(doc && !doc.deleted_at, 404, 'no_document', 'No such document');
+    check(doc && !doc.deleted_at, 'no_document', 'No such document');
     return shown(doc);
   },
 };

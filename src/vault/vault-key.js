@@ -6,7 +6,7 @@
 import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { VaultError } from './errors.js';
+import { apiError } from './errors.js';
 
 const cache = new Map();
 const HEX = /^[0-9a-f]{64}$/;
@@ -29,10 +29,10 @@ function pair(hex) {
  */
 export function vaultKey(env) {
   const hex = env.VAULT_HPKE_SECRET;
-  if (typeof hex !== 'string' || !HEX.test(hex)) throw new VaultError(503, 'not_configured', 'The vault key is not configured');
+  if (typeof hex !== 'string' || !HEX.test(hex)) throw apiError('not_configured', 'The vault key is not configured');
   const old = env.VAULT_HPKE_SECRET_PREVIOUS;
   if (old === undefined || old === '') return pair(hex);
-  if (typeof old !== 'string' || !HEX.test(old) || old === hex) throw new VaultError(503, 'not_configured', 'The previous vault key is not valid');
+  if (typeof old !== 'string' || !HEX.test(old) || old === hex) throw apiError('not_configured', 'The previous vault key is not valid');
   return { ...pair(hex), previous: pair(old) };
 }
 
@@ -45,5 +45,5 @@ export function vaultKey(env) {
 export function keyFor(vault, share) {
   if (share.key_id === vault.key_id) return vault.secretKey;
   if (vault.previous && share.key_id === vault.previous.key_id) return vault.previous.secretKey;
-  throw new VaultError(503, 'vault_key_missing', "The vault's share is wrapped to a key this deployment does not have");
+  throw apiError('vault_key_missing', "The vault's share is wrapped to a key this deployment does not have");
 }

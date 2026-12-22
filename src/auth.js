@@ -6,6 +6,7 @@
  */
 import { createVerifier, decodeJws, verifyStatement } from '../vendor/dba-verify/src/index.js';
 import { statementBytes } from '../packages/core/index.js';
+import { errorCode } from './vault/error-codes.js';
 
 /** Route access levels besides `public`: any signed-in device, or one of the audience's actions. */
 /**
@@ -72,20 +73,23 @@ export function verifierFor(env, options = {}) {
 export async function authorize(request, env, access, verifier, { secret, app = false } = {}) {
   const auth = await verifier.authenticateRequest(request);
   if (!auth.ok) return { ok: false, status: auth.status, code: auth.code, message: auth.message };
-  if (auth.kind !== 'device') return { ok: false, status: 401, code: 'device_credential_required' };
+  if (auth.kind !== 'device') return { ok: false, ...errorCode('device_credential_required') };
   const { namespace } = dbaSettings(env), resource = secret === undefined ? undefined : `secret:${secret}`;
   // K3: a credential limited to some secrets reaches only those secrets' routes, never account-wide ones.
   const scoped = scopedResources(auth.payload, namespace);
   if (scoped) {
-    if (!resource || !app) return { ok: false, status: 403, code: 'resource_not_granted', message: 'This device may only ask to use the secrets it was granted' };
+    if (!resource || !app) return { ok: false, ...errorCode('resource_not_granted'), message: 'This device may only ask to use the secrets it was granted' };
     if (!scoped.some((pattern) => pattern === resource || (pattern.endsWith('*') && resource.startsWith(pattern.slice(0, -1))))) {
-      return { ok: false, status: 403, code: 'resource_not_granted', message: 'This device may not use this secret' };
+      return { ok: false, ...errorCode('resource_not_granted'), message: 'This device may not use this secret' };
     }
   }
   if (access !== ACCESS.PERSON) {
     const action = `${namespace}:${access}`;
     const decision = verifier.decide(auth.payload, { action, ...(resource ? { resource } : {}) }, { request, proof: auth.proof, confirmation: auth.confirmation });
-    if (!decision.allow) return { ok: false, status: decision.status || 403, code: decision.code || 'forbidden', message: `This device may not ${access}`, reasons: decision.reasons };
+    if (!decision.allow) {
+      const fallback = errorCode('forbidden');
+      return { ok: false, status: decision.status || fallback.status, code: decision.code || fallback.code, message: `This device may not ${access}`, reasons: decision.reasons };
+    }
   }
   return { ok: true, scoped: Boolean(scoped), account: auth.payload.acct, device: auth.payload.sub, proof: auth.proof, credential: auth.credential, statement: request.headers.get(STATEMENT_HEADER) };
 }

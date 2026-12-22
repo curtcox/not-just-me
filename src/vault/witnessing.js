@@ -20,11 +20,11 @@ export const custodianAccounts = (meta) => Object.fromEntries(Object.entries(met
  */
 export function versionEvidence({ meta, version, procedure, fingerprint, statement, by, auth, audience, now }) {
   if (!statement && !procedure.time) return null;
-  check(statement, 400, 'version_not_signed', 'A procedure with a time witness needs a signed version statement (spec/witness.md §1)');
+  check(statement, 'version_not_signed', 'A procedure with a time witness needs a signed version statement (spec/witness.md §1)');
   const doc = versionDocument({ secret: meta.id, version, procedure, custodians: custodianAccounts(meta), fingerprint });
   const ok = checkStatement(statement, { digest: digestOf(doc), audience, now });
-  check(ok.ok && statement.typ === 'notjustme-version/1', 400, 'bad_statement', `The version statement does not check out: ${ok.reason || 'wrong type'}`);
-  check(statement.person === by && statement.device === auth?.device, 403, 'not_you', 'The version statement must be your own, from this device');
+  check(ok.ok && statement.typ === 'notjustme-version/1', 'bad_statement', `The version statement does not check out: ${ok.reason || 'wrong type'}`);
+  check(statement.person === by && statement.device === auth?.device, 'not_you', 'The version statement must be your own, from this device');
   return { doc, evidence: { payload: statement, credential: auth.credential, statement: auth.statement } };
 }
 
@@ -38,14 +38,14 @@ export function versionEvidence({ meta, version, procedure, fingerprint, stateme
 export function applyReceipt(request, receipt, id, signKey) {
   const stamped = { ...request, opened_at: receipt.opened_at };
   const digest = requestDigest(stamped);
-  check(Number.isSafeInteger(receipt.opened_at) && receipt.digest === digest && witnessVerify(receiptPayload({ witness: id, digest, opened_at: receipt.opened_at }), receipt.signature, signKey), 503, 'witness_unavailable', 'The time witness sent a receipt that does not check out');
+  check(Number.isSafeInteger(receipt.opened_at) && receipt.digest === digest && witnessVerify(receiptPayload({ witness: id, digest, opened_at: receipt.opened_at }), receipt.signature, signKey), 'witness_unavailable', 'The time witness sent a receipt that does not check out');
   return stamped;
 }
 
 /** Checks the witness's signed release of its share. */
 export function checkWitnessRelease(out, { id, digest, path, signKey, drill }) {
   const payload = witnessReleasePayload({ witness: id, digest, path, wrapped: out?.wrapped ?? null });
-  check(witnessVerify(payload, out?.signature || '', signKey) && (drill || typeof out.wrapped === 'string'), 503, 'witness_unavailable', 'The time witness sent a release that does not check out');
+  check(witnessVerify(payload, out?.signature || '', signKey) && (drill || typeof out.wrapped === 'string'), 'witness_unavailable', 'The time witness sent a release that does not check out');
   return payload;
 }
 

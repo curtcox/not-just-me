@@ -5,7 +5,7 @@
  * settles with tally (src/vault/billing.js), so the count costs nothing per charge and is complete
  * about a week after a month ends.
  */
-import { check, VaultError } from './errors.js';
+import { apiError, check } from './errors.js';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** The price (pricing/costs.yaml) each kind of ledger entry is for. */
@@ -68,9 +68,9 @@ export const USAGE_HANDLERS = {
   // For the operator only: OPERATOR_TOKEN is a Worker secret, and without it the route does not exist.
   'operator-usage': async ({ query, headers, deps, env }) => {
     const token = env.OPERATOR_TOKEN;
-    if (typeof token !== 'string' || token.length < 32 || !deps.usage || !same(headers.get('x-operator-token') || '', token)) throw new VaultError(404, 'not_found', 'Not found');
+    if (typeof token !== 'string' || token.length < 32 || !deps.usage || !same(headers.get('x-operator-token') || '', token)) throw apiError('not_found', 'Not found');
     const month = query.get('month') || '';
-    check(MONTH.test(month), 400, 'bad_month', 'month is YYYY-MM');
+    check(MONTH.test(month), 'bad_month', 'month is YYYY-MM');
     return deps.usage().month(month);
   },
 };

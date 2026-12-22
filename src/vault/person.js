@@ -35,7 +35,7 @@ export class PersonRecord {
   }
 
   async setName(account, name) {
-    check(typeof name === 'string' && name.trim().length >= 1 && name.length <= 80, 400, 'bad_name', 'A name is 1–80 characters');
+    check(typeof name === 'string' && name.trim().length >= 1 && name.length <= 80, 'bad_name', 'A name is 1–80 characters');
     const p = await this.profile(account);
     p.name = name.trim();
     await this.storage.put('profile', p);
@@ -54,15 +54,15 @@ export class PersonRecord {
    * @param {number} now ms
    */
   async addKey(account, device, { public_key, label, backup_eligible, backup_state, credential_id, hardware, checked }, now) {
-    check(typeof public_key === 'string' && HEX_POINT.test(public_key), 400, 'bad_key', 'public_key must be an uncompressed P-256 point in hex');
-    check(typeof label === 'string' && LABEL.test(label), 400, 'bad_label', 'label must be a lowercase id such as "phone"');
-    check(credential_id === undefined || (typeof credential_id === 'string' && /^[A-Za-z0-9_-]{16,1400}$/.test(credential_id)), 400, 'bad_credential_id', 'credential_id must be base64url');
-    check(hardware === undefined || HARDWARE.includes(hardware), 400, 'bad_hardware', `hardware must be one of ${HARDWARE.join(', ')}`);
-    check(hardware === undefined || (!backup_eligible && !backup_state), 400, 'bad_hardware', 'A hardware key cannot be backed up');
+    check(typeof public_key === 'string' && HEX_POINT.test(public_key), 'bad_key', 'public_key must be an uncompressed P-256 point in hex');
+    check(typeof label === 'string' && LABEL.test(label), 'bad_label', 'label must be a lowercase id such as "phone"');
+    check(credential_id === undefined || (typeof credential_id === 'string' && /^[A-Za-z0-9_-]{16,1400}$/.test(credential_id)), 'bad_credential_id', 'credential_id must be base64url');
+    check(hardware === undefined || HARDWARE.includes(hardware), 'bad_hardware', `hardware must be one of ${HARDWARE.join(', ')}`);
+    check(hardware === undefined || (!backup_eligible && !backup_state), 'bad_hardware', 'A hardware key cannot be backed up');
     const p = await this.profile(account);
-    check(p.keys.length < MAX_KEYS, 409, 'too_many_keys', `At most ${MAX_KEYS} keys`);
-    check(!p.keys.some((k) => k.public_key === public_key), 409, 'key_exists', 'That key is already registered');
-    check(!p.keys.some((k) => k.label === label), 409, 'label_exists', `A key labelled ${label} is already registered`);
+    check(p.keys.length < MAX_KEYS, 'too_many_keys', `At most ${MAX_KEYS} keys`);
+    check(!p.keys.some((k) => k.public_key === public_key), 'key_exists', 'That key is already registered');
+    check(!p.keys.some((k) => k.label === label), 'label_exists', `A key labelled ${label} is already registered`);
     // An attested key's hardware is what its attestation says; otherwise it is the app's claim.
     const proof = !hardware ? {} : checked?.attested ? { hardware: checked.hardware, attested: checked.attested } : { hardware, attested: false, ...(checked ? { attestation_problem: checked.attestation_problem } : {}) };
     const key = { key_id: `key_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`, label, public_key, credential_id: credential_id || null, device, backup_eligible: !!backup_eligible, backup_state: !!backup_state, ...proof, created_at: new Date(now).toISOString() };
@@ -81,7 +81,7 @@ export class PersonRecord {
   async disableKey(account, keyId, now) {
     const p = await this.profile(account);
     const key = p.keys.find((k) => k.key_id === keyId);
-    check(key, 404, 'unknown_key', 'No such key');
+    check(key, 'unknown_key', 'No such key');
     key.disabled_at ||= new Date(now).toISOString();
     await this.storage.put('profile', p);
     return key;
@@ -97,7 +97,7 @@ export class PersonRecord {
     const p = await this.profile(account);
     p.subscriptions ||= [];
     p.subscriptions = p.subscriptions.filter((s) => s.endpoint !== subscription.endpoint);
-    check(p.subscriptions.length < MAX_SUBSCRIPTIONS, 409, 'too_many_subscriptions', `At most ${MAX_SUBSCRIPTIONS} browsers get notices; remove one first`);
+    check(p.subscriptions.length < MAX_SUBSCRIPTIONS, 'too_many_subscriptions', `At most ${MAX_SUBSCRIPTIONS} browsers get notices; remove one first`);
     const entry = { id: `sub_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`, ...subscription, device };
     p.subscriptions.push(entry);
     await this.storage.put('profile', p);
@@ -112,7 +112,7 @@ export class PersonRecord {
    */
   async erase() {
     const { settled } = await this.settle(Date.now(), { all: true });
-    check(settled, 503, 'ledger_unavailable', 'Your last charges could not be settled yet. Nothing was erased; try again shortly.');
+    check(settled, 'ledger_unavailable', 'Your last charges could not be settled yet. Nothing was erased; try again shortly.');
     await this.storage.deleteAlarm();
     for (const key of (await this.storage.list()).keys()) await this.storage.delete(key);
     return { erased: true };

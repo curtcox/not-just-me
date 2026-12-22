@@ -8,6 +8,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { dbaSettings } from '../auth.js';
 import { renewAll } from './billing.js';
 import { VaultError } from './errors.js';
+import { errorCode } from './error-codes.js';
 import { PersonRecord } from './person.js';
 import { ReminderRecord } from './reminders.js';
 import { SecretRecord } from './secret.js';
@@ -19,7 +20,7 @@ import { vaultKey } from './vault-key.js';
 import { witnessClient } from './witness-client.js';
 
 async function envelope(record, method, args) {
-  if (typeof record[method] !== 'function' || method.startsWith('_') || method === 'constructor') return { ok: false, status: 500, code: 'no_method', message: method };
+  if (typeof record[method] !== 'function' || method.startsWith('_') || method === 'constructor') return { ok: false, ...errorCode('no_method'), message: method };
   try {
     return { ok: true, value: await record[method](...args) };
   } catch (error) {
