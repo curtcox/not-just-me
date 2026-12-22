@@ -192,7 +192,7 @@ the build refuses the next instance rather than relying on review.
   Shared fixed-duration units across the vault, witness, browser and tooling. Vitest 409, Playwright 30, Python 4, lint and vector checks passed.
 - [ ] List the API's error codes in one table with their statuses; check() takes a listed code, a test fails on an unlisted one, and docs or the API publish the list for clients ^error-codes who:claude needs:js
   About 207 check(..., status, 'code', ...) sites with free-string codes
-- [ ] Give packages/core one public entry point; src/ imports core through it instead of ../../packages/core/src/ paths ^core-entry who:claude needs:js
+- [/] Give packages/core one public entry point; src/ imports core through it instead of ../../packages/core/src/ paths ^core-entry who:claude needs:js
 - [ ] Identify tools that would have flagged these problems: duplicate code (jscpd), magic numbers (ESLint no-magic-numbers), import boundaries (no-restricted-imports, dependency-cruiser, eslint-plugin-boundaries), complexity (ESLint complexity, max-depth, max-statements), unused exports (knip) and JSDoc type checking (tsc --checkJs). Measure each on the tree and recommend which to adopt, with thresholds ^arch-tools-survey who:claude needs:js,docs
   Write the findings in todo/ and add a task for each tool chosen; record any new owner decision in status/decisions.md
 - [ ] Add the chosen checks to npm run lint and CI, with a baseline that may only shrink, as check-file-sizes does, so existing findings are listed and new ones fail ^arch-tools-ci who:claude needs:js after:arch-tools-survey
