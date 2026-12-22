@@ -121,12 +121,43 @@ function auditVectors() {
 function changeVectors() {
   const two = P({ all: people('me', 'wife') });
   const three = P({ all: people('me', 'wife', 'brother') });
+  const timed = P(two.require, { time: WEEKDAYS });
+  const withTime = (fields) => P(two.require, { time: { ...WEEKDAYS, ...fields } });
+  const anchored = { strength: 'witnessed', anchor: 'house', who: 'requester' };
+  const withPlace = (place) => P(two.require, { place });
+  const weak = { strength: 'weak', who: 'requester', weak: { radius_m: 100, cells: ['a'.repeat(32)] } };
+  const limited = P(two.require, { rate: { max: 1, per_days: 30 } });
+  const liveness = { person: 'me', after_days: 30 };
+  const watched = P(two.require, { liveness });
   const cases = [
     ['add an approver', two, three],
     ['remove an approver', three, two],
     ['lower a threshold', P({ threshold: 3, of: people('a', 'b', 'c') }), P({ threshold: 2, of: people('a', 'b', 'c') })],
-    ['narrow a window', P(two.require, { time: WEEKDAYS }), P(two.require, { time: { ...WEEKDAYS, windows: [{ days: ['mon'], from: '10:00', to: '12:00' }] } })],
+    ['require a specific factor', two, P({ all: [{ person: 'me', factors: { authenticator: 'phone' } }, { person: 'wife' }] })],
+    ['narrow a window', timed, withTime({ windows: [{ days: ['mon'], from: '10:00', to: '12:00' }] })],
+    ['remove a time condition', timed, two],
+    ['replace the time witness', timed, withTime({ witness: 'other-clock' })],
+    ['change the time zone', timed, withTime({ tz: 'America/New_York' })],
+    ['close an additional date', timed, withTime({ exceptions: [{ date: '2026-12-25', closed: true }] })],
+    ['stop checking approval times', timed, withTime({ applies_to: 'release' })],
+    ['add an earliest use', timed, withTime({ not_before: '2027-01-01T00:00:00Z' })],
+    ['extend the validity period', withTime({ not_after: '2027-01-01T00:00:00Z' }), withTime({ not_after: '2027-02-01T00:00:00Z' })],
+    ['require a place', two, withPlace(anchored)],
+    ['require everyone to be present', withPlace(anchored), withPlace({ ...anchored, who: 'everyone' })],
+    ['replace the anchor', withPlace(anchored), withPlace({ ...anchored, anchor: 'other-house' })],
+    ['replace the anchor with weak location evidence', withPlace(anchored), withPlace(weak)],
+    ['accept a less precise phone location', withPlace(weak), withPlace({ ...weak, weak: { ...weak.weak, radius_m: 200 } })],
     ['shorten a wait', P(two.require, { wait: { min_seconds: DAY_SECONDS } }), P(two.require, { wait: { min_seconds: HOUR_SECONDS } })],
+    ['take away wait vetoes', two, P(two.require, { wait: { veto: 'none' } })],
+    ['remove the rate limit', limited, two],
+    ['allow more uses per interval', limited, P(two.require, { rate: { max: 2, per_days: 30 } })],
+    ['shorten the rate interval', limited, P(two.require, { rate: { max: 1, per_days: 7 } })],
+    ['change who must check in', watched, P(two.require, { liveness: { ...liveness, person: 'wife' } })],
+    ['fire the dead man’s switch sooner', watched, P(two.require, { liveness: { ...liveness, after_days: 10 } })],
+    ['make the purpose optional', two, P(two.require, { purpose: 'optional' })],
+    ['allow requester approval', two, P(two.require, { self_approval: true })],
+    ['unchanged procedure', two, two],
+    ['rename the procedure id', two, { ...two, id: 'new-id' }],
     ['relabel', two, { ...two, label: 'Everyday' }],
   ];
   return cases.map(([name, before, after]) => {

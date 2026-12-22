@@ -97,32 +97,78 @@ function allowedMinutes(time) {
   return minutes;
 }
 
+function orderedRule(value, weaker, stronger) {
+  return (before, after, change) => {
+    const a = value(before);
+    const b = value(after);
+    if (b < a) change.weaken(weaker);
+    if (b > a) change.strengthen(stronger);
+  };
+}
+
+function applyRules(rules, before, after, change) {
+  for (const compare of Object.values(rules)) if (compare) compare(before, after, change);
+}
+
+const TIME_RULES = {
+  witness: (a, b, change) => {
+    if (a.witness !== b.witness) change.weaken(`the time witness changes from ${a.witness} to ${b.witness}`);
+  },
+  tz: (a, b, change) => {
+    if (a.tz !== b.tz) change.weaken(`the time zone changes from ${a.tz} to ${b.tz}`);
+  },
+  windows: (a, b, change) => {
+    const ma = allowedMinutes(a);
+    const mb = allowedMinutes(b);
+    if (mb.some((v, i) => v && !ma[i])) change.weaken('the time windows allow new times');
+    if (ma.some((v, i) => v && !mb[i])) change.strengthen('the time windows are narrower');
+  },
+  exceptions: (a, b, change) => {
+    const ea = new Set((a.exceptions || []).map((e) => e.date));
+    const eb = new Set((b.exceptions || []).map((e) => e.date));
+    if ([...ea].some((d) => !eb.has(d))) change.weaken('closed dates were removed');
+    if ([...eb].some((d) => !ea.has(d))) change.strengthen('closed dates were added');
+  },
+  applies_to: orderedRule((t) => t.applies_to === 'release' ? 0 : 1,
+    'the windows no longer apply to each approval', 'the windows now apply to each approval'),
+  not_before: orderedRule((t) => t.not_before ? Date.parse(t.not_before) : -Infinity,
+    'not_before is earlier or removed', 'not_before is later'),
+  not_after: orderedRule((t) => t.not_after ? -Date.parse(t.not_after) : -Infinity,
+    'not_after is later or removed', 'not_after is earlier'),
+};
+
 function compareTime(before, after, change) {
   const a = before.time;
   const b = after.time;
   if (!a && !b) return;
   if (!a) return change.strengthen('a time condition was added');
   if (!b) return change.weaken('the time condition was removed');
-  if (a.witness !== b.witness) change.weaken(`the time witness changes from ${a.witness} to ${b.witness}`);
-  if (a.tz !== b.tz) change.weaken(`the time zone changes from ${a.tz} to ${b.tz}`);
-  const ma = allowedMinutes(a);
-  const mb = allowedMinutes(b);
-  if (mb.some((v, i) => v && !ma[i])) change.weaken('the time windows allow new times');
-  if (ma.some((v, i) => v && !mb[i])) change.strengthen('the time windows are narrower');
-  const ea = new Set((a.exceptions || []).map((e) => e.date));
-  const eb = new Set((b.exceptions || []).map((e) => e.date));
-  if ([...ea].some((d) => !eb.has(d))) change.weaken('closed dates were removed');
-  if ([...eb].some((d) => !ea.has(d))) change.strengthen('closed dates were added');
-  const scope = (t) => (t.applies_to === 'release' ? 0 : 1);
-  if (scope(b) < scope(a)) change.weaken('the windows no longer apply to each approval');
-  if (scope(b) > scope(a)) change.strengthen('the windows now apply to each approval');
-  const nb = (t) => (t.not_before ? Date.parse(t.not_before) : -Infinity);
-  const na = (t) => (t.not_after ? Date.parse(t.not_after) : Infinity);
-  if (nb(b) < nb(a)) change.weaken('not_before is earlier or removed');
-  if (nb(b) > nb(a)) change.strengthen('not_before is later');
-  if (na(b) > na(a)) change.weaken('not_after is later or removed');
-  if (na(b) < na(a)) change.strengthen('not_after is earlier');
+  applyRules(TIME_RULES, a, b, change);
 }
+
+const PLACE_RULES = {
+  who: (a, b, change) => {
+    if (a.who === b.who) return;
+    if (b.who === 'everyone') change.strengthen('everyone must now be together at the place');
+    else change.weaken(`who must be at the place changes from ${a.who} to ${b.who}`);
+  },
+  strength: orderedRule((p) => p.strength === 'witnessed' ? 1 : 0,
+    'the place is no longer witnessed by an anchor', 'the place is now witnessed by an anchor'),
+  anchor: (a, b, change) => {
+    if (a.strength === 'witnessed' && b.strength === 'witnessed' && a.anchor !== b.anchor) {
+      change.weaken(`the place anchor changes from ${a.anchor} to ${b.anchor}`);
+    }
+  },
+  weak: (a, b, change) => {
+    if (a.strength !== 'weak' || b.strength !== 'weak') return;
+    // A change on the same grid is no wider exactly when its cells are among the old cells.
+    const old = new Set(a.weak.cells);
+    if (b.weak.cells.some((c) => !old.has(c))) change.weaken('the place area allows new locations');
+    else if (b.weak.cells.length < a.weak.cells.length) change.strengthen('the place area is smaller');
+    if (b.weak.radius_m > a.weak.radius_m) change.weaken('a blurrier phone location is accepted');
+    if (b.weak.radius_m < a.weak.radius_m) change.strengthen('a phone location must be more precise');
+  },
+};
 
 function comparePlace(before, after, change) {
   const a = before.place;
@@ -130,62 +176,63 @@ function comparePlace(before, after, change) {
   if (!a && !b) return;
   if (!a) return change.strengthen('a place condition was added');
   if (!b) return change.weaken('the place condition was removed');
-  if (a.who !== b.who) {
-    if (b.who === 'everyone') change.strengthen('everyone must now be together at the place');
-    else change.weaken(`who must be at the place changes from ${a.who} to ${b.who}`);
-  }
-  if (a.strength !== b.strength) {
-    if (b.strength === 'witnessed') change.strengthen('the place is now witnessed by an anchor');
-    else change.weaken('the place is no longer witnessed by an anchor');
-    return;
-  }
-  if (a.strength === 'witnessed' && a.anchor !== b.anchor) change.weaken(`the place anchor changes from ${a.anchor} to ${b.anchor}`);
-  if (a.strength === 'weak') {
-    // Places are cells under a salt the vault does not hold (spec/procedure.md §3.1). A change that
-    // keeps the salt and grid names the same cells the same way, so the new area is no wider exactly
-    // when its cells are among the old ones. Cells under a new salt share no names, so they read as
-    // new locations: weakening, the safe direction.
-    const old = new Set(a.weak.cells);
-    if (b.weak.cells.some((c) => !old.has(c))) change.weaken('the place area allows new locations');
-    else if (b.weak.cells.length < a.weak.cells.length) change.strengthen('the place area is smaller');
-    if (b.weak.radius_m > a.weak.radius_m) change.weaken('a blurrier phone location is accepted');
-    if (b.weak.radius_m < a.weak.radius_m) change.strengthen('a phone location must be more precise');
-  }
+  applyRules(PLACE_RULES, a, b, change);
 }
 
-function compareRest(before, after, change) {
-  const wa = before.wait?.min_seconds || 0;
-  const wb = after.wait?.min_seconds || 0;
-  if (wb < wa) change.weaken('the minimum wait is shorter');
-  if (wb > wa) change.strengthen('the minimum wait is longer');
-  const veto = (p) => (p.wait?.veto === 'none' ? 0 : 1);
-  if (veto(after) < veto(before)) change.weaken('custodians can no longer veto during the wait');
-  if (veto(after) > veto(before)) change.strengthen('custodians can now veto during the wait');
-  const ra = before.rate;
-  const rb = after.rate;
-  if (ra && !rb) change.weaken('the rate limit was removed');
-  if (!ra && rb) change.strengthen('a rate limit was added');
-  if (ra && rb) {
-    if (rb.max > ra.max || rb.per_days < ra.per_days) change.weaken('the rate limit allows more uses');
-    if (rb.max < ra.max || rb.per_days > ra.per_days) change.strengthen('the rate limit allows fewer uses');
-  }
-  const la = before.liveness;
-  const lb = after.liveness;
-  if (la && !lb) change.weaken("the dead man's switch was removed");
-  if (!la && lb) change.strengthen("a dead man's switch was added");
-  if (la && lb) {
-    if (la.person !== lb.person) {
-      change.weaken("the dead man's switch watches someone else");
-      change.strengthen("the dead man's switch watches someone else");
-    } else if (lb.after_days < la.after_days) change.weaken("the dead man's switch fires sooner");
-    else if (lb.after_days > la.after_days) change.strengthen("the dead man's switch fires later");
-  }
-  const purpose = (p) => (p.purpose === 'optional' ? 0 : 1);
-  if (purpose(after) < purpose(before)) change.weaken('a purpose is no longer required');
-  if (purpose(after) > purpose(before)) change.strengthen('a purpose is now required');
-  if (!before.self_approval && after.self_approval) change.weaken("the requester's own approval now counts");
-  if (before.self_approval && !after.self_approval) change.strengthen("the requester's own approval no longer counts");
+const WAIT_RULES = {
+  min_seconds: orderedRule((w) => w?.min_seconds || 0, 'the minimum wait is shorter', 'the minimum wait is longer'),
+  veto: orderedRule((w) => w?.veto === 'none' ? 0 : 1,
+    'custodians can no longer veto during the wait', 'custodians can now veto during the wait'),
+};
+
+function compareRate(before, after, change) {
+  const a = before.rate;
+  const b = after.rate;
+  if (!a && !b) return;
+  if (!a) return change.strengthen('a rate limit was added');
+  if (!b) return change.weaken('the rate limit was removed');
+  if (b.max > a.max || b.per_days < a.per_days) change.weaken('the rate limit allows more uses');
+  if (b.max < a.max || b.per_days > a.per_days) change.strengthen('the rate limit allows fewer uses');
 }
+
+function compareLiveness(before, after, change) {
+  const a = before.liveness;
+  const b = after.liveness;
+  if (!a && !b) return;
+  if (!a) return change.strengthen("a dead man's switch was added");
+  if (!b) return change.weaken("the dead man's switch was removed");
+  if (a.person !== b.person) {
+    change.weaken("the dead man's switch watches someone else");
+    change.strengthen("the dead man's switch watches someone else");
+  } else if (b.after_days < a.after_days) change.weaken("the dead man's switch fires sooner");
+  else if (b.after_days > a.after_days) change.strengthen("the dead man's switch fires later");
+}
+
+function compareApprovers(before, after, change) {
+  const require = compareRequire(before, after);
+  if (require.weaker) change.weaken(require.exact ? 'new sets of people can satisfy the procedure' : 'the approvers changed in a way too large to compare exactly');
+  if (require.stronger) change.strengthen('some sets of people that satisfied the procedure no longer do');
+  compareFactors(before, after, change);
+}
+
+/** Change rules in reason display order. Format, id and label have no effect on approvals. */
+export const CHANGE_RULES = Object.freeze({
+  format: null,
+  id: null,
+  label: null,
+  require: compareApprovers,
+  time: compareTime,
+  place: comparePlace,
+  wait: (before, after, change) => applyRules(WAIT_RULES, before.wait, after.wait, change),
+  rate: compareRate,
+  liveness: compareLiveness,
+  purpose: orderedRule((p) => p.purpose === 'optional' ? 0 : 1, 'a purpose is no longer required', 'a purpose is now required'),
+  self_approval: orderedRule((p) => p.self_approval ? 0 : 1,
+    "the requester's own approval now counts", "the requester's own approval no longer counts"),
+});
+
+/** Nested condition rules. */
+export const CONDITION_CHANGE_RULES = Object.freeze({ time: TIME_RULES, place: PLACE_RULES, wait: WAIT_RULES });
 
 function people(procedure) {
   return [...new Set(leaves(effectiveTree(procedure)).map((l) => l.holder).filter((h) => h.startsWith('person:')).map((h) => h.slice(7)))];
@@ -201,13 +248,7 @@ export function classifyChange(before, after) {
   const strengthens = [];
   const weakens = [];
   const change = { strengthen: (reason) => strengthens.push(reason), weaken: (reason) => weakens.push(reason) };
-  const require = compareRequire(before, after);
-  if (require.weaker) change.weaken(require.exact ? 'new sets of people can satisfy the procedure' : 'the approvers changed in a way too large to compare exactly');
-  if (require.stronger) change.strengthen('some sets of people that satisfied the procedure no longer do');
-  compareFactors(before, after, change);
-  compareTime(before, after, change);
-  comparePlace(before, after, change);
-  compareRest(before, after, change);
+  applyRules(CHANGE_RULES, before, after, change);
   const oldPeople = people(before);
   const newPeople = people(after);
   const removed = oldPeople.filter((p) => !newPeople.includes(p));

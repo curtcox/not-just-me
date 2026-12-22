@@ -123,6 +123,43 @@
       "added_people": []
     },
     {
+      "name": "require a specific factor",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me",
+              "factors": {
+                "authenticator": "phone"
+              }
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "class": "strengthening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
       "name": "narrow a window",
       "before": {
         "format": "notjustme-procedure/1",
@@ -187,6 +224,705 @@
       "added_people": []
     },
     {
+      "name": "remove a time condition",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "replace the time witness",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "other-clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "change the time zone",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/New_York",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "close an additional date",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ],
+          "exceptions": [
+            {
+              "date": "2026-12-25",
+              "closed": true
+            }
+          ]
+        }
+      },
+      "class": "strengthening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "stop checking approval times",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ],
+          "applies_to": "release"
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "add an earliest use",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ],
+          "not_before": "2027-01-01T00:00:00Z"
+        }
+      },
+      "class": "strengthening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "extend the validity period",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ],
+          "not_after": "2027-01-01T00:00:00Z"
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "time": {
+          "witness": "clock",
+          "tz": "America/Chicago",
+          "windows": [
+            {
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ],
+          "not_after": "2027-02-01T00:00:00Z"
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "require a place",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "class": "strengthening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "require everyone to be present",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "house",
+          "who": "everyone"
+        }
+      },
+      "class": "strengthening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "replace the anchor",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "other-house",
+          "who": "requester"
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "replace the anchor with weak location evidence",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "weak",
+          "who": "requester",
+          "weak": {
+            "radius_m": 100,
+            "cells": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "accept a less precise phone location",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "weak",
+          "who": "requester",
+          "weak": {
+            "radius_m": 100,
+            "cells": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "weak",
+          "who": "requester",
+          "weak": {
+            "radius_m": 200,
+            "cells": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
       "name": "shorten a wait",
       "before": {
         "format": "notjustme-procedure/1",
@@ -223,6 +959,387 @@
         }
       },
       "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "take away wait vetoes",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "wait": {
+          "veto": "none"
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "remove the rate limit",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "rate": {
+          "max": 1,
+          "per_days": 30
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "allow more uses per interval",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "rate": {
+          "max": 1,
+          "per_days": 30
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "rate": {
+          "max": 2,
+          "per_days": 30
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "shorten the rate interval",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "rate": {
+          "max": 1,
+          "per_days": 30
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "rate": {
+          "max": 1,
+          "per_days": 7
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "change who must check in",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "liveness": {
+          "person": "me",
+          "after_days": 30
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "liveness": {
+          "person": "wife",
+          "after_days": 30
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "fire the dead man’s switch sooner",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "liveness": {
+          "person": "me",
+          "after_days": 30
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "liveness": {
+          "person": "me",
+          "after_days": 10
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "make the purpose optional",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "purpose": "optional"
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "allow requester approval",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "self_approval": true
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "unchanged procedure",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "class": "neutral",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "rename the procedure id",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "new-id",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        }
+      },
+      "class": "neutral",
       "removed_people": [],
       "added_people": []
     },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { changeRules, classifyChange, requiredWaitDays } from './changes.js';
+import { CHANGE_RULES, CONDITION_CHANGE_RULES, changeRules, classifyChange, requiredWaitDays } from './changes.js';
 import { validateProcedure } from './procedure.js';
+import { PROCEDURE_SCHEMA } from './procedure-schema.js';
 import { placeDefinition, weakPlace } from './place.js';
 
 const people = (...ids) => ids.map((person) => ({ person }));
@@ -11,6 +12,15 @@ const p = (require, extra = {}) => {
 };
 const cls = (a, b) => classifyChange(a, b).class;
 const week = (from, to, days = ['mon', 'tue', 'wed', 'thu', 'fri']) => ({ witness: 'clock', tz: 'America/Chicago', windows: [{ days, from, to }] });
+
+it('classifies every member declared in the procedure schema', () => {
+  expect(Object.keys(CHANGE_RULES).sort()).toEqual(Object.keys(PROCEDURE_SCHEMA).sort());
+  const conditions = Object.entries(PROCEDURE_SCHEMA).filter(([, field]) => field.members);
+  expect(Object.keys(CONDITION_CHANGE_RULES).sort()).toEqual(conditions.map(([key]) => key).sort());
+  for (const [key, { members }] of conditions) {
+    expect(Object.keys(CONDITION_CHANGE_RULES[key]).sort()).toEqual(Object.keys(members).sort());
+  }
+});
 
 describe('classifyChange: people', () => {
   const three = p({ all: people('me', 'wife', 'brother') });
