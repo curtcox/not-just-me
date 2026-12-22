@@ -3,6 +3,7 @@
  * procedure version it was opened under, the statements the vault accepted for it and the time, so
  * the vault, the witness and every custodian's client derive the same state from the same log (R2.8).
  */
+import { SECOND_MS } from './durations.js';
 import { effectiveTree } from './procedure.js';
 import { satisfiedBy } from './sharing.js';
 import { evaluateRequest } from './evaluate.js';
@@ -11,7 +12,7 @@ import { DEFAULT_REQUEST_TTL_S } from './statements.js';
 /** States in which nothing more can happen. */
 export const FINAL = ['released', 'rehearsed', 'denied', 'vetoed', 'expired', 'cancelled'];
 
-const iso = (seconds) => new Date(seconds * 1000).toISOString();
+const iso = (seconds) => new Date(seconds * SECOND_MS).toISOString();
 
 function peopleIn(node, out = new Set()) {
   if ('person' in node) out.add(node.person);

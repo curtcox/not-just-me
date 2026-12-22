@@ -5,6 +5,7 @@
  * both strengthens and weakens, it is weakening. When the classifier cannot decide, it says weakening:
  * the safe direction.
  */
+import { DAY_SECONDS } from './durations.js';
 import { effectiveTree, DAYS } from './procedure.js';
 import { satisfiedBy, leaves } from './sharing.js';
 
@@ -240,7 +241,7 @@ export function classifyChange(before, after) {
  */
 export function changeRules(current, proposed, fixed) {
   const result = classifyChange(current, proposed);
-  const wait_seconds = Math.max(requiredWaitDays(result, fixed) * 86400, current.wait?.min_seconds || 0);
+  const wait_seconds = Math.max(requiredWaitDays(result, fixed) * DAY_SECONDS, current.wait?.min_seconds || 0);
   const removed = result.removed_people;
   const procedure = {
     ...current,

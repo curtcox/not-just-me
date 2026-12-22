@@ -10,11 +10,12 @@
  * Configured by the Worker secret FCM_SERVICE_ACCOUNT: a Google service account's JSON key with
  * permission to send for the Firebase project (docs/ops/setup.md §5).
  */
+import { DAY_SECONDS, HOUR_SECONDS, MINUTE_MS, SECOND_MS } from '../../packages/core/src/durations.js';
 import { b64u } from '../../vendor/dba-verify/src/jose.js';
 import { VaultError } from './errors.js';
 
-const TIMEOUT_MS = 5000;
-const TTL_SECONDS = 86400;
+const TIMEOUT_MS = 5 * SECOND_MS;
+const TTL_SECONDS = DAY_SECONDS;
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_TOKEN = /^[A-Za-z0-9_:-]{100,4096}$/;
@@ -52,10 +53,10 @@ async function serviceAccount(env) {
  * few minutes before it expires.
  */
 async function accessToken(env, account, now) {
-  if (account.token && account.expires - 300e3 > now) return account.token;
-  const iat = Math.floor(now / 1000);
+  if (account.token && account.expires - 5 * MINUTE_MS > now) return account.token;
+  const iat = Math.floor(now / SECOND_MS);
   const enc = (o) => b64u(encoder.encode(JSON.stringify(o)));
-  const input = `${enc({ alg: 'RS256', typ: 'JWT' })}.${enc({ iss: account.client_email, scope: SCOPE, aud: TOKEN_URL, iat, exp: iat + 3600 })}`;
+  const input = `${enc({ alg: 'RS256', typ: 'JWT' })}.${enc({ iss: account.client_email, scope: SCOPE, aud: TOKEN_URL, iat, exp: iat + HOUR_SECONDS })}`;
   const signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', account.key, encoder.encode(input)));
   const fetcher = env.PUSH_FETCH || fetch;
   const response = await fetcher(TOKEN_URL, {
@@ -66,7 +67,7 @@ async function accessToken(env, account, now) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || typeof data.access_token !== 'string') throw new Error(`token endpoint answered ${response.status}`);
   account.token = data.access_token;
-  account.expires = now + (Number(data.expires_in) || 3600) * 1000;
+  account.expires = now + (Number(data.expires_in) || HOUR_SECONDS) * SECOND_MS;
   return account.token;
 }
 

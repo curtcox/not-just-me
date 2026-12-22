@@ -2,6 +2,7 @@
  * The ways a secret gets its next version after a request (methods of SecretRecord): a re-key after
  * a reveal, a change re-shared without anyone seeing the value, and a rotation.
  */
+import { HOUR_MS, SECOND_MS, YEAR_MS } from '../../packages/core/src/durations.js';
 import { trackHandoff } from './handoff.js';
 import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { check } from './errors.js';
@@ -13,9 +14,9 @@ import { groupOf, pad, people } from './util.js';
 import { checkFinalLoss, receivingKeys } from './bindings.js';
 import { placeAfter } from './places.js';
 
-const REKEY_WINDOW_MS = 3600 * 1000;
+const REKEY_WINDOW_MS = HOUR_MS;
 /** How long records are kept after a secret is destroyed (P8). */
-export const RETENTION_MS = 2 * 365 * 86400e3;
+export const RETENTION_MS = 2 * YEAR_MS;
 
 /** @type {ThisType<import('./secret.js').SecretRecord> & Record<string, Function>} */
 export const applying = {
@@ -65,7 +66,7 @@ export const applying = {
     const keys = { vault: this.context.vault, people: receiving, witnesses: witness ? { [witness]: await this.context.witness.keys(witness) } : {}, anchors: await this.anchorKeys(meta.owner) };
     if (version.procedure.time) contributions.push(await this.witnessContribution(meta, version, r, digest, keys));
     const next = meta.version + 1;
-    const signed = witness ? versionEvidence({ meta, version: next, procedure, fingerprint: version.fingerprint, statement: body.statement, by: me, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) }) : null;
+    const signed = witness ? versionEvidence({ meta, version: next, procedure, fingerprint: version.fingerprint, statement: body.statement, by: me, auth, audience: this.context.audience, now: Math.floor(this.context.now() / SECOND_MS) }) : null;
     const { quorum, ...dealt } = reshareVersion({ secret: meta.id, version, next, procedure, contributions, vault: this.context.vault, keys, group: groupOf(meta) });
     // The witness must hold the version before it exists here, or its share could never be used.
     if (witness) await this.context.witness.acceptVersion(witness, meta.id, signed);

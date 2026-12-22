@@ -9,6 +9,7 @@
  * launch the owner pays the infrastructure directly (P7). Secrets created while billing was off carry
  * no paid-until date and stay funded.
  */
+import { DAY_MS, MINUTE_MS, YEAR_MS } from '../../packages/core/src/durations.js';
 import { PRICE_TABLE } from '../../pricing/generated/prices.js';
 import { check, VaultError } from './errors.js';
 import { LEASE_LOW } from './tally.js';
@@ -52,8 +53,7 @@ export const LEDGER_PAGE = 1000;
 const ledgerKey = (seq) => `ledger:${String(seq).padStart(12, '0')}`;
 /** Money to give back that tally has not confirmed yet, by reference. */
 const OWED = 'owed:';
-const OWED_RETRY_MS = 15 * 60_000;
-const YEAR_MS = 365 * 24 * 3600 * 1000;
+const OWED_RETRY_MS = 15 * MINUTE_MS;
 
 /** One year after `from` (ms), as ISO. */
 export const yearAfter = (from) => new Date(from + YEAR_MS).toISOString();
@@ -213,7 +213,7 @@ export const billingMethods = {
 };
 
 /** How often to try again to renew a year that the allowance did not cover. */
-const RENEW_RETRY_MS = 7 * 24 * 3600 * 1000;
+const RENEW_RETRY_MS = 7 * DAY_MS;
 const ended = (meta) => ['destroyed', 'purged'].includes(meta.status);
 
 /**

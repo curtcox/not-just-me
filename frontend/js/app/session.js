@@ -3,6 +3,7 @@
  * device in local development only), and API calls signed with it. Statements are DBA device
  * statements (dba-statement+jwt) sent as the DBA-Statement header (spec/statements.md §2).
  */
+import { SECOND_MS } from '/lib/packages/core/durations.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 const SDK_VERSION = '1.8.0';
@@ -80,7 +81,7 @@ async function devDevice() {
     },
     async fetch(url, init = {}) {
       const target = new URL(url, location.href);
-      const payload = { jti: b64u(crypto.getRandomValues(new Uint8Array(16))), htm: (init.method || 'GET').toUpperCase(), htu: `${target.origin}${target.pathname}`, iat: Math.floor(Date.now() / 1000), ath: b64u(sha256(new TextEncoder().encode(state.credential))) };
+      const payload = { jti: b64u(crypto.getRandomValues(new Uint8Array(16))), htm: (init.method || 'GET').toUpperCase(), htu: `${target.origin}${target.pathname}`, iat: Math.floor(Date.now() / SECOND_MS), ath: b64u(sha256(new TextEncoder().encode(state.credential))) };
       const headers = new Headers(init.headers);
       headers.set('Authorization', `DBA ${state.credential}`);
       headers.set('DPoP', await jws({ typ: 'dpop+jwt', jwk: key.jwk }, payload));
@@ -139,7 +140,7 @@ export async function api(method, path, { body, statement, headers = {} } = {}) 
 export async function sendStatement(secret, digest, fields, { pin } = {}) {
   const cfg = await getConfig();
   const d = await getDevice();
-  const signed = await d.sign({ aud: cfg.audience, request: digest, iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, ...fields });
+  const signed = await d.sign({ aud: cfg.audience, request: digest, iat: Math.floor(Date.now() / SECOND_MS), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, ...fields });
   return api('POST', `/secrets/${secret}/requests/${digest}/statements`, { body: signed.payload, statement: signed.jws, headers: pin ? { 'x-njm-pin': pin } : {} });
 }
 
@@ -171,5 +172,5 @@ export async function signVersion({ secret, version, procedure, fingerprint, per
   const d = await getDevice();
   const named = custodians || (await api('GET', `/secrets/${secret}/keys`)).custodians;
   const doc = versionDocument({ secret, version, procedure, custodians: named, fingerprint });
-  return d.sign({ typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / 1000), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person });
+  return d.sign({ typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / SECOND_MS), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person });
 }

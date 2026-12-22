@@ -11,15 +11,16 @@
  * PINs are stored as PBKDF2 hashes in the person's own record, apart from their profile, and five
  * wrong PINs in a row lock approvals for 15 minutes.
  */
+import { DAY_MS, MINUTE_MS, SECOND_MS } from '../../packages/core/src/durations.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { FINAL } from '../../packages/core/src/requests.js';
 import { check, VaultError } from './errors.js';
 
-export const DURESS_HOLD_MS = 24 * 3600 * 1000;
+export const DURESS_HOLD_MS = DAY_MS;
 const PIN = /^[0-9]{4,8}$/;
 const ITERATIONS = 100_000;
 const MAX_FAILURES = 5;
-const LOCK_MS = 15 * 60 * 1000;
+const LOCK_MS = 15 * MINUTE_MS;
 
 async function hashPin(pin, salt) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
@@ -112,7 +113,7 @@ export const duressMethods = {
 export function withDuress(result, r, now, names = {}) {
   const d = r.duress;
   if (!d || FINAL.includes(result.state)) return result;
-  const stops = r.statements.filter((s) => s.payload.typ === 'notjustme-veto/1' && d.alert.includes(s.payload.person) && s.payload.iat * 1000 >= Date.parse(d.at) - 1000);
+  const stops = r.statements.filter((s) => s.payload.typ === 'notjustme-veto/1' && d.alert.includes(s.payload.person) && s.payload.iat * SECOND_MS >= Date.parse(d.at) - SECOND_MS);
   if (stops.length) return { ...result, state: 'vetoed', failures: [...result.failures, { requirement: 'wait', code: 'vetoed', message: `Stopped by ${names[stops[0].payload.person] || stops[0].payload.person}` }] };
   if (result.state === 'ready' && now < Date.parse(d.hold_until)) return { ...result, state: 'open', failures: [...result.failures, { requirement: 'wait', code: 'waiting', message: `Released no sooner than ${d.hold_until}` }] };
   return result;

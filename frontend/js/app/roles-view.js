@@ -3,6 +3,7 @@
  * setting the two approval PINs, choosing who hears about a duress answer on a secret, the alert an
  * alerted custodian sees on a request, and handing a role to another custodian for a while.
  */
+import { DAY_MS, SECOND_MS } from '/lib/packages/core/durations.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
 import { replacePerson } from '/lib/packages/core/procedure.js';
@@ -76,21 +77,21 @@ export function handoffBlock(secret, changePending) {
   const isNamed = (id) => named.includes(`"person":"${id}"`);
   const h_ = secret.handoff;
   if (h_) {
-    const ended = Date.now() / 1000 >= h_.until;
+    const ended = Date.now() / SECOND_MS >= h_.until;
     return h('section#handoff', null, h('h2', null, 'Role handed off'),
-      h('p', null, `${names[h_.to]} holds ${names[h_.from]}'s role${h_.until ? ` until ${new Date(h_.until * 1000).toLocaleDateString()}` : ''}.`, ended ? ' That time has passed.' : ''),
+      h('p', null, `${names[h_.to]} holds ${names[h_.from]}'s role${h_.until ? ` until ${new Date(h_.until * SECOND_MS).toLocaleDateString()}` : ''}.`, ended ? ' That time has passed.' : ''),
       secret.me === h_.to && !changePending ? h('button#hand-back', { onclick: () => proposeHandoff(secret, replacePerson(procedure, h_.to, h_.from), { from: h_.to, to: h_.from, until: 0 }, `Hand ${names[h_.from]}'s role back`) }, `Hand the role back to ${names[h_.from]}`) : null);
   }
   if (!isNamed(secret.me) || changePending) return null;
   const candidates = secret.custodians.filter((c) => c.joined && c.role !== 'observer' && !isNamed(c.id) && c.id !== secret.me);
   if (!candidates.length) return null;
   const to = h('select#handoff-to', null, candidates.map((c) => h('option', { value: c.id }, c.name)));
-  const until = h('input#handoff-until', { type: 'date', required: true, min: new Date(Date.now() + 2 * 86400e3).toISOString().slice(0, 10), max: new Date(Date.now() + 180 * 86400e3).toISOString().slice(0, 10) });
+  const until = h('input#handoff-until', { type: 'date', required: true, min: new Date(Date.now() + 2 * DAY_MS).toISOString().slice(0, 10), max: new Date(Date.now() + 180 * DAY_MS).toISOString().slice(0, 10) });
   return h('details#handoff', null, h('summary', null, 'Hand my role to someone for a while'),
     h('p.small', null, 'For a holiday or a hospital stay. It is a change like any other: everyone is told, it waits a week, and anyone can stop it. Your pieces of the secret move to them, and come back when they hand the role back. Someone who already has a role here cannot take yours.'),
     h('form', { onsubmit: (e) => {
       e.preventDefault();
-      const end = Math.floor(Date.parse(`${until.value}T12:00:00`) / 1000);
+      const end = Math.floor(Date.parse(`${until.value}T12:00:00`) / SECOND_MS);
       proposeHandoff(secret, replacePerson(procedure, secret.me, to.value), { from: secret.me, to: to.value, until: end }, `Hand my role to ${names[to.value]} until ${until.value}`);
     } },
     h('label', { for: 'handoff-to' }, 'To'), to,

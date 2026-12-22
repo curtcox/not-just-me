@@ -4,6 +4,7 @@
  * directly (vetoes, withdrawals) and its own releases. It releases its share only when its own
  * clock and its own check of every statement say the request is ready (D3, R2.10).
  */
+import { SECOND_MS } from '../../packages/core/src/durations.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { effectiveTree, validateProcedure } from '../../packages/core/src/procedure.js';
 import { leaves } from '../../packages/core/src/sharing.js';
@@ -38,7 +39,7 @@ export class WitnessRecord {
   }
 
   nowSeconds() {
-    return Math.floor(this.context.now() / 1000);
+    return Math.floor(this.context.now() / SECOND_MS);
   }
 
   async version(n) {

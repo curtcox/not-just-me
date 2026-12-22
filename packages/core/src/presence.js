@@ -11,11 +11,13 @@
  * "physically present". Spike S5 (anchor.js) sketched QR codes; typed codes need no camera.
  */
 
+import { MINUTE_MS } from './durations.js';
+
 /** Unambiguous characters: no 0/O or 1/I/L. */
 export const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const CODE_LENGTH = 8;
 export const ROTATE_MS = 15000;
-export const MAX_AGE_MS = 60000;
+export const MAX_AGE_MS = MINUTE_MS;
 
 /** A fresh random code. */
 export function newCode(random = (n) => crypto.getRandomValues(new Uint8Array(n))) {

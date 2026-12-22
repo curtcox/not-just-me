@@ -5,6 +5,7 @@
  * the caller passes in: DBA device statements in production (src/auth.js, spec/statements.md §2),
  * P-256 keys in tests.
  */
+import { HOUR_SECONDS } from './durations.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalJson } from './audit.js';
@@ -38,7 +39,7 @@ export const ANSWERS = ['approve', 'deny'];
 /** How old a statement may be when the vault receives it. */
 export const MAX_STATEMENT_AGE_S = 300;
 /** Default lifetime of a request after any minimum wait (R3.7); a secret may set a shorter one. */
-export const DEFAULT_REQUEST_TTL_S = 72 * 3600;
+export const DEFAULT_REQUEST_TTL_S = 72 * HOUR_SECONDS;
 
 const REQUEST_MEMBERS = ['format', 'secret', 'procedure_version', 'kind', 'purpose', 'requester', 'requester_device', 'ephemeral_key', 'opened_at', 'nonce'];
 

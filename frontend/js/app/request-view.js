@@ -3,6 +3,7 @@
  * answer on one screen with large buttons (R3.5, R3.10, R10.6). The requester reveals once it is
  * approved, and the secret is re-keyed at once (master plan §3.2).
  */
+import { DAY_SECONDS, MINUTE_MS, SECOND_MS } from '/lib/packages/core/durations.js';
 import { recover, rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
 import { contribute } from '/lib/packages/core/reshare.js';
 import { openShare } from '/lib/packages/core/keys.js';
@@ -31,7 +32,7 @@ function follow(digest) {
     if (document.hidden) document.addEventListener('visibilitychange', look, { once: true });
     else route();
   };
-  timer = setTimeout(look, Date.now() - active < 2 * 60_000 ? 5000 : 60_000);
+  timer = setTimeout(look, Date.now() - active < 2 * MINUTE_MS ? 5 * SECOND_MS : MINUTE_MS);
 }
 
 async function approve(secret, view, me, pin) {
@@ -114,7 +115,7 @@ async function shareLocation(info, view, me) {
   await act('Finding where you are', async () => {
     const definition = await placeOf(info, me);
     if (!definition) throw new Error('This place has not been shared with your key yet. It will be once someone involved opens the secret.');
-    const p = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000 }));
+    const p = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20 * SECOND_MS }));
     await sendStatement(info.id, view.digest, { typ: 'notjustme-place/1', person: view.me, cell: cellOf(definition, p.coords), accuracy_m: Math.ceil(p.coords.accuracy) });
   });
   route();
@@ -186,7 +187,7 @@ function proposalBlock(proposal, names) {
   return h('section.proposal', null,
     h('h2', null, 'The proposed procedure'), h('ul.preview', null, proposal.description.map((line) => h('li', null, line))),
     h('p#change-class', { dataset: { class: proposal.class } }, proposal.class === 'weakening'
-      ? `This makes the secret easier to use. It cannot apply for ${Math.round(proposal.wait_seconds / 86400)} days, and anyone involved can stop it until then.`
+      ? `This makes the secret easier to use. It cannot apply for ${Math.round(proposal.wait_seconds / DAY_SECONDS)} days, and anyone involved can stop it until then.`
       : proposal.class === 'strengthening' ? 'This makes the secret harder to use.' : 'This does not change who can use it.'),
     removed.length ? h('p', null, `${removed.join(' and ')} would no longer be asked; the others decide.`) : null,
     h('p.small', null, 'Nobody sees the secret to apply this: each person approving, and any time witness or anchor, passes on their piece of it under the new procedure.'));
@@ -231,7 +232,7 @@ export async function requestView(secret, digest, me) {
   const answered = view.answers.filter((a) => a.typ === 'notjustme-answer/1').map((a) => a.person);
   const out = h('div#result');
   const pinInput = h('input#pin', { type: 'password', inputmode: 'numeric', autocomplete: 'off', pattern: '[0-9]{4,8}', maxlength: 8 });
-  const when = new Date(view.request.opened_at * 1000).toLocaleString();
+  const when = new Date(view.request.opened_at * SECOND_MS).toLocaleString();
   show(
     h('h1', { tabindex: -1 }, mine ? (change ? 'Your proposed change' : 'Your request') : change ? `${names[view.request.requester]} proposes a change to ${info.label}` : `${names[view.request.requester]} asks to use ${info.label}`),
     h('dl.context', null,

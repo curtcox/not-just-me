@@ -7,6 +7,7 @@
  * Asking the vault every few seconds all year would cost far more than the secret does, so an anchor
  * nobody has touched for a while rests: it shows no codes and asks rarely. A touch wakes it (P15).
  */
+import { MINUTE_MS } from '/lib/packages/core/durations.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
 import { rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
@@ -23,9 +24,9 @@ import { act } from './main.js';
 let running = 0; // the anchor screen that is polling, if any
 /** How often an anchor asks the vault for news: awake, and resting. */
 const AWAKE_MS = 3000;
-const RESTING_MS = 10 * 60_000;
+const RESTING_MS = 10 * MINUTE_MS;
 /** How long it stays awake after it starts or is touched. */
-const WAKE_MS = 5 * 60_000;
+const WAKE_MS = 5 * MINUTE_MS;
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** A QR code of a link, as SVG with the standard quiet zone; a phone's camera opens the link. */

@@ -12,6 +12,7 @@
  * other way, which ends it. The person handing off contributes their own shares when the change is
  * re-shared, so the usual check that the remaining holders could open the secret does not apply.
  */
+import { DAY_SECONDS, SECOND_MS } from '../../packages/core/src/durations.js';
 import { canonicalJson } from '../../packages/core/src/audit.js';
 import { effectiveTree, replacePerson } from '../../packages/core/src/procedure.js';
 import { leaves } from '../../packages/core/src/sharing.js';
@@ -35,8 +36,8 @@ export function checkHandoff({ meta, current, proposed, handoff, me, now }) {
   check(!named(current).includes(to) && current.liveness?.person !== to, 409, 'two_roles', 'That custodian already has a role here, and nobody may hold two (T15)');
   // Handing the role back ends the hand-off, whenever it happens.
   const returning = meta.handoff?.to === from && meta.handoff.from === to;
-  const seconds = Math.floor(now / 1000);
-  check(Number.isSafeInteger(until) && (returning || (until > seconds + 86400 && until <= seconds + MAX_DAYS * 86400)), 400, 'bad_handoff', `A hand-off lasts between a day and ${MAX_DAYS} days`);
+  const seconds = Math.floor(now / SECOND_MS);
+  check(Number.isSafeInteger(until) && (returning || (until > seconds + DAY_SECONDS && until <= seconds + MAX_DAYS * DAY_SECONDS)), 400, 'bad_handoff', `A hand-off lasts between a day and ${MAX_DAYS} days`);
   check(canonicalJson(replacePerson(current, from, to)) === canonicalJson(proposed), 400, 'bad_handoff', 'A hand-off changes nothing but who holds the role');
   return { from, to, until };
 }

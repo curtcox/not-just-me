@@ -6,6 +6,7 @@
  * browsers. Delivery results go into the secret's audit chain, and a failure never counts as consent
  * or as silence.
  */
+import { DAY_SECONDS, HOUR_SECONDS, SECOND_MS } from '../../packages/core/src/durations.js';
 import { b64u, unb64u } from '../../vendor/dba-verify/src/jose.js';
 import { VaultError } from './errors.js';
 import { sendNativeNotice } from './native-push.js';
@@ -17,10 +18,10 @@ const assert = (condition, code, message, status = 400) => {
 
 /** At most this many browsers per person get notices. */
 export const MAX_SUBSCRIPTIONS = 5;
-const TIMEOUT_MS = 5000;
-const TTL_SECONDS = 86400;
+const TIMEOUT_MS = 5 * SECOND_MS;
+const TTL_SECONDS = DAY_SECONDS;
 const RECORD_SIZE = 4096;
-const VAPID_LIFETIME_S = 12 * 3600;
+const VAPID_LIFETIME_S = 12 * HOUR_SECONDS;
 
 // Push services of the browsers people use. Endpoints anywhere else are refused, so a subscription
 // can never point the vault's requests at an arbitrary host.
@@ -86,8 +87,8 @@ export async function vapidKeys(env) {
 async function vapidAuthorization(env, keys, endpoint, now) {
   const audience = new URL(endpoint).origin;
   const cached = keys.jwts.get(audience);
-  if (cached && cached.exp - 3600 > now / 1000) return cached.header;
-  const exp = Math.floor(now / 1000) + VAPID_LIFETIME_S;
+  if (cached && cached.exp - HOUR_SECONDS > now / SECOND_MS) return cached.header;
+  const exp = Math.floor(now / SECOND_MS) + VAPID_LIFETIME_S;
   const part = value => b64u(encoder.encode(JSON.stringify(value)));
   const input = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({ aud: audience, exp, sub: env.APP_ORIGIN || 'https://notjustme.us' })}`;
   const signature = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.privateKey, encoder.encode(input)));

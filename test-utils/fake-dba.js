@@ -3,6 +3,7 @@
  * with the vendored DBA library, and its `fetch` serves the JWKS and status list that a verifier
  * reads. Devices make real DPoP proofs, so tests exercise the same checks as production.
  */
+import { DAY_SECONDS } from '../packages/core/src/durations.js';
 import { createProof, createStatement, exportPublicJwk, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, signCredential, signStatusList } from '../vendor/dba-verify/src/index.js';
 
 export const ISSUER = 'https://dba.test';
@@ -44,7 +45,7 @@ export async function fakeDba({ issuer = ISSUER, audience = 'notjustme.us', name
       const t = now();
       const credential = await signCredential({
         iss: issuer, sub: id, acct: account, aud: [audience], cid: `crd_${String(idx).padStart(10, '0')}`, jti: `crd_${idx}.1`,
-        iat: t, nbf: t, exp: t + 86400, cnf: { jkt: await jwkThumbprint(publicJwk) }, grants: [{ actions, ...(resources ? { resources } : {}) }],
+        iat: t, nbf: t, exp: t + DAY_SECONDS, cnf: { jkt: await jwkThumbprint(publicJwk) }, grants: [{ actions, ...(resources ? { resources } : {}) }],
         status: { status_list: { idx, uri: LIST } }, ver: 1,
       }, signer);
       return { id, idx, credential };

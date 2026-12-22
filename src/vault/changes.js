@@ -6,6 +6,7 @@
  * holders contribute their shares dealt over the new procedure and nobody sees the value. Otherwise
  * (a time witness or an anchor takes part) the proposer recovers the value and deals it again.
  */
+import { DAY_SECONDS } from '../../packages/core/src/durations.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { checkContribution, combine, contribute } from '../../packages/core/src/reshare.js';
 import { openShare, wrapShare } from '../../packages/core/src/keys.js';
@@ -71,7 +72,7 @@ export function proposalView(proposal, names) {
 }
 
 /** How long a destruction waits after it is proposed, at least. */
-export const DESTROY_WAIT_SECONDS = 7 * 86400;
+export const DESTROY_WAIT_SECONDS = 7 * DAY_SECONDS;
 
 /** Whether a request is a change, which is always re-shared (spec/sharing.md §6). */
 export const reshares = (_version, r) => r.request.kind === 'change';

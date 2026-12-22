@@ -2,6 +2,7 @@
  * Procedure documents (spec/procedure.md): validation, the effective holder tree, and the plain
  * language summary. Pure functions with no I/O, shared by the Worker, the witness and clients.
  */
+import { DAY_SECONDS, HOUR_SECONDS, MINUTE_SECONDS, YEAR_SECONDS } from './durations.js';
 import { MAX_CELLS, isWeakPlace } from './place.js';
 
 export const FORMAT = 'notjustme-procedure/1';
@@ -188,8 +189,8 @@ export function validateProcedure(procedure) {
   if (procedure.time !== undefined) checkTime(procedure.time, problems);
   if (procedure.place !== undefined) checkPlace(procedure.place, problems);
   const w = procedure.wait;
-  if (w !== undefined && !(isObject(w) && Object.keys(w).every((k) => ['min_seconds', 'veto'].includes(k)) && Number.isInteger(w.min_seconds ?? 0) && (w.min_seconds ?? 0) >= 0 && (w.min_seconds ?? 0) <= 31536000 && [undefined, 'any_custodian', 'none'].includes(w.veto))) {
-    problems.push({ path: 'wait', code: 'invalid_wait', message: 'wait is { min_seconds: 0–31536000, veto: any_custodian | none }' });
+  if (w !== undefined && !(isObject(w) && Object.keys(w).every((k) => ['min_seconds', 'veto'].includes(k)) && Number.isInteger(w.min_seconds ?? 0) && (w.min_seconds ?? 0) >= 0 && (w.min_seconds ?? 0) <= YEAR_SECONDS && [undefined, 'any_custodian', 'none'].includes(w.veto))) {
+    problems.push({ path: 'wait', code: 'invalid_wait', message: `wait is { min_seconds: 0–${YEAR_SECONDS}, veto: any_custodian | none }` });
   }
   const r = procedure.rate;
   if (r !== undefined && !(isObject(r) && Object.keys(r).length === 2 && Number.isInteger(r.max) && r.max >= 1 && r.max <= 100 && Number.isInteger(r.per_days) && r.per_days >= 1 && r.per_days <= 3650)) {
@@ -287,7 +288,7 @@ export function describeProcedure(procedure, names = {}) {
  * @param {number} seconds
  */
 export function formatDuration(seconds) {
-  for (const [unit, size] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
+  for (const [unit, size] of [['day', DAY_SECONDS], ['hour', HOUR_SECONDS], ['minute', MINUTE_SECONDS]]) {
     if (seconds >= size && seconds % size === 0) {
       const n = seconds / size;
       return `${n} ${unit}${n === 1 ? '' : 's'}`;

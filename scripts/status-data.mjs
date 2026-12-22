@@ -3,6 +3,8 @@
  * the data the GitHub Pages status site shows (master plan §10). No I/O here, so it is all tested.
  */
 
+import { DAY_MS } from '../packages/core/src/durations.js';
+
 export const STATES = { '⬜': 'not started', '🟨': 'in progress', '✅': 'done', '⛔': 'blocked' };
 
 /** Tasklines boxes and the states they show as. A dropped task (`[-]`) is not a row. */
@@ -66,8 +68,6 @@ export function webFeaturesPending(matrix) {
   return matrix.features.filter((feature) => feature.web !== '—' && feature.web !== 'live');
 }
 
-const DAY = 24 * 60 * 60 * 1000;
-
 /**
  * How long an environment's live checks have been green without a break, in days, ending at the
  * newest check. Zero when the newest check failed or there is none.
@@ -82,7 +82,7 @@ export function greenStreakDays(history, environment) {
     if (!check.ok) break;
     oldest = check;
   }
-  return (Date.parse(checks[0].checked_at) - Date.parse(oldest.checked_at)) / DAY;
+  return (Date.parse(checks[0].checked_at) - Date.parse(oldest.checked_at)) / DAY_MS;
 }
 
 /**
@@ -130,7 +130,7 @@ export function paritySummary(matrix) {
  * @param {{now?: number, keepDays?: number}} [options]
  */
 export function mergeHistory(previous, added, { now = Date.now(), keepDays = 30 } = {}) {
-  const cutoff = now - keepDays * DAY;
+  const cutoff = now - keepDays * DAY_MS;
   const seen = new Set();
   return [...previous, ...added]
     .filter((entry) => entry && typeof entry.checked_at === 'string' && Date.parse(entry.checked_at) >= cutoff)

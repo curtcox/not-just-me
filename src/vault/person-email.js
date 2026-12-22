@@ -3,9 +3,9 @@
  * back the code sent to it, so nobody can have notices sent to someone else's mailbox. The code is kept
  * only as a hash, lasts an hour and allows a few tries; a person can ask for a few codes a day.
  */
+import { DAY_MS, HOUR_MS } from '../../packages/core/src/durations.js';
 import { check } from './errors.js';
 
-const HOUR = 3600e3;
 /** Codes a person may ask for in a day: each is an email to an address they typed. */
 export const CODES_A_DAY = 5;
 /** Wrong codes allowed before a new one must be asked for. */
@@ -32,11 +32,11 @@ export const emailMethods = {
    */
   async startEmail(account, address, now) {
     const p = await this.profile(account);
-    const asked = (p.email_codes || []).filter((at) => at > now - 24 * HOUR);
+    const asked = (p.email_codes || []).filter((at) => at > now - DAY_MS);
     check(asked.length < CODES_A_DAY, 429, 'too_many_codes', `At most ${CODES_A_DAY} codes a day. Try again tomorrow.`);
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
     p.email_codes = [...asked, now];
-    p.email_pending = { address, hash: await hashOf(address, code), expires: now + HOUR, tries: 0 };
+    p.email_pending = { address, hash: await hashOf(address, code), expires: now + HOUR_MS, tries: 0 };
     await this.storage.put('profile', p);
     return { code };
   },

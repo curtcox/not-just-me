@@ -5,10 +5,9 @@
  * its own. Signatures on approvals and the anchor's proximity proof are checked before this, by the
  * caller: this function receives evidence already verified.
  */
+import { DAY_MS, SECOND_MS } from './durations.js';
 import { effectiveTree } from './procedure.js';
 import { satisfiedBy } from './sharing.js';
-
-const DAY = 86400000;
 
 /**
  * Day of the week, date and minute of the day of an instant in a time zone.
@@ -137,14 +136,14 @@ export function evaluateRequest(procedure, evidence) {
   }
 
   const wait = procedure.wait;
-  if (wait?.min_seconds && now - opened < wait.min_seconds * 1000) {
-    fail('wait', 'waiting', `Released no sooner than ${new Date(opened + wait.min_seconds * 1000).toISOString()}`);
+  if (wait?.min_seconds && now - opened < wait.min_seconds * SECOND_MS) {
+    fail('wait', 'waiting', `Released no sooner than ${new Date(opened + wait.min_seconds * SECOND_MS).toISOString()}`);
   }
   const vetoes = (evidence.vetoes || []).filter((v) => Date.parse(v.at) >= opened && Date.parse(v.at) <= now);
   if (wait?.veto !== 'none' && vetoes.length) fail('wait', 'vetoed', `Stopped by ${[...new Set(vetoes.map((v) => name(v.person)))].join(', ')}`);
 
   if (procedure.rate) {
-    const since = now - procedure.rate.per_days * DAY;
+    const since = now - procedure.rate.per_days * DAY_MS;
     const recent = (evidence.uses || []).filter((u) => Date.parse(u) > since && Date.parse(u) <= now).length;
     if (recent >= procedure.rate.max) fail('rate', 'rate_limited', `Already used ${recent} time${recent === 1 ? '' : 's'} in the last ${procedure.rate.per_days} days`);
   }
@@ -153,7 +152,7 @@ export function evaluateRequest(procedure, evidence) {
   if (live) {
     const seen = Date.parse(evidence.last_seen?.[live.person] ?? '');
     if (Number.isNaN(seen)) fail('liveness', 'no_check_in', `There is no record of when ${name(live.person)} last checked in`);
-    else if (now - seen < live.after_days * DAY) fail('liveness', 'checked_in', `${name(live.person)} checked in on ${new Date(seen).toISOString().slice(0, 10)}; this needs ${live.after_days} days without a check-in`);
+    else if (now - seen < live.after_days * DAY_MS) fail('liveness', 'checked_in', `${name(live.person)} checked in on ${new Date(seen).toISOString().slice(0, 10)}; this needs ${live.after_days} days without a check-in`);
   }
   if (procedure.purpose !== 'optional' && !(evidence.purpose || '').trim()) fail('purpose', 'purpose_missing', 'A purpose must be given');
 

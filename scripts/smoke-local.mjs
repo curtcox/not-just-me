@@ -9,6 +9,7 @@
  *   node scripts/smoke-local.mjs            start the servers, run, stop them
  *   node scripts/smoke-local.mjs --running  both Workers are already running with DBA_ISSUER set
  */
+import { MINUTE_MS } from '../packages/core/src/durations.js';
 import { spawn } from 'node:child_process';
 import { startFakeDba } from './fake-dba-server.mjs';
 import { startFakeTally } from './fake-tally-server.mjs';
@@ -22,7 +23,7 @@ const TALLY_PORT = 8792;
 const OPERATOR_TOKEN = crypto.randomUUID();
 const WITNESS = 'http://localhost:8788';
 
-async function waitFor(url, ms = 60000) {
+async function waitFor(url, ms = MINUTE_MS) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     try {

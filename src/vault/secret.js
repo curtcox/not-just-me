@@ -5,6 +5,7 @@
  * wrapped to the vault's key (D2); `release` unwraps it for a request that is ready, and wraps it
  * again to the requester's ephemeral key.
  */
+import { SECOND_MS } from '../../packages/core/src/durations.js';
 import { fundingMethods } from './billing.js';
 import { duressMethods, duressView, withDuress } from './duress.js';
 import { checkHandoff, HANDOFF_WAITS } from './handoff.js';
@@ -248,7 +249,7 @@ export class SecretRecord {
     const shares = await this.checkDealing(meta, version, dealing, peopleKeys, rotation);
     placeAfter(meta, dealing.procedure, dealing.place_seals);
     const by = this.personOf(meta, account);
-    const signed = versionEvidence({ meta, version, procedure: dealing.procedure, fingerprint: dealing.fingerprint, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / 1000) });
+    const signed = versionEvidence({ meta, version, procedure: dealing.procedure, fingerprint: dealing.fingerprint, statement: dealing.statement, by, auth, audience: this.context.audience, now: Math.floor(this.context.now() / SECOND_MS) });
     // The witness must hold the version before it exists here, or its share could never be used.
     if (dealing.procedure.time) await this.context.witness.acceptVersion(dealing.procedure.time.witness, meta.id, signed);
     await this.storage.put(`v:${pad(version, 6)}`, { version, procedure: dealing.procedure, ciphertext: dealing.ciphertext, shares, commitments: dealing.commitments, fingerprint: dealing.fingerprint, statement: signed?.evidence || null, created_at: new Date(this.context.now()).toISOString(), created_by: by, reason });
@@ -298,7 +299,7 @@ export class SecretRecord {
     check(open < MAX_OPEN_REQUESTS, 429, 'too_many_requests', `You already have ${open} open requests for this secret; finish or cancel one first`);
     let request = {
       format: 'notjustme-request/1', secret: meta.id, procedure_version: meta.version, kind, purpose: typeof purpose === 'string' ? purpose.trim() : purpose,
-      requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / 1000), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
+      requester: me, requester_device: device, ephemeral_key, opened_at: Math.floor(this.context.now() / SECOND_MS), nonce: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
       ...(proposed ? { proposal: digestOf(proposed.procedure) } : {}), ...(handoff ? { handoff } : {}),
       ...(['decrypt', 'sign'].includes(kind) ? { target: input.target } : {}), ...(document ? { document: input.document } : {}),
     };
@@ -335,7 +336,7 @@ export class SecretRecord {
     const anchored = Object.values(r.releases).some((x) => x.holder === placeHolder) || v.shares.some((s) => s.holder === placeHolder && r.contributed?.[s.path]);
     const judged = judging(v.procedure, r, r.statements.map((s) => s.payload));
     const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
-    const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored }, now: Math.floor(this.context.now() / 1000), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names });
+    const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored }, now: Math.floor(this.context.now() / SECOND_MS), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names });
     // A duress answer holds the request and lets the people it alerted stop it (src/vault/duress.js).
     return { ...withDuress(result, r, this.context.now(), names), version: v };
   }
@@ -387,7 +388,7 @@ export class SecretRecord {
     const { state, version } = await this.stateOf(meta, r);
     check(!FINAL.includes(state), 409, 'request_closed', `The request is ${state}`);
     const seen = new Set([...r.statements.map((s) => s.payload.jti), ...Object.values(r.contributed || {})]);
-    const result = checkStatement(payload, { digest, audience: this.context.audience, now: Math.floor(this.context.now() / 1000), seen });
+    const result = checkStatement(payload, { digest, audience: this.context.audience, now: Math.floor(this.context.now() / SECOND_MS), seen });
     check(result.ok, 400, 'bad_statement', result.reason);
     check(payload.device === auth.device, 400, 'bad_statement', 'The statement names another device');
     if (payload.typ === 'notjustme-release/1') {

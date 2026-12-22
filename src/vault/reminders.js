@@ -8,10 +8,10 @@
  * The router refreshes a secret's entry after every change to it (`syncReminder`), and an hourly Cron
  * Trigger sends what is due (`runReminders`). Reminders are paid for and recorded like other notices.
  */
+import { DAY_MS } from '../../packages/core/src/durations.js';
 import { noticeText } from './push.js';
 import { channelsOf, deliver, payChannels } from './notices.js';
 
-const DAY = 86400e3;
 /** Days before the switch fires that the watched person is reminded, most urgent last. */
 export const REMIND_DAYS = [7, 1];
 
@@ -62,7 +62,7 @@ export class ReminderRecord {
     const out = [];
     for (const e of (await this.storage.list({ prefix: 'w:' })).values()) {
       if (now >= e.due_at) continue;
-      const reached = REMIND_DAYS.filter((d) => now >= e.due_at - d * DAY && !e.sent.includes(d));
+      const reached = REMIND_DAYS.filter((d) => now >= e.due_at - d * DAY_MS && !e.sent.includes(d));
       if (reached.length) out.push({ ...e, days: Math.min(...reached) });
     }
     return out;
@@ -90,7 +90,7 @@ export const remindering = {
     const watched = liveness && meta.custodians[liveness.person];
     if (!watched?.account) return null;
     const since = Date.parse(meta.checkins?.[liveness.person] || meta.created_at);
-    return { secret: meta.id, person: liveness.person, account: watched.account, label: meta.label, due_at: since + liveness.after_days * DAY };
+    return { secret: meta.id, person: liveness.person, account: watched.account, label: meta.label, due_at: since + liveness.after_days * DAY_MS };
   },
 
   /**

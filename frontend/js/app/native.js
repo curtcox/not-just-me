@@ -8,6 +8,8 @@
  * of the shares it opens, after one biometric check.
  */
 
+import { SECOND_MS } from '/lib/packages/core/durations.js';
+
 /** Capacitor, when running in a native shell. */
 const capacitor = () => (window.Capacitor?.isNativePlatform?.() ? window.Capacitor : null);
 
@@ -174,7 +176,7 @@ export async function serveNearby(links) {
  */
 export async function readNearby({ service, characteristic }) {
   const nearby = plugin('NjmNearby');
-  if (nearby) return (await nearby.read({ timeout: 20000 })).link;
+  if (nearby) return (await nearby.read({ timeout: 20 * SECOND_MS })).link;
   if (!navigator.bluetooth) throw new Error('This browser cannot use Bluetooth: type the code instead');
   const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [service] }] });
   const server = await device.gatt.connect();

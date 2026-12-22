@@ -3,11 +3,12 @@
  * [{"id": "clock", "url": "https://witness.example"}]. The witness runs in another Cloudflare
  * account (P5); anything but a clear answer from it fails closed.
  */
+import { MINUTE_MS } from '../../packages/core/src/durations.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { check, VaultError } from './errors.js';
 
-const KEY_TTL_MS = 10 * 60 * 1000;
+const KEY_TTL_MS = 10 * MINUTE_MS;
 /** Witness keys by URL, shared by the clients in one isolate. */
 const cache = new Map();
 

@@ -2,13 +2,14 @@
  * The procedure builder with its plain-language preview (R2.7). It locks a secret's first version,
  * and, filled in from the procedure in force, proposes a change to it (task L1).
  */
+import { DAY_SECONDS, HOUR_SECONDS, SECOND_MS } from '/lib/packages/core/durations.js';
 import { describeProcedure, validateProcedure } from '/lib/packages/core/procedure.js';
 import { classifyChange, requiredWaitDays } from '/lib/packages/core/changes.js';
 import { placeDefinition, weakPlace } from '/lib/packages/core/place.js';
 import { h } from './dom.js';
 
 const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
-const WAITS = [[0, 'No wait'], [3600, '1 hour'], [86400, '1 day'], [3 * 86400, '3 days'], [7 * 86400, '1 week'], [30 * 86400, '30 days']];
+const WAITS = [[0, 'No wait'], [HOUR_SECONDS, '1 hour'], [DAY_SECONDS, '1 day'], [3 * DAY_SECONDS, '3 days'], [7 * DAY_SECONDS, '1 week'], [30 * DAY_SECONDS, '30 days']];
 
 /**
  * The procedure a builder form describes.
@@ -116,7 +117,7 @@ function placeControls(update, anchors, initial, opened) {
       centre = { lat_e6: Math.round(p.coords.latitude * 1e6), lon_e6: Math.round(p.coords.longitude * 1e6) };
       status.textContent = ` Using where you are now (within about ${Math.round(p.coords.accuracy)} m).`;
       update();
-    }, (e) => { status.textContent = ` No location: ${e.message}`; }, { enableHighAccuracy: true, timeout: 20000 });
+    }, (e) => { status.textContent = ` No location: ${e.message}`; }, { enableHighAccuracy: true, timeout: 20 * SECOND_MS });
   } }, 'Use where I am now');
   radius.addEventListener('input', async () => {
     await openBase();
@@ -171,7 +172,7 @@ function timeControls(witness, initial, initialWait) {
   const tz = h('input#time-tz', { value: initial?.tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago', 'aria-label': 'Time zone', spellcheck: 'false' });
   const box = h('fieldset#time-box', { hidden: !initial }, h('legend', null, 'Days and hours'),
     DAYS.map(([d, label], i) => h('label.check', { for: `day-${d}` }, days[i], ` ${label}`)), h('div', null, from, ' to ', to, ' ', tz));
-  const waits = WAITS.some(([s]) => s === initialWait) ? WAITS : [...WAITS, [initialWait, `${Math.round(initialWait / 3600)} hours`]];
+  const waits = WAITS.some(([s]) => s === initialWait) ? WAITS : [...WAITS, [initialWait, `${Math.round(initialWait / HOUR_SECONDS)} hours`]];
   const wait = h('select#wait', null, waits.map(([s, label]) => h('option', { value: s, selected: s === initialWait }, label)));
   on.addEventListener('input', () => (box.hidden = !on.checked));
   return {

@@ -8,6 +8,7 @@
  * only non-transferable paths can satisfy may lose the secret for good, so every custodian it names
  * must first consent (D8).
  */
+import { DAY_MS } from '../../packages/core/src/durations.js';
 import { effectiveTree } from '../../packages/core/src/procedure.js';
 import { coefficients, leaves } from '../../packages/core/src/sharing.js';
 import { receiversOf } from '../../packages/core/src/vault-crypto.js';
@@ -17,7 +18,7 @@ import { people } from './util.js';
 import { actorOf } from './visibility.js';
 
 /** How long a new key is announced before it receives shares of a secret its owner already holds. */
-export const TRANSFER_DELAY_MS = 7 * 86400e3;
+export const TRANSFER_DELAY_MS = 7 * DAY_MS;
 
 /**
  * The keys that may receive shares in the next version: a person's keys that already receive shares

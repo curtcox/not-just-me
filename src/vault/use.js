@@ -10,6 +10,7 @@
  * Writing down every read would cost more than the read, so reads are counted by sampling: one in
  * SAMPLE is recorded, as SAMPLE of them. Over a block, the count is right to about one part in thirty.
  */
+import { DAY_MS, MINUTE_MS } from '../../packages/core/src/durations.js';
 import { documentUnits, PRICES, yearAfter } from './billing.js';
 import { check } from './errors.js';
 
@@ -20,7 +21,7 @@ export const CHANGE_UNITS = 20;
 /** One read in this many is recorded. */
 export const SAMPLE = 50;
 /** The owner pays for at most one block a day, so nobody can drain their balance at once. */
-const BLOCK_EVERY_MS = 24 * 3600 * 1000;
+const BLOCK_EVERY_MS = DAY_MS;
 const ended = (meta) => ['destroyed', 'purged'].includes(meta.status);
 
 /** Starts a block: the year's own, or one paid for in between. */
@@ -68,7 +69,7 @@ export const useMethods = {
 
   /** Wakes this object soon, to pay for another block (src/vault/billing.js renewAll). */
   async useSpent() {
-    const soon = this.context.now() + 60_000;
+    const soon = this.context.now() + MINUTE_MS;
     const planned = await this.storage.getAlarm();
     if (planned === null || planned > soon) await this.storage.setAlarm(soon);
   },

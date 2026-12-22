@@ -12,6 +12,7 @@
  * The earlier history is read from the deployed status site's live.json, since Pages builds keep no
  * state. Reading nothing (first run, site down) starts a new history.
  */
+import { SECOND_MS } from '../packages/core/src/durations.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +30,7 @@ export const DEFAULT_HISTORY_URL = 'https://curtcox.github.io/not-just-me/live.j
  * @param {string} origin
  * @param {{fetcher?: typeof fetch, now?: () => number, timeoutMs?: number}} [options]
  */
-export async function checkEnvironment(environment, origin, { fetcher = fetch, now = Date.now, timeoutMs = 10000 } = {}) {
+export async function checkEnvironment(environment, origin, { fetcher = fetch, now = Date.now, timeoutMs = 10 * SECOND_MS } = {}) {
   const started = now();
   const entry = { environment, url: origin, checked_at: new Date(started).toISOString(), up: false, ok: false, status: 0, ms: 0, git_sha: null, failed: [] };
   try {
@@ -84,7 +85,7 @@ export async function deepChecks(environment, origin, { fetcher, timeoutMs }) {
 
 async function readHistory(url, fetcher = fetch) {
   try {
-    const response = await fetcher(url, { signal: AbortSignal.timeout(10000) });
+    const response = await fetcher(url, { signal: AbortSignal.timeout(10 * SECOND_MS) });
     return response.ok ? ((await response.json())?.history ?? []) : [];
   } catch {
     return [];

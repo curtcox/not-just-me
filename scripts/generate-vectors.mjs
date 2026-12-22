@@ -8,6 +8,7 @@
  *
  * Inputs are fixed, so the output is deterministic: randomness is given as explicit sequences.
  */
+import { DAY_SECONDS, HOUR_SECONDS } from '../packages/core/src/durations.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -125,7 +126,7 @@ function changeVectors() {
     ['remove an approver', three, two],
     ['lower a threshold', P({ threshold: 3, of: people('a', 'b', 'c') }), P({ threshold: 2, of: people('a', 'b', 'c') })],
     ['narrow a window', P(two.require, { time: WEEKDAYS }), P(two.require, { time: { ...WEEKDAYS, windows: [{ days: ['mon'], from: '10:00', to: '12:00' }] } })],
-    ['shorten a wait', P(two.require, { wait: { min_seconds: 86400 } }), P(two.require, { wait: { min_seconds: 3600 } })],
+    ['shorten a wait', P(two.require, { wait: { min_seconds: DAY_SECONDS } }), P(two.require, { wait: { min_seconds: HOUR_SECONDS } })],
     ['relabel', two, { ...two, label: 'Everyday' }],
   ];
   return cases.map(([name, before, after]) => {
@@ -148,7 +149,7 @@ function evaluateVectors() {
     ['after hours (DST-aware)', OWNER, { ...evidence, now: '2026-12-07T23:30:00Z' }],
     ['brother denies', OWNER, { ...evidence, approvals: [...evidence.approvals, { person: 'brother', answer: 'deny', at: '2026-12-07T16:20:00Z' }] }],
     ['no anchor proof', OWNER, { ...evidence, place: {} }],
-    ['within the minimum wait', { ...OWNER, wait: { min_seconds: 86400 } }, evidence],
+    ['within the minimum wait', { ...OWNER, wait: { min_seconds: DAY_SECONDS } }, evidence],
     ...moreEvaluateCases(evidence),
   ];
   return cases.map(([name, procedure, ev]) => {
@@ -223,7 +224,7 @@ function statementVectors() {
 }
 
 function requestVectors() {
-  const procedure = P({ threshold: 2, of: people('me', 'wife', 'brother') }, { wait: { min_seconds: 3600 } });
+  const procedure = P({ threshold: 2, of: people('me', 'wife', 'brother') }, { wait: { min_seconds: HOUR_SECONDS } });
   const s = (typ, person, t, extra = {}) => ({ typ, person, iat: REQUEST.opened_at + t, ...extra });
   const yes = (person, t) => s('notjustme-answer/1', person, t, { answer: 'approve' });
   const no = (person, t) => s('notjustme-answer/1', person, t, { answer: 'deny' });
@@ -234,7 +235,7 @@ function requestVectors() {
     ['withdrawn', [yes('me', 10), yes('wife', 20), s('notjustme-withdraw/1', 'wife', 30)], 4000],
     ['denied', [no('me', 10), no('brother', 20)], 4000],
     ['vetoed', [yes('me', 10), yes('wife', 20), s('notjustme-veto/1', 'brother', 30)], 4000],
-    ['expired', [yes('me', 10)], 3600 + 72 * 3600],
+    ['expired', [yes('me', 10)], HOUR_SECONDS + 72 * HOUR_SECONDS],
     ['a withdrawal, then a new approval', [yes('me', 10), s('notjustme-withdraw/1', 'me', 20), yes('me', 30), yes('wife', 40)], 4000],
     ['denied by one, approved by two', [no('brother', 10), yes('me', 20), yes('wife', 30)], 4000],
     ['the requester cannot approve their own request', [yes('kid', 10), yes('me', 20)], 4000],

@@ -9,6 +9,7 @@
  * Either gives `{attested, hardware}`; a key whose check fails is still registered, as the app's own
  * claim, with the reason recorded.
  */
+import { HOUR_MS } from '../../packages/core/src/durations.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { appAttestClientData, attestationChallenge } from '../../packages/core/src/attest.js';
@@ -35,7 +36,7 @@ function authorizations(node) {
 let revoked = { at: 0, serials: null };
 async function revokedSerials(env, now) {
   if (env.ATTEST_REVOKED) return new Set(env.ATTEST_REVOKED);
-  if (revoked.serials && now - revoked.at < 3600000) return revoked.serials;
+  if (revoked.serials && now - revoked.at < HOUR_MS) return revoked.serials;
   const response = await (env.ATTEST_FETCH || fetch)(STATUS_URL);
   if (!response.ok) problem('Google’s revocation list could not be fetched');
   const serials = new Set(Object.keys((await response.json()).entries || {}).map((s) => s.toLowerCase().replace(/^0+(?=.)/, '')));

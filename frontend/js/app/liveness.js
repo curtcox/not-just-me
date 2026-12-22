@@ -7,15 +7,15 @@
  * Both are redone each time the app opens or returns to the front. The browser keeps email and push
  * links (spec/native.md §3) and the "I'm well" button.
  */
+import { DAY_MS, HOUR_MS } from '/lib/packages/core/durations.js';
 import { api } from './session.js';
 import { localNotifications, nativePlatform } from './native.js';
 
 const AUTO = 'njm-auto-checkin';
-const DAY = 86400000;
 /** Reminder ids are kept in this range, so rescheduling never clears another feature's. */
 const BASE = 41000;
 /** How often an automatic check-in is sent at most, per secret. */
-const EVERY = 12 * 3600000;
+const EVERY = 12 * HOUR_MS;
 
 /** Whether this phone checks in when the app is opened. */
 export const autoCheckIn = () => localStorage.getItem(AUTO) === 'on';
@@ -30,9 +30,9 @@ export const setAutoCheckIn = (on) => (on ? localStorage.setItem(AUTO, 'on') : l
  */
 export function remindersFor(secret, now) {
   const since = Date.parse(secret.checked_in_at || secret.created_at || new Date(now).toISOString());
-  const due = since + secret.procedure.liveness.after_days * DAY;
+  const due = since + secret.procedure.liveness.after_days * DAY_MS;
   return [7, 1]
-    .map((days) => ({ at: due - days * DAY, days }))
+    .map((days) => ({ at: due - days * DAY_MS, days }))
     .filter((r) => r.at > now)
     .map((r) => ({
       at: r.at,
