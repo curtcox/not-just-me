@@ -4,9 +4,7 @@
  * that it says whether the people proven so far could still open the secret, and who it depends on.
  * The vault, the time witness and anchors are checked by their own pings, so they count as working.
  */
-import { effectiveTree } from '../../packages/core/src/procedure.js';
-import { coefficients, leaves } from '../../packages/core/src/sharing.js';
-import { verifyPossession } from '../../packages/core/src/possession.js';
+import { effectiveTree, coefficients, leaves, verifyPossession } from '../../packages/core/index.js';
 import { check } from './errors.js';
 
 /**

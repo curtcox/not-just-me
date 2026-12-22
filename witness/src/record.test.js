@@ -3,11 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { fakeDba } from '../../test-utils/fake-dba.js';
-import { generateKeyPair } from '../../packages/core/src/hpke.js';
-import { requestDigest } from '../../packages/core/src/statements.js';
-import { digestOf, receiptPayload, versionDocument, witnessVerify } from '../../packages/core/src/witness-protocol.js';
-import { wrapShare, unwrapShare } from '../../packages/core/src/keys.js';
-import { releaseKey } from '../../packages/core/src/vault-crypto.js';
+import {
+  generateKeyPair, requestDigest, digestOf, receiptPayload, versionDocument, witnessVerify,
+  wrapShare, unwrapShare, releaseKey,
+} from '../../packages/core/index.js';
 import { verifierFor } from '../../src/auth.js';
 import { MemoryStorage } from '../../src/vault/memory-storage.js';
 import { witnessKeys } from './keys.js';

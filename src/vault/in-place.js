@@ -5,12 +5,11 @@
  */
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { openShare, wrapShare } from '../../packages/core/src/keys.js';
-import { effectiveTree } from '../../packages/core/src/procedure.js';
-import { checkGenerated, combineGenerated, generatePart } from '../../packages/core/src/reshare.js';
-import { aggregate, fixSession, listFromJson, presentCommit, sessionPackage, sessionSecret, signShare, verifyShare as verifySigShare } from '../../packages/core/src/threshold-sign.js';
-import { GROUPS, commitmentsFromJson, verifyDealing, verifyShare } from '../../packages/core/src/vss.js';
-import { FINAL } from '../../packages/core/src/requests.js';
+import {
+  openShare, wrapShare, effectiveTree, checkGenerated, combineGenerated, generatePart,
+  aggregate, fixSession, listFromJson, presentCommit, sessionPackage, sessionSecret, signShare,
+  verifySigShare, GROUPS, commitmentsFromJson, verifyDealing, verifyShare, FINAL,
+} from '../../packages/core/index.js';
 import { checkProcedureFor, expectedShares } from './dealing.js';
 import { check } from './errors.js';
 import { actorOf } from './visibility.js';

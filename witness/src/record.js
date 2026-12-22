@@ -4,17 +4,12 @@
  * directly (vetoes, withdrawals) and its own releases. It releases its share only when its own
  * clock and its own check of every statement say the request is ready (D3, R2.10).
  */
-import { SECOND_MS } from '../../packages/core/src/durations.js';
+import {
+  SECOND_MS, effectiveTree, validateProcedure, leaves, openShare, wrapShare, contribute,
+  releaseKey, requestDigest, validateRequest, requestState, changeRules, digestOf,
+  receiptPayload, witnessReleasePayload, witnessSign,
+} from '../../packages/core/index.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { effectiveTree, validateProcedure } from '../../packages/core/src/procedure.js';
-import { leaves } from '../../packages/core/src/sharing.js';
-import { openShare, wrapShare } from '../../packages/core/src/keys.js';
-import { contribute } from '../../packages/core/src/reshare.js';
-import { releaseKey } from '../../packages/core/src/vault-crypto.js';
-import { requestDigest, validateRequest } from '../../packages/core/src/statements.js';
-import { requestState } from '../../packages/core/src/requests.js';
-import { changeRules } from '../../packages/core/src/changes.js';
-import { digestOf, receiptPayload, witnessReleasePayload, witnessSign } from '../../packages/core/src/witness-protocol.js';
 import { check } from '../../src/vault/errors.js';
 import { verifyEvidence } from '../../src/evidence.js';
 

@@ -95,6 +95,8 @@ price-floor tests, a frontend with no framework or bundler, per-type file-size l
 IDs referenced in commits. One difference: production does not deploy on every push to `main`
 (master plan §7).
 
+Vault and witness code imports core through [`packages/core/index.js`](packages/core/index.js).
+
 ## Work tracking
 
 Work is tracked in [TASKS.md](TASKS.md), a

@@ -6,17 +6,13 @@
  * holders contribute their shares dealt over the new procedure and nobody sees the value. Otherwise
  * (a time witness or an anchor takes part) the proposer recovers the value and deals it again.
  */
-import { DAY_SECONDS } from '../../packages/core/src/durations.js';
+import {
+  DAY_SECONDS, checkContribution, combine, contribute, openShare, wrapShare, receiversOf,
+  GROUPS, commitmentsFromJson, verifyDealing, verifyShare, changeRules, describeProcedure,
+  effectiveTree, validateProcedure, coefficients, leaves, digestOf,
+} from '../../packages/core/index.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { checkContribution, combine, contribute } from '../../packages/core/src/reshare.js';
-import { openShare, wrapShare } from '../../packages/core/src/keys.js';
-import { receiversOf } from '../../packages/core/src/vault-crypto.js';
 import { keyFor } from './vault-key.js';
-import { GROUPS, commitmentsFromJson, verifyDealing, verifyShare } from '../../packages/core/src/vss.js';
-import { changeRules } from '../../packages/core/src/changes.js';
-import { describeProcedure, effectiveTree, validateProcedure } from '../../packages/core/src/procedure.js';
-import { coefficients, leaves } from '../../packages/core/src/sharing.js';
-import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { check } from './errors.js';
 import { HANDOFF_WAITS } from './handoff.js';
 

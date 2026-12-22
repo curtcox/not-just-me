@@ -6,7 +6,7 @@
  * browsers. Delivery results go into the secret's audit chain, and a failure never counts as consent
  * or as silence.
  */
-import { DAY_SECONDS, HOUR_SECONDS, SECOND_MS } from '../../packages/core/src/durations.js';
+import { DAY_SECONDS, HOUR_SECONDS, SECOND_MS } from '../../packages/core/index.js';
 import { b64u, unb64u } from '../../vendor/dba-verify/src/jose.js';
 import { VaultError } from './errors.js';
 import { sendNativeNotice } from './native-push.js';

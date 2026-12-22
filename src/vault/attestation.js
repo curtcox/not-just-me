@@ -9,10 +9,9 @@
  * Either gives `{attested, hardware}`; a key whose check fails is still registered, as the app's own
  * claim, with the reason recorded.
  */
-import { HOUR_MS } from '../../packages/core/src/durations.js';
+import { HOUR_MS, appAttestClientData, attestationChallenge } from '../../packages/core/index.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { appAttestClientData, attestationChallenge } from '../../packages/core/src/attest.js';
 import { children, int, readNode, seq, verifyChain } from './der.js';
 import { decodeCbor } from './cbor.js';
 import { APPLE_ROOTS, GOOGLE_ROOTS } from './attestation-roots.js';

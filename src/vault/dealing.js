@@ -5,11 +5,10 @@
  * dealing, its own share against them, and a fingerprint that every later version keeps.
  */
 import { hexToBytes } from '@noble/hashes/utils.js';
-import { effectiveTree, validateProcedure } from '../../packages/core/src/procedure.js';
-import { leaves } from '../../packages/core/src/sharing.js';
-import { unwrapShare } from '../../packages/core/src/keys.js';
-import { receiversOf } from '../../packages/core/src/vault-crypto.js';
-import { GROUPS, commitmentsFromJson, verifyDealing, verifyShare } from '../../packages/core/src/vss.js';
+import {
+  effectiveTree, validateProcedure, leaves, unwrapShare, receiversOf, GROUPS,
+  commitmentsFromJson, verifyDealing, verifyShare,
+} from '../../packages/core/index.js';
 import { groupOf } from './util.js';
 import { check, VaultError } from './errors.js';
 

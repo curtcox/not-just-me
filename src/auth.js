@@ -5,7 +5,7 @@
  * that the device key signs over the statement itself (spec/statements.md §2).
  */
 import { createVerifier, decodeJws, verifyStatement } from '../vendor/dba-verify/src/index.js';
-import { statementBytes } from '../packages/core/src/statements.js';
+import { statementBytes } from '../packages/core/index.js';
 
 /** Route access levels besides `public`: any signed-in device, or one of the audience's actions. */
 /**

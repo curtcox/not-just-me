@@ -12,10 +12,7 @@
  * other way, which ends it. The person handing off contributes their own shares when the change is
  * re-shared, so the usual check that the remaining holders could open the secret does not apply.
  */
-import { DAY_SECONDS, SECOND_MS } from '../../packages/core/src/durations.js';
-import { canonicalJson } from '../../packages/core/src/audit.js';
-import { effectiveTree, replacePerson } from '../../packages/core/src/procedure.js';
-import { leaves } from '../../packages/core/src/sharing.js';
+import { DAY_SECONDS, SECOND_MS, canonicalJson, effectiveTree, replacePerson, leaves } from '../../packages/core/index.js';
 import { check } from './errors.js';
 
 /** A hand-off's waits: the person removed is the proposer, who consents, so no 30-day removal wait. */

@@ -6,12 +6,9 @@
  * the same way and releases nothing (R2.12).
  */
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { effectiveTree } from '../../packages/core/src/procedure.js';
-import { coefficients, leaves } from '../../packages/core/src/sharing.js';
-import { openShare, wrapShare } from '../../packages/core/src/keys.js';
-import { releaseKey } from '../../packages/core/src/vault-crypto.js';
-import { wrapPartial } from '../../packages/core/src/threshold-decrypt.js';
-import { GROUPS } from '../../packages/core/src/vss.js';
+import {
+  effectiveTree, coefficients, leaves, openShare, wrapShare, releaseKey, wrapPartial, GROUPS,
+} from '../../packages/core/index.js';
 import { check } from './errors.js';
 import { drillResult } from './health.js';
 import { checkWitnessRelease, evidenceForWitness } from './witnessing.js';

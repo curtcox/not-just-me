@@ -1,6 +1,5 @@
 /** Small helpers shared by the secret record's modules. */
-import { effectiveTree } from '../../packages/core/src/procedure.js';
-import { leaves } from '../../packages/core/src/sharing.js';
+import { effectiveTree, leaves } from '../../packages/core/index.js';
 
 /** A number zero-padded to a width, for storage keys that sort. */
 export const pad = (n, width) => String(n).padStart(width, '0');

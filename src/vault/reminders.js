@@ -8,7 +8,7 @@
  * The router refreshes a secret's entry after every change to it (`syncReminder`), and an hourly Cron
  * Trigger sends what is due (`runReminders`). Reminders are paid for and recorded like other notices.
  */
-import { DAY_MS } from '../../packages/core/src/durations.js';
+import { DAY_MS } from '../../packages/core/index.js';
 import { noticeText } from './push.js';
 import { channelsOf, deliver, payChannels } from './notices.js';
 

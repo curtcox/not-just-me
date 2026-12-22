@@ -3,8 +3,10 @@
  * the witness enforces, and checks of what the witness signs. The witness client comes from
  * src/vault/witness-client.js.
  */
-import { checkStatement, requestDigest } from '../../packages/core/src/statements.js';
-import { digestOf, receiptPayload, versionDocument, witnessReleasePayload, witnessVerify } from '../../packages/core/src/witness-protocol.js';
+import {
+  checkStatement, requestDigest, digestOf, receiptPayload, versionDocument,
+  witnessReleasePayload, witnessVerify,
+} from '../../packages/core/index.js';
 import { check } from './errors.js';
 
 /** person id -> account for every joined custodian: what a version document names. */

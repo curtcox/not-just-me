@@ -2,13 +2,10 @@
  * The ways a secret gets its next version after a request (methods of SecretRecord): a re-key after
  * a reveal, a change re-shared without anyone seeing the value, and a rotation.
  */
-import { HOUR_MS, SECOND_MS, YEAR_MS } from '../../packages/core/src/durations.js';
+import { HOUR_MS, SECOND_MS, YEAR_MS, digestOf, effectiveTree, leaves } from '../../packages/core/index.js';
 import { trackHandoff } from './handoff.js';
-import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { check } from './errors.js';
 import { checkContributions, reshareVersion } from './changes.js';
-import { effectiveTree } from '../../packages/core/src/procedure.js';
-import { leaves } from '../../packages/core/src/sharing.js';
 import { evidenceForWitness, versionEvidence } from './witnessing.js';
 import { groupOf, pad, people } from './util.js';
 import { checkFinalLoss, receivingKeys } from './bindings.js';

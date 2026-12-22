@@ -6,9 +6,10 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { fakeDba } from '../../test-utils/fake-dba.js';
 import { vaultClient } from '../../test-utils/vault-client.js';
 import { localWitness } from '../../test-utils/witness.js';
-import { generateKeyPair } from '../../packages/core/src/hpke.js';
-import { rewrapForRequest } from '../../packages/core/src/vault-crypto.js';
-import { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from '../../packages/core/src/presence.js';
+import {
+  generateKeyPair, rewrapForRequest, acceptPresence, everyonePresent, mustBePresent, newCode,
+  newPresenceState, recordShown,
+} from '../../packages/core/index.js';
 import { verifierFor } from '../auth.js';
 import { handle } from '../router.js';
 import { MemoryStorage } from './memory-storage.js';

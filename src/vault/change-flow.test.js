@@ -3,7 +3,7 @@
 // no wait. Real DBA credentials from a fake issuer, records over memory storage.
 import { describe, expect, it } from 'vitest';
 import { world } from '../../test-utils/vault-world.js';
-import { cellAt, openPlace, placeDefinition, weakPlace } from '../../packages/core/src/place.js';
+import { cellAt, openPlace, placeDefinition, weakPlace } from '../../packages/core/index.js';
 
 const DAY = 86400e3;
 const people = (...ids) => ids.map((person) => ({ person }));

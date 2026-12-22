@@ -11,9 +11,8 @@
  * PINs are stored as PBKDF2 hashes in the person's own record, apart from their profile, and five
  * wrong PINs in a row lock approvals for 15 minutes.
  */
-import { DAY_MS, MINUTE_MS, SECOND_MS } from '../../packages/core/src/durations.js';
+import { DAY_MS, MINUTE_MS, SECOND_MS, FINAL } from '../../packages/core/index.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { FINAL } from '../../packages/core/src/requests.js';
 import { check, VaultError } from './errors.js';
 
 export const DURESS_HOLD_MS = DAY_MS;

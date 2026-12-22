@@ -4,7 +4,7 @@
  * keys, and the vault keeps those sealed copies without being able to open them. It stores them per
  * secret, under the digest of the cells they describe, so a version that keeps the place keeps them.
  */
-import { placeDigest } from '../../packages/core/src/place.js';
+import { placeDigest } from '../../packages/core/index.js';
 import { check } from './errors.js';
 
 /** At most this many sealed copies of one place. */

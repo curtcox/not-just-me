@@ -9,7 +9,7 @@
  * launch the owner pays the infrastructure directly (P7). Secrets created while billing was off carry
  * no paid-until date and stay funded.
  */
-import { DAY_MS, MINUTE_MS, YEAR_MS } from '../../packages/core/src/durations.js';
+import { DAY_MS, MINUTE_MS, YEAR_MS } from '../../packages/core/index.js';
 import { PRICE_TABLE } from '../../pricing/generated/prices.js';
 import { check, VaultError } from './errors.js';
 import { LEASE_LOW } from './tally.js';

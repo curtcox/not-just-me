@@ -8,11 +8,7 @@
  * only non-transferable paths can satisfy may lose the secret for good, so every custodian it names
  * must first consent (D8).
  */
-import { DAY_MS } from '../../packages/core/src/durations.js';
-import { effectiveTree } from '../../packages/core/src/procedure.js';
-import { coefficients, leaves } from '../../packages/core/src/sharing.js';
-import { receiversOf } from '../../packages/core/src/vault-crypto.js';
-import { digestOf } from '../../packages/core/src/witness-protocol.js';
+import { DAY_MS, effectiveTree, coefficients, leaves, receiversOf, digestOf } from '../../packages/core/index.js';
 import { check } from './errors.js';
 import { people } from './util.js';
 import { actorOf } from './visibility.js';

@@ -10,7 +10,7 @@
  * Writing down every read would cost more than the read, so reads are counted by sampling: one in
  * SAMPLE is recorded, as SAMPLE of them. Over a block, the count is right to about one part in thirty.
  */
-import { DAY_MS, MINUTE_MS } from '../../packages/core/src/durations.js';
+import { DAY_MS, MINUTE_MS } from '../../packages/core/index.js';
 import { documentUnits, PRICES, yearAfter } from './billing.js';
 import { check } from './errors.js';
 

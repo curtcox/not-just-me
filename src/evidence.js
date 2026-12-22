@@ -5,7 +5,7 @@
  * payload. The time witness checks the same evidence before it releases its share.
  */
 import { decodeJws, verifyCredential } from '../vendor/dba-verify/src/index.js';
-import { checkStatement } from '../packages/core/src/statements.js';
+import { checkStatement } from '../packages/core/index.js';
 import { statementProblem } from './auth.js';
 
 /**

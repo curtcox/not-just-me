@@ -1,7 +1,7 @@
 // Duress answers and role hand-off (task PL3, P6, T8, T15), end to end through the router.
 import { describe, expect, it } from 'vitest';
 import { world } from '../../test-utils/vault-world.js';
-import { replacePerson } from '../../packages/core/src/procedure.js';
+import { replacePerson } from '../../packages/core/index.js';
 
 const DAY = 86400 * 1000;
 const people = (...ids) => ids.map((person) => ({ person }));

@@ -10,7 +10,7 @@
  * Configured by the Worker secret FCM_SERVICE_ACCOUNT: a Google service account's JSON key with
  * permission to send for the Firebase project (docs/ops/setup.md §5).
  */
-import { DAY_SECONDS, HOUR_SECONDS, MINUTE_MS, SECOND_MS } from '../../packages/core/src/durations.js';
+import { DAY_SECONDS, HOUR_SECONDS, MINUTE_MS, SECOND_MS } from '../../packages/core/index.js';
 import { b64u } from '../../vendor/dba-verify/src/jose.js';
 import { VaultError } from './errors.js';
 

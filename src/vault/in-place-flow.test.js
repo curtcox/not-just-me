@@ -5,12 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { openShare } from '../../packages/core/src/keys.js';
-import { effectiveTree } from '../../packages/core/src/procedure.js';
-import { reconstruct } from '../../packages/core/src/sharing.js';
-import { importSeed } from '../../packages/core/src/threshold-sign.js';
-import { GROUPS } from '../../packages/core/src/vss.js';
-import { placeDefinition, weakPlace } from '../../packages/core/src/place.js';
+import { openShare, effectiveTree, reconstruct, importSeed, GROUPS, placeDefinition, weakPlace } from '../../packages/core/index.js';
 import { inPlaceClient } from '../../test-utils/in-place-client.js';
 import { world } from '../../test-utils/vault-world.js';
 

@@ -7,7 +7,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { extract, expand } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { deriveLeafKey } from '../../packages/core/src/keys.js';
+import { deriveLeafKey } from '../../packages/core/index.js';
 import { VaultError } from '../../src/vault/errors.js';
 
 const cache = new Map();

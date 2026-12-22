@@ -2,8 +2,7 @@
 // share, so a dead path is found before the secret is needed (phase 4 exit). Dependency warnings
 // name the people without whom nobody could open the secret (T5).
 import { describe, expect, it } from 'vitest';
-import { generateKeyPair } from '../../packages/core/src/hpke.js';
-import { proveShare } from '../../packages/core/src/possession.js';
+import { generateKeyPair, proveShare } from '../../packages/core/index.js';
 import { world } from '../../test-utils/vault-world.js';
 
 const people = (...ids) => ids.map((person) => ({ person }));

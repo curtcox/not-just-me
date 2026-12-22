@@ -3,7 +3,7 @@
  * back the code sent to it, so nobody can have notices sent to someone else's mailbox. The code is kept
  * only as a hash, lasts an hour and allows a few tries; a person can ask for a few codes a day.
  */
-import { DAY_MS, HOUR_MS } from '../../packages/core/src/durations.js';
+import { DAY_MS, HOUR_MS } from '../../packages/core/index.js';
 import { check } from './errors.js';
 
 /** Codes a person may ask for in a day: each is an email to an address they typed. */

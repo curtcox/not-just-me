@@ -2,7 +2,7 @@
 // after an announced delay; a procedure that only device-bound keys can open needs everyone's consent.
 import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { generateKeyPair } from '../../packages/core/src/hpke.js';
+import { generateKeyPair } from '../../packages/core/index.js';
 import { world } from '../../test-utils/vault-world.js';
 import { androidChain, fakeCa, rootsOf } from '../../test-utils/fake-attestation.js';
 

@@ -5,16 +5,15 @@
  * wrapped to the vault's key (D2); `release` unwraps it for a request that is ready, and wraps it
  * again to the requester's ephemeral key.
  */
-import { SECOND_MS } from '../../packages/core/src/durations.js';
+import {
+  SECOND_MS, appendEntry, describeProcedure, checkStatement, matchingNumber, requestDigest,
+  validateRequest, FINAL, requestState, digestOf,
+} from '../../packages/core/index.js';
 import { fundingMethods } from './billing.js';
 import { duressMethods, duressView, withDuress } from './duress.js';
 import { checkHandoff, HANDOFF_WAITS } from './handoff.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { appendEntry } from '../../packages/core/src/audit.js';
-import { describeProcedure } from '../../packages/core/src/procedure.js';
 import { checkDealing } from './dealing.js';
-import { checkStatement, matchingNumber, requestDigest, validateRequest } from '../../packages/core/src/statements.js';
-import { FINAL, requestState } from '../../packages/core/src/requests.js';
 import { check } from './errors.js';
 import { TYPES, groupOf, pad, people } from './util.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
@@ -27,7 +26,6 @@ import { binding, checkFinalLoss, finalLossView, receivingKeys } from './binding
 import { actorOf, ROLES, visibility } from './visibility.js';
 import { checkPossession, pathHealth } from './health.js';
 import { addUse, CHANGE_UNITS, moreUseView, useMethods, useView } from './use.js';
-import { digestOf } from '../../packages/core/src/witness-protocol.js';
 import { applyReceipt, versionEvidence } from './witnessing.js';
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
