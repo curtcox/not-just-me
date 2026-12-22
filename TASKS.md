@@ -187,7 +187,7 @@ the build refuses the next instance rather than relying on review.
 - [x] Classify changes from a rule table over the schema's fields (lower is weaker, removed is weaker, ...), and fail a test when a procedure field has no classification rule ^change-rules who:claude needs:js after:procedure-schema done:2026-12-22
   compareRest (packages/core/src/changes.js:155-185) has a hand-written if pair per field; a forgotten field reads as neutral, which would let a weakening skip the D10 delay. Add vectors for each rule
   Rule tables cover each declared procedure and condition field. All 29 change vectors match prior classifications and reasons in both directions. Vitest 437, Python 4, lint and vector checks passed.
-- [ ] Give one module the secret record's storage keys and the shape of meta, with named operations; no other module calls storage.put or writes meta directly ^secret-record-store who:claude needs:js
+- [/] Give one module the secret record's storage keys and the shape of meta, with named operations; no other module calls storage.put or writes meta directly ^secret-record-store who:claude needs:js
   'meta' is written by 10 modules (secret, billing, use, places, in-place, applying, releasing, bindings, reminders, visibility); key prefixes r:, d:, w:, v:, m:, g:, once:, duress:, credit: are string literals
 - [ ] Replace the mixins copied onto SecretRecord.prototype with modules that act on the record only through its named operations ^secret-record-mixins who:claude needs:js after:secret-record-store
 - [x] Put durations (second, hour, day, year in seconds and milliseconds) in one shared module and use them everywhere instead of 86400, 3600 * 1000, 86400e3 and 60_000 ^duration-constants who:claude needs:js done:2026-12-22
