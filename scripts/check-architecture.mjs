@@ -3,6 +3,7 @@ import { relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
 import { increases, tightenedBaseline } from './architecture-baseline.mjs';
+import { exactClones, unusedExports } from './architecture-tools.mjs';
 
 const BASELINE_PATH = 'scripts/architecture-baseline.json';
 const METRIC_MESSAGES = {
@@ -42,7 +43,7 @@ export async function lintSources() {
   return { findings, errors };
 }
 
-const CHECKS = { eslint: lintSources };
+const CHECKS = { eslint: lintSources, jscpd: exactClones, knip: unusedExports };
 
 function readBaseline() {
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'));
@@ -62,7 +63,7 @@ async function checkArchitecture(update) {
   const stale = [];
   const next = {};
   for (const [name, check] of Object.entries(CHECKS)) {
-    const { findings, errors } = await check();
+    const { findings, errors, locations = [] } = await check();
     problems.push(...errors);
     const current = Object.fromEntries([...findings].map(([id, { score }]) => [id, score]));
     const allowance = baseline[name];
@@ -74,6 +75,7 @@ async function checkArchitecture(update) {
       stale.push(`${id} decreased from ${score} to ${current[id] ?? 0}`);
     }
     console.log(`${name}: ${findings.size} baseline-eligible findings`);
+    for (const location of locations) console.log(`  ${location}`);
     for (const [id, { score, finding }] of findings) {
       if (Object.hasOwn(allowance, id) && score <= allowance[id]) console.log(`  Known: ${finding}`);
     }

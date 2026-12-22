@@ -205,8 +205,10 @@ the build refuses the next instance rather than relying on review.
 - [/] Add the chosen checks to npm run lint and CI, with a baseline that may only shrink, as check-file-sizes does, so existing findings are listed and new ones fail ^arch-tools-ci who:claude needs:js after:arch-tools-survey
   - [x] Enforce Worker core imports and ESLint complexity, depth and statement ceilings ^arch-eslint who:claude needs:js done:2026-12-22
     Worker core import and depth checks have zero baseline. Complexity and statement findings are tracked per function and score. Lint and 441 Vitest tests passed.
-  - [/] Gate new exact clones with the jscpd fingerprint baseline ^arch-jscpd who:claude needs:js
-  - [/] Check Knip unused exports and unresolved imports with the measured entry points ^arch-knip who:claude needs:js
+  - [x] Gate new exact clones with the jscpd fingerprint baseline ^arch-jscpd who:claude needs:js done:2026-12-22
+    jscpd 5.4.4 measures exact clones and occurrence counts at 8 lines and 70 tokens. Lint accepts one known fingerprint and rejects new copies.
+  - [x] Check Knip unused exports and unresolved imports with the measured entry points ^arch-knip who:claude needs:js done:2026-12-22
+    Knip 6.57.0 checks the surveyed entry points. Lint lists 68 known unused exports by file and symbol and requires zero unresolved imports.
   - [/] Gate the zero-diagnostic TypeScript checkJs pilot ^arch-checkjs who:claude needs:js
 - [ ] Add architecture tests that encode this review's rules: storage.put only in the record module, every procedure field classified, every error code listed, src/ reaches core only through its entry point ^arch-tests who:claude needs:js,tests after:arch-tools-ci
 - [ ] Gate releases on the architecture checks: deploy-staging.yml and deploy-prod.yml run them, and the status site shows their counts and baselines over time ^arch-tools-release who:claude needs:js after:arch-tools-ci

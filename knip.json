@@ -1,0 +1,14 @@
+{
+  "entry": [
+    "src/index.js", "witness/src/index.js", "frontend/js/app/main.js",
+    "scripts/*.mjs", "**/*.test.js", "frontend/tests/*.spec.js", "mobile/screenshots/*.spec.js"
+  ],
+  "project": [
+    "src/**/*.js", "witness/src/**/*.js", "packages/**/*.js", "frontend/js/**/*.js",
+    "scripts/*.mjs", "test-utils/*.js", "mobile/*.mjs", "pricing/generated/*.js"
+  ],
+  "paths": {
+    "/lib/packages/core/*": ["packages/core/src/*"],
+    "/lib/packages/client/*": ["packages/client/src/*"]
+  }
+}
