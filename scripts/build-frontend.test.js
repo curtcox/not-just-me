@@ -17,6 +17,7 @@ describe('build-frontend', () => {
       expect(existsSync(join(out, 'packages/core/vault-crypto.test.js'))).toBe(false);
       expect(existsSync(join(out, 'noble/curves/nist.js'))).toBe(true);
       expect(existsSync(join(out, 'noble/curves/bls12-381.js'))).toBe(false);
+      expect(readFileSync(join(out, 'subetha-reports/reports.js'))).toEqual(readFileSync('vendor/subetha-reports/reports.js'));
       expect(readFileSync(join(out, 'noble/hashes/LICENSE'), 'utf8')).toMatch(/MIT/);
     } finally {
       rmSync(out, { recursive: true, force: true });

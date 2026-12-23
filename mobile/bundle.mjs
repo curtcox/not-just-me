@@ -5,7 +5,7 @@
  * vault's origin. The app page gets
  *   - <meta name="njm-origin">, which vaultOrigin() sends every API call to, and
  *   - a Content-Security-Policy <meta>, since the shell serves no _headers: the web app's own policy,
- *     with the vault's origin allowed for connections.
+ *     with the vault's origin allowed for connections, and the problem report service not.
  * The page is also the shell's start page (www/index.html).
  *
  *   node mobile/bundle.mjs [--origin https://notjustme.us]
@@ -16,6 +16,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** Problem reports are sent from the web app only (docs/problem-reports.md), so the shell need not reach this. */
+const WEB_ONLY = ' https://subetha.us';
 const SKIP = new Set(['tests', '_headers', 'robots.txt']);
 
 /** The web app's policy for /app/* from frontend/_headers. */
@@ -36,7 +38,7 @@ function appPolicy() {
 export function shellPage(html, origin) {
   const policy = appPolicy()
     .split(';').map((d) => d.trim()).filter((d) => d && !d.startsWith('frame-ancestors'))
-    .map((d) => (d.startsWith('connect-src') ? `${d} ${origin}` : d))
+    .map((d) => (d.startsWith('connect-src') ? `${d.replace(WEB_ONLY, '')} ${origin}` : d))
     .join('; ');
   const tags = `  <meta name="njm-origin" content="${origin}">\n  <meta http-equiv="Content-Security-Policy" content="${policy}">\n`;
   if (!html.includes('<meta name="viewport"')) throw new Error('unexpected app page');

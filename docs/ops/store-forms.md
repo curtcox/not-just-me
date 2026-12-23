@@ -23,6 +23,9 @@ Bluetooth and NFC are used only to pass an anchor's on-screen codes between devi
 `neverForLocation`. Nothing they carry is stored apart from the presence statement the person
 confirms.
 
+Problem reports are off in the native apps ([`docs/problem-reports.md`](../problem-reports.md)). Turning
+them on there would change the answer on diagnostics below.
+
 Not collected: contacts, photos, health, browsing history, search history, diagnostics or crash
 data, and audio. Secrets themselves never reach the vault in readable form (D2), and documents are
 encrypted before upload. Neither counts as data the app collects, since nobody but their

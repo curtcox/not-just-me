@@ -24,6 +24,7 @@ on owner steps ([`docs/ops/setup.md`](docs/ops/setup.md)). Phase 8 (native apps)
 | What was decided, and what is still proposed? | [`status/decisions.md`](status/decisions.md) |
 | What must the app do? | [`docs/requirements.md`](docs/requirements.md) (`R…`, `T…`, `G…`, `Q…` IDs) |
 | How will it be built and shipped? | [`todo/master_plan.md`](todo/master_plan.md) |
+| What may a problem report hold, and how does an owner turn them on? | [`docs/problem-reports.md`](docs/problem-reports.md) |
 | What does the web do, and what do the native apps add? | [`status/features.json`](status/features.json) |
 
 ## Rules that will not change
@@ -47,7 +48,8 @@ packages/core/       Procedure, sharing, HPKE and leaf keys, audit chain, change
 spec/                Protocol drafts and vectors/ (spec/vectors.test.js checks them)
 src/                 Worker: index.js (entry; exports handlers and DO classes), router.js (ROUTES, the only
                      dispatch table), auth.js (DBA credentials), vault/ (records, DOs, API handlers)
-vendor/              Pinned copies of DBA's verifier, tally's client and SubEtha's price generator; do not edit
+vendor/              Pinned copies of DBA's verifier, tally's client, and SubEtha's price generator and
+                     problem report client; do not edit
 pricing/             costs.yaml and fixed-costs.yaml, and the prices and report generated from them
 test-utils/          Fake DBA issuer and tally, scripted vault clients (values and keys), for tests and the smoke run
 frontend/            Static site with no framework, served as Workers assets: public pages (*.html) and the

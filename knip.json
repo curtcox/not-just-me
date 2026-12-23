@@ -9,6 +9,7 @@
   ],
   "paths": {
     "/lib/packages/core/*": ["packages/core/src/*"],
-    "/lib/packages/client/*": ["packages/client/src/*"]
+    "/lib/packages/client/*": ["packages/client/src/*"],
+    "/lib/subetha-reports/*": ["vendor/subetha-reports/*"]
   }
 }

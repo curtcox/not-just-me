@@ -23,6 +23,7 @@ import { noticesSection } from './notices.js';
 import { TYPE_NAMES } from './key-view.js';
 import { balanceLine, balanceView, createQuote } from './balance-view.js';
 import { pinSection } from './roles-view.js';
+import { actionFailed, actionStarted, screenOpened, startReports } from './problem-reports.js';
 
 let me = null;
 /** Whether keepAlive has run since the app opened. */
@@ -31,11 +32,13 @@ let opened = false;
 /** Runs an action, showing progress and errors in the notice line. */
 export async function act(label, fn) {
   notice(`${label}…`);
+  actionStarted(label);
   try {
     const result = await fn();
     notice('');
     return result;
   } catch (error) {
+    actionFailed(label, error);
     notice(error.message || String(error), 'error');
     throw error;
   }
@@ -156,6 +159,7 @@ function joinView(secret, code) {
  */
 export async function route() {
   const hash = location.hash;
+  screenOpened(hash);
   await showRoute();
   if (location.hash !== hash) await route();
 }
@@ -178,10 +182,12 @@ async function showRoute() {
     if (parts[0] === 's' && parts[1]) return secretView(parts[1], me);
     return homeView();
   } catch (error) {
+    actionFailed('opening a screen', error);
     notice(error.message || String(error), 'error');
   }
 }
 
+startReports(document.querySelector('footer'));
 window.addEventListener('hashchange', route);
 onNativeNoticeOpened((hash) => { location.hash = hash; });
 onAppLinkOpened(vaultOrigin(), (hash) => { location.hash = hash; });

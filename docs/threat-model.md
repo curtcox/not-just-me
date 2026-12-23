@@ -24,6 +24,7 @@ owner reviews this document before phase 1 closes. It changes whenever a design 
 | Time witness (Cloudflare account B) | Its **time share** per secret, its signing and wrapping keys | Telling the time honestly and refusing its share outside the window (T6) |
 | Place anchor | Its **place share** for each secret that uses it | Refusing its share without a proximity proof |
 | devicebasedauth.org | Accounts, device credentials, revocation | Saying which device belongs to which person. It holds **no shares**. |
+| SubEtha (subetha.us) | Problem reports a person chose to send, sealed to the owner's key ([`problem-reports.md`](problem-reports.md)) | Carrying them. It cannot open one, and **a report holds no secret, name, circle, procedure or vault answer**. |
 | Cloudflare, GitHub, app stores | Hosting, code, distribution | Delivering the code we published. Supply chain: see §6. |
 
 ## 3. Attackers

@@ -86,10 +86,12 @@ function fakeNativeShell({ platform, hardware }) {
 
 /**
  * Signs in a context as an account; a new account also chooses a name and makes a leaf key. Accounts
- * belong to the test that names them, so two tests can use the same short name.
+ * belong to the test that names them, so two tests can use the same short name. `prepare` may change
+ * the context before the app loads.
  */
-export async function person(browser, account, name, options = {}, { existing = false, native } = {}) {
+export async function person(browser, account, name, options = {}, { existing = false, native, prepare } = {}) {
   const context = await browser.newContext(options);
+  await prepare?.(context);
   if (native) await context.addInitScript(fakeNativeShell, native);
   const page = await context.newPage();
   page.on('pageerror', (error) => console.error(`[${name}] ${error.message}`));

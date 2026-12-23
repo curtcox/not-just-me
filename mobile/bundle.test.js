@@ -17,6 +17,7 @@ describe('the native bundle', () => {
     expect(page).toContain('<meta name="njm-origin" content="https://staging.notjustme.us">');
     const policy = page.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
     expect(policy).toContain("connect-src 'self' https://devicebasedauth.org https://staging.notjustme.us");
+    expect(policy).not.toContain('subetha.us');
     expect(policy).toContain("default-src 'none'");
     expect(policy).not.toContain('frame-ancestors');
     // The import map's hash still matches, so the page runs.

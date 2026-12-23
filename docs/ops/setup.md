@@ -217,6 +217,11 @@ App Attest also needs `APPLE_APP_IDS` (store-review.md), and Android's check use
 attest as `appattestdevelop`. The vault refuses those unless the Worker has
 `APP_ATTEST_DEVELOPMENT=allow`, which only staging should set.
 
+## 7. Problem reports (optional)
+
+Make a SubEtha topic of your own and set it, as in [`docs/problem-reports.md`](../problem-reports.md).
+Until then the app has no "Report a problem" button.
+
 ## When everything is done
 
 The status site's Environments table shows production and staging up, with the deployed commit.
