@@ -162,6 +162,31 @@ Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). K1 an
   Until then apps may open drills only (K3)
 - [ ] Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest (needs DBA B20) ^K4 after:dba-b20
 
+## Proof of person and place for other services
+
+Owner request 2026-12-23. A relying service should be able to ask for proof that a person is at a known
+place, seen and heard by devices kept there, and that someone who knows them has confirmed it is them.
+Today an anchor shows a code and can only release a share of a secret; anchors.md §4 says a relayed
+code defeats it. Nothing here waits for phase 6 to be designed, but none of it can be used until
+notjustme.us is deployed (F4).
+
+- [ ] Decide what an anchor may see and hear, and what it may keep ^place-senses-decide needs:decide who:curt after:place-senses-plan
+  Accept or amend the plan's threat model before anything records a room. Proposed: nothing runs until someone at the place starts a check; a light and a sound say so; raw audio and pictures never leave the anchor and are deleted when the check ends; face and voice templates only by each person's consent.
+- [ ] Plan anchors with a camera and a microphone, and what they prove ^place-senses-plan needs:docs who:claude
+  todo/place_senses.md, plus docs/threat-model.md. A new place strength, `sensed`, above `witnessed`. Consider: a photo or recording held up to the anchor, a live deepfake, a relayed call, a stolen anchor, visitors and children in the room, consent law for recording, and a person who cannot be recognized that day (the check fails, with another way to go on).
+- [ ] A challenge that goes both ways between the phone and the anchor ^place-challenge needs:js,tests,docs after:place-senses-decide
+  The phone shows a signed code that the anchor's camera reads, and plays a short random sound that its microphone hears, within seconds, for one request. This proves the person's device is in the room, which a typed code does not, and needs no recognition of anyone. Build this first.
+- [ ] Recognize the person at the anchor, on the anchor ^place-person needs:js,tests,docs after:place-challenge
+  Face and voice compared on the device with random prompts (turn your head, say these words). A result is a strength with its measured error rates, never a certain yes. One signal among several: it cannot meet a requirement alone.
+- [ ] A signed proof of place that another service can check ^place-proof needs:js,tests,docs after:place-senses-plan
+  A `notjustme-place-proof/1` statement: person, anchor, strength, method, time, and the digest of the request it is for, valid for minutes. Without a secret or a share. Carried as evidence in a DBA webhook gate answer (DBA `^mp-gate-evidence`). The service learns the place's name in its own terms, never coordinates.
+- [ ] A condition that someone else has confirmed who the person is ^identity-condition needs:js,tests,docs
+  In spec/procedure.md: `identity: { of, confirmed_by, at_least, methods }`, apart from those people's approval. Uses P2PMFA's signed receipt (`^identity-receipt` there). Adding it strengthens a procedure; removing it is a weakening (spec/changes.md).
+- [ ] Approvers that are software agents ^agent-approvers needs:js,tests,docs
+  A person leaf assumes a passkey and a person. Add an `agent` leaf with its own DBA account and device key, always shown as an agent, never counted as a person, and never enough alone. The procedure tree already says "me and at least 3 of these 4".
+- [ ] Extra conditions when a request looks unusual ^scrutiny-conditions needs:decide who:curt
+  Decide whether a procedure may name conditions that apply only at a raised scrutiny level, such as a longer wait or one more approver. The level could only ever add conditions, and the witness must be able to check it was applied. Otherwise the vault could hide that a request was unusual.
+
 ## Open proposals
 
 Built so that each can change by editing one table or constant; the owner accepts or amends them
