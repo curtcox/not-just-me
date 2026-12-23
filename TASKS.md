@@ -239,3 +239,10 @@ the build refuses the next instance rather than relying on review.
   npm run lint runs all four checks and lists saved findings. CI compares allowances against the base revision. Regression probes rejected new findings, larger scores and added allowances. Vitest 442, lint and vectors passed.
 - [ ] Add architecture tests that encode this review's rules: storage.put only in the record module, every procedure field classified, every error code listed, src/ reaches core only through its entry point ^arch-tests who:claude needs:js,tests after:arch-tools-ci
 - [ ] Gate releases on the architecture checks: deploy-staging.yml and deploy-prod.yml run them, and the status site shows their counts and baselines over time ^arch-tools-release who:claude needs:js after:arch-tools-ci
+
+## Diagnostics
+
+- [ ] SubEtha releases its diagnostics client (its ^diag-client) ^diag-ready who:subetha #external
+- [ ] "Report a problem": send a diagnostic log through SubEtha ^diagnostics needs:tests who:claude after:diag-ready
+  Owner decisions 2026-12-22. An app sends a log only when the person agrees: they press "Report a problem", or accept the offer made after an error. They see exactly what will be sent first. Tokens, keys and message contents are always removed. Reports are encrypted on the sender's device; only the topic's owner, and agents the owner gives a read-only key, can read them. Everyone can report, signed in or not. An unpaid user can send 5 reports an hour and 20 a day from one device; a report sent in parts counts once.
+  Use SubEtha's diagnostics client, with this app's topic in its configuration (none in a fork until its owner sets one), and record this app's own steps and errors. Leave out secret values, names, circles and procedures. Nothing from the vault's own origin is recorded. Test that reporting works signed out, that planted secrets are removed, and that nothing is sent without agreement. Disclose it where the app says what it sends.
