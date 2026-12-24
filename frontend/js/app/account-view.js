@@ -10,7 +10,7 @@ import { api, ApiError, getDevice } from './session.js';
  * of the ledger's pages, and each secret.
  * @param {(method: string, path: string) => Promise<any>} [call]
  */
-export async function gatherExport(call = api) {
+async function gatherExport(call = api) {
   const all = await call('GET', '/me/export');
   while (all.billing.next_after !== null) {
     const page = await call('GET', `/me/billing/ledger?after=${all.billing.next_after}`);

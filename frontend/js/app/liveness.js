@@ -28,7 +28,7 @@ export const setAutoCheckIn = (on) => (on ? localStorage.setItem(AUTO, 'on') : l
  * @param {number} now
  * @returns {{at: number, title: string, body: string, hash: string}[]}
  */
-export function remindersFor(secret, now) {
+function remindersFor(secret, now) {
   const since = Date.parse(secret.checked_in_at || secret.created_at || new Date(now).toISOString());
   const due = since + secret.procedure.liveness.after_days * DAY_MS;
   return [7, 1]

@@ -13,7 +13,7 @@ import { noticeAddress } from './person-email.js';
  * Pays for `count` notices from the owner's balance; false when it cannot (PL1).
  * @param {'notice' | 'email_notice'} [kind] by push, or by email
  */
-export async function paidFor(env, deps, secret, count, now, kind = 'notice') {
+async function paidFor(env, deps, secret, count, now, kind = 'notice') {
   if (!count) return true;
   if (!(await ensureFunded(env, deps, secret, now))) return false;
   const { payer } = await deps.secret(secret).funding();

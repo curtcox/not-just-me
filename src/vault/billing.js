@@ -27,7 +27,7 @@ export const MICRO = 1_000_000;
 export const PRICES = Object.freeze(Object.fromEntries(Object.entries(PRICE_TABLE.skus).map(([id, s]) => [id, s.price_microdollars])));
 
 /** Whether charging is on for this deployment. */
-export const billingOn = (env) => env.BILLING === 'on';
+const billingOn = (env) => env.BILLING === 'on';
 
 const listed = (value) => String(value || '').split(',').map((a) => a.trim()).filter(Boolean);
 

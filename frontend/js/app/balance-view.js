@@ -7,7 +7,7 @@ import { api } from './session.js';
 import { nativePlatform } from './native.js';
 
 /** Micro-dollars as dollars: whole cents as cents, anything finer with every digit it needs. */
-export function dollars(micro) {
+function dollars(micro) {
   const abs = Math.abs(micro);
   const text = `$${abs % 10_000 === 0 || abs >= 1_000_000 ? (abs / 1e6).toFixed(2) : (abs / 1e6).toFixed(6).replace(/0+$/, '')}`;
   return micro < 0 ? `-${text}` : text;

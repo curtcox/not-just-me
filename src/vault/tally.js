@@ -9,7 +9,7 @@
  */
 import { createMeter, localMeter } from '../../vendor/tally-client/index.js';
 
-export const SERVICE = 'notjustme';
+const SERVICE = 'notjustme';
 const ORIGIN = 'https://tally.devicebasedauth.org';
 /**
  * What to lease at a time, in micro-dollars: enough for about a thousand notices, so that tally

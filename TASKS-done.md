@@ -209,6 +209,8 @@ Finished tasks moved from [TASKS.md](TASKS.md) by `tasklines archive`. Their nam
   Staging and production reject baseline increases before deploying. Builds shows findings and allowance counts for up to 30 revisions, with full baselines in architecture.json. Workflow lint, a SHA-256 release-gate regression probe and local report rendering passed.
 - [x] Share the Durable Object RPC result envelope between the vault and witness ^shared-rpc-envelope needs:js who:claude done:2026-12-24
   Vault and witness share RPC result serialization and retain their method checks. The duplicate-code baseline is empty. Vitest, architecture lint, and the two-Worker smoke run passed.
+- [x] Make frontend and billing helpers private and shrink the unused-export baseline ^private-app-helpers needs:js who:claude done:2026-12-24
+  Made six module-local helpers private across account export, balance display, native reminders, billing, notices, and tally. Removed their six Knip allowances. Vitest and architecture lint passed.
 
 ## Diagnostics
 
