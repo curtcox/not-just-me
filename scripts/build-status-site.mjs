@@ -6,7 +6,7 @@
  *
  * Inputs: TASKS.md, TASKS-done.md, status/decisions.md, status/features.json, todo/master_plan.md,
  * docs/requirements.md, and, when present, build-reports/checks.json (scripts/collect-checks.mjs),
- * build-reports/live.json (scripts/live-check.mjs) and build-reports/gallery/*.png (Playwright).
+ * build-reports/architecture.json, build-reports/live.json and build-reports/gallery/*.png.
  * It never reads production data: only repository files, CI results and public health endpoints.
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -168,6 +168,21 @@ function parityPage(data) {
 }
 
 /** @param {any} data */
+function architectureHistory(report) {
+  if (!report?.history.length) return '<p class="muted">No architecture results yet.</p>';
+  const tools = ['eslint', 'jscpd', 'knip', 'checkJs'];
+  const rows = report.history.map(({ generated_at: date, git_sha: sha, metrics }) => {
+    const cells = tools.map((tool) => {
+      const metric = metrics[tool];
+      return `<td>${escapeHtml(metric?.findings ?? '—')} / ${Object.keys(metric?.baseline ?? {}).length}</td>`;
+    });
+    return `<tr><td>${escapeHtml(date)}</td><td><code>${escapeHtml(sha.slice(0, 12))}</code></td>${cells.join('')}</tr>`;
+  });
+  return `<p>Findings / baseline entries for up to 30 checked revisions. <a href="architecture.json">Download full baseline history</a>.</p>
+<table><thead><tr><th>Collected</th><th>Commit</th><th>ESLint</th><th>jscpd</th><th>Knip</th><th>checkJs</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+
+/** @param {any} data */
 function buildsPage(data) {
   const checks = data.checks;
   let body = `<h1>Builds</h1>${checksSummary(checks)}`;
@@ -186,6 +201,7 @@ function buildsPage(data) {
   if (checks) {
     for (const check of checks.checks.filter((c) => !c.ok && c.output)) body += `<h2>${escapeHtml(check.name)} output</h2><pre>${escapeHtml(check.output)}</pre>`;
   }
+  body += `<h2>Architecture checks</h2>${architectureHistory(data.architecture)}`;
   return body;
 }
 
@@ -233,6 +249,7 @@ export function loadData({ root, reports }) {
     latest: latestByEnvironment(history),
     gate: webGate({ phases, features, history, decisions: markdown['status/decisions.md'], drills: readFileSync(join(root, 'docs/ops/family-drill.md'), 'utf8') }),
     checks: readJson(join(reports, 'checks.json')),
+    architecture: readJson(join(reports, 'architecture.json')),
     reports: { vitest: readJson(join(reports, 'vitest.json')), playwright: readJson(join(reports, 'playwright.json')) },
     gallery,
     galleryDir,
@@ -273,6 +290,7 @@ export function writeSite(data, { out, generatedAt = new Date().toISOString(), s
   write('status.json', `${JSON.stringify({ generated_at: generatedAt, git_sha: sha || null, phases: phaseSummaries, web_gate: data.gate, latest: data.latest }, null, 2)}\n`);
   write('live.json', `${JSON.stringify({ history: data.history })}\n`);
   if (data.checks) write('checks.json', `${JSON.stringify(data.checks, null, 2)}\n`);
+  if (data.architecture) write('architecture.json', `${JSON.stringify(data.architecture)}\n`);
   if (data.gallery.length) {
     mkdirSync(join(out, 'gallery'));
     for (const name of data.gallery) copyFileSync(join(data.galleryDir, name), join(out, 'gallery', name));

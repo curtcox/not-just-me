@@ -62,16 +62,18 @@ function readBaseline() {
   return baseline;
 }
 
-async function checkArchitecture(update) {
+async function checkArchitecture(update, reportPath) {
   const baseline = readBaseline();
   const problems = [];
   const stale = [];
   const next = {};
+  const report = {};
   for (const [name, check] of Object.entries(CHECKS)) {
     const { findings, errors, locations = [] } = await check();
     problems.push(...errors);
     const current = Object.fromEntries([...findings].map(([id, { score }]) => [id, score]));
     const allowance = baseline[name];
+    report[name] = { findings: findings.size + errors.length, baseline: allowance };
     for (const [id, score] of increases(current, allowance)) {
       problems.push(`${findings.get(id).finding} (allowed score ${allowance[id] ?? 0}, found ${score})`);
     }
@@ -85,11 +87,13 @@ async function checkArchitecture(update) {
       if (Object.hasOwn(allowance, id) && score <= allowance[id]) console.log(`  Known: ${finding}`);
     }
   }
+  report.checkJs = { findings: 0, baseline: {} };
   try {
     runTool('typescript/bin/tsc', ['--project', 'tsconfig.checkjs.json', '--pretty', 'false']);
     console.log('checkJs: zero diagnostics');
   } catch (error) {
     problems.push(error.message);
+    report.checkJs.findings = error.message.match(/^.*\berror TS\d+:/gm)?.length ?? null;
   }
   if (problems.length) console.error(problems.join('\n'));
   if (stale.length) {
@@ -101,6 +105,7 @@ async function checkArchitecture(update) {
       console.error('Run npm run lint -- --update-baseline after fixing new findings.');
     }
   }
+  if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
   return problems.length || (stale.length && !update) ? 1 : 0;
 }
 
@@ -124,14 +129,15 @@ function checkBaselineAgainst(ref) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
-    const { values: { 'update-baseline': update, 'baseline-against': base } } = parseArgs({
+    const { values: { 'update-baseline': update, 'baseline-against': base, report } } = parseArgs({
       options: {
         'update-baseline': { type: 'boolean' },
         'baseline-against': { type: 'string' },
+        report: { type: 'string' },
       },
     });
-    if (update && base) throw new Error('Use only one of --update-baseline and --baseline-against.');
-    process.exitCode = base ? checkBaselineAgainst(base) : await checkArchitecture(update);
+    if ([update, base, report].filter(Boolean).length > 1) throw new Error('Use only one of --update-baseline, --baseline-against and --report.');
+    process.exitCode = base ? checkBaselineAgainst(base) : await checkArchitecture(update, report);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

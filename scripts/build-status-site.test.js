@@ -32,11 +32,20 @@ describe('status site', () => {
     writeFileSync(join(reports, 'checks.json'), JSON.stringify({ generated_at: 'now', checks: [{ name: 'Lint', ok: false, output: 'x.js <bad>' }, { name: 'File sizes', ok: true }] }));
     writeFileSync(join(reports, 'vitest.json'), JSON.stringify({ numTotalTests: 2, numPassedTests: 2, numFailedTests: 0, testResults: [{ name: '/repo/src/a.test.js', assertionResults: [{ status: 'passed' }, { status: 'passed' }] }] }));
     writeFileSync(join(reports, 'live.json'), JSON.stringify({ history: [{ environment: 'production', url: 'https://notjustme.us', ok: true, status: 200, checked_at: '2026-12-06T00:00:00Z', git_sha: '0123456789' }] }));
+    const architecture = { history: [
+      { git_sha: 'new-revision', generated_at: '2026-12-06T00:00:00Z', metrics: { eslint: { findings: 0, baseline: {} } } },
+      { git_sha: 'old-revision', generated_at: '2026-12-05T00:00:00Z', metrics: { eslint: { findings: 2, baseline: { one: 21, two: 22 } } } },
+    ] };
+    writeFileSync(join(reports, 'architecture.json'), JSON.stringify(architecture));
     const out = join(temp, 'full');
     writeSite(loadData({ root: '.', reports }), { out });
     const builds = readFileSync(join(out, 'builds.html'), 'utf8');
     expect(builds).toContain('src/a.test.js');
     expect(builds).toContain('x.js &lt;bad&gt;');
+    expect(builds).toContain('href="architecture.json"');
+    expect(builds).toContain('<code>new-revision</code></td><td>0 / 0</td>');
+    expect(builds).toContain('<code>old-revision</code></td><td>2 / 2</td>');
+    expect(JSON.parse(readFileSync(join(out, 'architecture.json'), 'utf8'))).toEqual(architecture);
     expect(readFileSync(join(out, 'live.html'), 'utf8')).toContain('0123456');
     expect(readFileSync(join(out, 'gallery.html'), 'utf8')).toContain('gallery/holding-page-phone.png');
     expect(readFileSync(join(out, 'gallery', 'holding-page-phone.png'), 'utf8')).toBe('png');

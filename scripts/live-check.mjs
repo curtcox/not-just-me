@@ -83,10 +83,12 @@ export async function deepChecks(environment, origin, { fetcher, timeoutMs }) {
   return failed;
 }
 
-async function readHistory(url, fetcher = fetch) {
+/** Reads a status history from the published site, or starts empty if unavailable. */
+export async function readHistory(url, fetcher = fetch) {
   try {
     const response = await fetcher(url, { signal: AbortSignal.timeout(10 * SECOND_MS) });
-    return response.ok ? ((await response.json())?.history ?? []) : [];
+    const history = response.ok ? (await response.json())?.history : null;
+    return Array.isArray(history) ? history : [];
   } catch {
     return [];
   }

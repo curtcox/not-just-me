@@ -1,0 +1,23 @@
+name: Release architecture checks
+description: Run architecture checks and reject any increase in the saved baseline.
+inputs:
+  base-sha:
+    description: Previous revision for a push. Manual releases use the first parent.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Verify architecture baseline only shrank
+      shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base-sha }}
+      run: |
+        if [ -z "${BASE_SHA//0/}" ]; then
+          BASE_SHA=$(git cat-file commit HEAD | awk '/^parent / { print $2; exit } /^$/ { exit }')
+        fi
+        if [ -n "$BASE_SHA" ]; then
+          git fetch -q --no-tags --depth 1 origin "$BASE_SHA"
+          node scripts/check-architecture.mjs --baseline-against "$BASE_SHA"
+        fi
+    - run: npm run lint
+      shell: bash

@@ -206,47 +206,7 @@ From a review on 2026-12-20 of how well the code keeps each constant and behavio
 place. The first group fixes what it found; the second adds tools that would have flagged it, so
 the build refuses the next instance rather than relying on review.
 
-- [x] Declare the procedure's members, types and limits in one schema in packages/core that drives validateProcedure and its messages; generate or check spec/procedure.md's table from it ^procedure-schema who:claude needs:js done:2026-12-22
-  Today the ranges are written three times: in validateProcedure's conditions, again in its messages (packages/core/src/procedure.js:185-200), and in spec/procedure.md:69-70. impl/python must still pass the vectors
-  Procedure validation follows the member schema and a test checks the spec table. Compared 332 inputs with the prior validator. Vitest 413, Python 4, lint and unchanged vectors passed.
-- [x] Classify changes from a rule table over the schema's fields (lower is weaker, removed is weaker, ...), and fail a test when a procedure field has no classification rule ^change-rules who:claude needs:js after:procedure-schema done:2026-12-22
-  compareRest (packages/core/src/changes.js:155-185) has a hand-written if pair per field; a forgotten field reads as neutral, which would let a weakening skip the D10 delay. Add vectors for each rule
-  Rule tables cover each declared procedure and condition field. All 29 change vectors match prior classifications and reasons in both directions. Vitest 437, Python 4, lint and vector checks passed.
-- [x] Give one module the secret record's storage keys and the shape of meta, with named operations; no other module calls storage.put or writes meta directly ^secret-record-store who:claude needs:js done:2026-12-22
-  'meta' is written by 10 modules (secret, billing, use, places, in-place, applying, releasing, bindings, reminders, visibility); key prefixes r:, d:, w:, v:, m:, g:, once:, duress:, credit: are string literals
-  SecretStore owns persisted secret metadata, keys and named operations. Person, usage and reminder Durable Objects retain their separate storage. Legacy layout test, Vitest 438, real Worker smoke, lint and vectors passed.
-- [x] Replace the mixins copied onto SecretRecord.prototype with modules that act on the record only through its named operations ^secret-record-mixins who:claude needs:js after:secret-record-store done:2026-12-22
-  SecretRecord declares all 61 existing methods explicitly. Feature modules take the record as an argument and use its named operations. Vitest 438, lint, vectors and real two-Worker smoke passed.
-- [x] Put durations (second, hour, day, year in seconds and milliseconds) in one shared module and use them everywhere instead of 86400, 3600 * 1000, 86400e3 and 60_000 ^duration-constants who:claude needs:js done:2026-12-22
-  Shared fixed-duration units across the vault, witness, browser and tooling. Vitest 409, Playwright 30, Python 4, lint and vector checks passed.
-- [x] List the API's error codes in one table with their statuses; check() takes a listed code, a test fails on an unlisted one, and docs or the API publish the list for clients ^error-codes who:claude needs:js done:2026-12-22
-  About 207 check(..., status, 'code', ...) sites with free-string codes
-  Local API errors share a status table and a checked client reference. Preserved code/status pairs at 243 check and throw sites. Vitest 412, local two-Worker smoke, lint and vectors passed.
-- [x] Give packages/core one public entry point; src/ imports core through it instead of ../../packages/core/src/ paths ^core-entry who:claude needs:js done:2026-12-22
-  Vault and witness source and tests use packages/core/index.js. All 409 Vitest tests, the local two-Worker smoke test, lint and vector checks passed.
-- [x] Identify tools that would have flagged these problems: duplicate code (jscpd), magic numbers (ESLint no-magic-numbers), import boundaries (no-restricted-imports, dependency-cruiser, eslint-plugin-boundaries), complexity (ESLint complexity, max-depth, max-statements), unused exports (knip) and JSDoc type checking (tsc --checkJs). Measure each on the tree and recommend which to adopt, with thresholds ^arch-tools-survey who:claude needs:js,docs done:2026-12-22
-  Write the findings in todo/ and add a task for each tool chosen; record any new owner decision in status/decisions.md
-  Measurements, reproduction settings and recommended thresholds are in todo/architecture-tool-survey.md. Four integration tasks are under ^arch-tools-ci.
-- [x] Add the chosen checks to npm run lint and CI, with a baseline that may only shrink, as check-file-sizes does, so existing findings are listed and new ones fail ^arch-tools-ci who:claude needs:js after:arch-tools-survey done:2026-12-22
-  - [x] Enforce Worker core imports and ESLint complexity, depth and statement ceilings ^arch-eslint who:claude needs:js done:2026-12-22
-    Worker core import and depth checks have zero baseline. Complexity and statement findings are tracked per function and score. Lint and 441 Vitest tests passed.
-  - [x] Gate new exact clones with the jscpd fingerprint baseline ^arch-jscpd who:claude needs:js done:2026-12-22
-    jscpd 5.4.4 measures exact clones and occurrence counts at 8 lines and 70 tokens. Lint accepts one known fingerprint and rejects new copies.
-  - [x] Check Knip unused exports and unresolved imports with the measured entry points ^arch-knip who:claude needs:js done:2026-12-22
-    Knip 6.57.0 checks the surveyed entry points. Lint lists 68 known unused exports by file and symbol and requires zero unresolved imports.
-  - [x] Gate the zero-diagnostic TypeScript checkJs pilot ^arch-checkjs who:claude needs:js done:2026-12-22
-    Pinned TypeScript 7.1.2 and Node 22 types. The exact four-file checkJs pilot passes with zero diagnostics and rejects a deliberately mistyped value.
-  npm run lint runs all four checks and lists saved findings. CI compares allowances against the base revision. Regression probes rejected new findings, larger scores and added allowances. Vitest 442, lint and vectors passed.
-- [x] Add architecture tests that encode this review's rules: storage.put only in the record module, every procedure field classified, every error code listed, src/ reaches core only through its entry point ^arch-tests who:claude needs:js,tests after:arch-tools-ci done:2026-12-23
-  ESLint checks Worker core imports and secret storage writes. Regression probes verify both boundaries. Existing schema and API error checks pass in the 29-test targeted run. Lint and vectors passed.
-- [/] Gate releases on the architecture checks: deploy-staging.yml and deploy-prod.yml run them, and the status site shows their counts and baselines over time ^arch-tools-release who:claude needs:js after:arch-tools-ci
-
 ## Diagnostics
 
 - [ ] SubEtha releases its diagnostics client (its ^diag-client) ^diag-ready who:subetha #external
   SubEtha's client is on its main and live, 2026-12-23 (https://subetha.us/sdk/v0.1.0/reports.js).
-- [x] "Report a problem": send a diagnostic log through SubEtha ^diagnostics needs:tests who:claude after:diag-ready done:2026-12-23
-  Owner decisions 2026-12-22. An app sends a log only when the person agrees: they press "Report a problem", or accept the offer made after an error. They see exactly what will be sent first. Tokens, keys and message contents are always removed. Reports are encrypted on the sender's device; only the topic's owner, and agents the owner gives a read-only key, can read them. Everyone can report, signed in or not. An unpaid user can send 5 reports an hour and 20 a day from one device; a report sent in parts counts once.
-  Use SubEtha's diagnostics client, with this app's topic in its configuration (none in a fork until its owner sets one), and record this app's own steps and errors. Leave out secret values, names, circles and procedures. Nothing from the vault's own origin is recorded. Test that reporting works signed out, that planted secrets are removed, and that nothing is sent without agreement. Disclose it where the app says what it sends.
-  Claimed with --force: ^diag-ready is #external and only SubEtha may tick it, but its client is already on its main and live.
-  "Report a problem" is in the web app (/app/) once an owner sets a topic. Off here: the owner still has to run 'subetha reports init @you/notjustme-reports' and set frontend/js/app/reports-config.js (docs/problem-reports.md). Error messages and everything the vault is asked or answers are never recorded. Left out: the public pages, whose policy allows no script or connection, and the native apps. Evidence: 5 browser tests, one opening the sealed report after a real secret was made (frontend/tests/problem-reports.spec.js), and scripts/problem-reports.test.js.
