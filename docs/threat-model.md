@@ -94,3 +94,18 @@ This is the most important weakness of a web-first design. Mitigations, in order
 - Malware on the requester's device during a reveal. The value is shown there (T7).
 - Side channels on custodians' devices beyond what the platform protects.
 - Legal compulsion of custodians. Compulsion of the operator yields nothing readable (R10.8).
+
+## 8. Camera and microphone anchors
+
+Proposed in the [camera and microphone plan](../todo/place_senses.md), pending the owner's decision.
+The anchor is trusted to use its own sensors, stay installed at its registered place, and limit
+capture to a locally started check. A `sensed` result attests to its observations of a fresh,
+request-bound device response. Human recognition and approval remain independent conditions.
+
+| Risk | Design response and residual risk |
+|------|-----------------------------------|
+| Old photo or recording | Check a fresh, single-use challenge tied to the exact request. |
+| Live relay, deepfake or manipulated capture | Local checks raise the cost of replay. A live relay or compromised capture path may still give a misleading result. |
+| Stolen or moved anchor | A valid signature can come from the wrong place. Support suspension, unpairing and controlled re-enrollment. |
+| Visitor or child nearby | Capture starts locally with an indicator. Cancel when someone cannot avoid capture or give consent. Keep raw samples local and ephemeral. |
+| Recognition or sensor failure | Refuse the check. Offer a different path only when the procedure already permits it. |
