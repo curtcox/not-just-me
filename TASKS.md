@@ -172,7 +172,7 @@ notjustme.us is deployed (F4).
 
 - [ ] Decide what an anchor may see and hear, and what it may keep ^place-senses-decide needs:decide who:curt after:place-senses-plan
   Accept or amend the plan's threat model before anything records a room. Proposed: nothing runs until someone at the place starts a check; a light and a sound say so; raw audio and pictures never leave the anchor and are deleted when the check ends; face and voice templates only by each person's consent.
-- [ ] Plan anchors with a camera and a microphone, and what they prove ^place-senses-plan needs:docs who:claude
+- [/] Plan anchors with a camera and a microphone, and what they prove ^place-senses-plan needs:docs who:claude
   todo/place_senses.md, plus docs/threat-model.md. A new place strength, `sensed`, above `witnessed`. Consider: a photo or recording held up to the anchor, a live deepfake, a relayed call, a stolen anchor, visitors and children in the room, consent law for recording, and a person who cannot be recognized that day (the check fails, with another way to go on).
 - [ ] A challenge that goes both ways between the phone and the anchor ^place-challenge needs:js,tests,docs after:place-senses-decide
   The phone shows a signed code that the anchor's camera reads, and plays a short random sound that its microphone hears, within seconds, for one request. This proves the person's device is in the room, which a typed code does not, and needs no recognition of anyone. Build this first.
