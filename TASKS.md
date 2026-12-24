@@ -237,7 +237,8 @@ the build refuses the next instance rather than relying on review.
   - [x] Gate the zero-diagnostic TypeScript checkJs pilot ^arch-checkjs who:claude needs:js done:2026-12-22
     Pinned TypeScript 7.1.2 and Node 22 types. The exact four-file checkJs pilot passes with zero diagnostics and rejects a deliberately mistyped value.
   npm run lint runs all four checks and lists saved findings. CI compares allowances against the base revision. Regression probes rejected new findings, larger scores and added allowances. Vitest 442, lint and vectors passed.
-- [/] Add architecture tests that encode this review's rules: storage.put only in the record module, every procedure field classified, every error code listed, src/ reaches core only through its entry point ^arch-tests who:claude needs:js,tests after:arch-tools-ci
+- [x] Add architecture tests that encode this review's rules: storage.put only in the record module, every procedure field classified, every error code listed, src/ reaches core only through its entry point ^arch-tests who:claude needs:js,tests after:arch-tools-ci done:2026-12-23
+  ESLint checks Worker core imports and secret storage writes. Regression probes verify both boundaries. Existing schema and API error checks pass in the 29-test targeted run. Lint and vectors passed.
 - [/] Gate releases on the architecture checks: deploy-staging.yml and deploy-prod.yml run them, and the status site shows their counts and baselines over time ^arch-tools-release who:claude needs:js after:arch-tools-ci
 
 ## Diagnostics
