@@ -21,9 +21,7 @@
     "src/vault/secret-requests.js | max-statements | Async function 'open'": 37,
     "src/vault/secret-requests.js | max-statements | Async function 'statement'": 36
   },
-  "jscpd": {
-    "06c51623f8d154f4": 1
-  },
+  "jscpd": {},
   "knip": {
     "frontend/js/app/account-view.js | gatherExport": 1,
     "frontend/js/app/balance-view.js | dollars": 1,

@@ -207,6 +207,8 @@ Finished tasks moved from [TASKS.md](TASKS.md) by `tasklines archive`. Their nam
   ESLint checks Worker core imports and secret storage writes. Regression probes verify both boundaries. Existing schema and API error checks pass in the 29-test targeted run. Lint and vectors passed.
 - [x] Gate releases on the architecture checks: deploy-staging.yml and deploy-prod.yml run them, and the status site shows their counts and baselines over time ^arch-tools-release who:claude needs:js after:arch-tools-ci done:2026-12-23
   Staging and production reject baseline increases before deploying. Builds shows findings and allowance counts for up to 30 revisions, with full baselines in architecture.json. Workflow lint, a SHA-256 release-gate regression probe and local report rendering passed.
+- [x] Share the Durable Object RPC result envelope between the vault and witness ^shared-rpc-envelope needs:js who:claude done:2026-12-24
+  Vault and witness share RPC result serialization and retain their method checks. The duplicate-code baseline is empty. Vitest, architecture lint, and the two-Worker smoke run passed.
 
 ## Diagnostics
 

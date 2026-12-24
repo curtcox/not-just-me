@@ -7,10 +7,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import { dbaSettings } from '../auth.js';
 import { renewAll } from './billing.js';
-import { VaultError } from './errors.js';
 import { errorCode } from './error-codes.js';
 import { PersonRecord } from './person.js';
 import { ReminderRecord } from './reminders.js';
+import { rpcResult } from './rpc-result.js';
 import { SecretRecord } from './secret.js';
 import { stubs } from './stubs.js';
 import { tallyClient } from './tally.js';
@@ -21,12 +21,7 @@ import { witnessClient } from './witness-client.js';
 
 async function envelope(record, method, args) {
   if (typeof record[method] !== 'function' || method.startsWith('_') || method === 'constructor') return { ok: false, ...errorCode('no_method'), message: method };
-  try {
-    return { ok: true, value: await record[method](...args) };
-  } catch (error) {
-    if (error instanceof VaultError) return { ok: false, status: error.status, code: error.code, message: error.message, details: error.details };
-    throw error;
-  }
+  return rpcResult(() => record[method](...args));
 }
 
 export class SecretDO extends DurableObject {

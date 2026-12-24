@@ -3,8 +3,8 @@
  * witness/wrangler.toml, never with the vault.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { VaultError } from '../../src/vault/errors.js';
 import { errorCode } from '../../src/vault/error-codes.js';
+import { rpcResult } from '../../src/vault/rpc-result.js';
 import { WitnessRecord } from './record.js';
 import { handleWitness, witnessContext } from './router.js';
 
@@ -13,12 +13,7 @@ export class WitnessSecretDO extends DurableObject {
   async call(secret, method, args) {
     const record = new WitnessRecord(this.ctx.storage, witnessContext(this.env), secret);
     if (!['acceptVersion', 'receipt', 'statement', 'release', 'contribute'].includes(method)) return { ok: false, ...errorCode('no_method'), message: method };
-    try {
-      return { ok: true, value: await record[method](...args) };
-    } catch (error) {
-      if (error instanceof VaultError) return { ok: false, status: error.status, code: error.code, message: error.message, details: error.details };
-      throw error;
-    }
+    return rpcResult(() => record[method](...args));
   }
 }
 
