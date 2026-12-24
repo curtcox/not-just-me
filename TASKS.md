@@ -211,6 +211,8 @@ From a review on 2026-12-20 of how well the code keeps each constant and behavio
 place. The first group fixes what it found; the second adds tools that would have flagged it, so
 the build refuses the next instance rather than relying on review.
 
+- [/] Make frontend and billing helpers private and shrink the unused-export baseline ^private-app-helpers needs:js who:claude
+
 ## Diagnostics
 
 - [ ] SubEtha releases its diagnostics client (its ^diag-client) ^diag-ready who:subetha #external
