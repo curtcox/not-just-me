@@ -78,6 +78,8 @@ def holders_needed(node: dict, person: str | None = None) -> tuple:
         return (node["threshold"], [holders_needed(c, person) for c in node["of"]])
     if "authenticator" in node:
         return f"person:{person}"
+    if "agent" in node:
+        return f"agent:{node['agent']}"
     if node.get("factors"):
         return holders_needed(node["factors"], node["person"])
     return f"person:{node['person']}"
@@ -102,17 +104,28 @@ def satisfied(node, present: set[str]) -> bool:
     return sum(1 for c in children if satisfied(c, present)) >= k
 
 
-def people_in(node: dict) -> list[str]:
-    """The people a require tree names, in order of first appearance."""
-    out: list[str] = []
+def approval_roster(procedure: dict) -> dict[str, str]:
+    """Map IDs to holders and enforce the format boundary for agent approvals."""
+    out: dict[str, str] = {}
 
     def walk(n: dict) -> None:
-        if "person" in n and n["person"] not in out:
-            out.append(n["person"])
+        for kind in ("person", "agent"):
+            if kind in n:
+                identity = n[kind]
+                holder = f"{kind}:{identity}"
+                if out.setdefault(identity, holder) != holder:
+                    raise ValueError("conflicting approver kind")
         for c in n.get("all") or n.get("any") or n.get("of") or []:
             walk(c)
 
-    walk(node)
+    walk(procedure["require"])
+    agents = {holder for holder in out.values() if holder.startswith("agent:")}
+    if agents and procedure.get("format") != "notjustme-procedure/2":
+        raise ValueError("agent approvals require procedure format 2")
+    if agents and satisfied(holders_needed(procedure["require"]), agents):
+        raise ValueError("every approval path needs at least one person")
+    if out.get((procedure.get("liveness") or {}).get("person")) in agents:
+        raise ValueError("an agent cannot satisfy a check-in")
     return out
 
 
@@ -151,7 +164,9 @@ def evaluate(procedure: dict, evidence: dict) -> dict:
             continue
         approved.append(person)
 
-    holders = [f"person:{p}" for p in approved]
+    roster = approval_roster(procedure)
+    approval_holders = [roster.get(p, f"person:{p}") for p in approved]
+    holders = list(approval_holders)
     if time:
         if time_ok(time, evidence["now"]):
             holders.append(f"time:{time['witness']}")
@@ -165,16 +180,16 @@ def evaluate(procedure: dict, evidence: dict) -> dict:
         else:
             fail("place", "not_at_place")
     elif place and place["strength"] == "weak":
-        who = {"requester": [evidence["requester"]], "each_approver": approved}.get(place["who"])
+        humans = [p for p in approved if not roster.get(p, "").startswith("agent:")]
+        who = {"requester": [evidence["requester"]], "each_approver": humans}.get(place["who"])
         if who is None:
-            who = list(dict.fromkeys([evidence["requester"], *approved]))
+            who = list(dict.fromkeys([evidence["requester"], *humans]))
         # A weak place is a set of salted cell names (spec/procedure.md §3.1): membership is all.
         cells = (evidence.get("place") or {}).get("cells") or {}
         if any(cells.get(p) not in place["weak"]["cells"] for p in who):
             fail("place", "not_at_place")
 
-    people_only = {"vault", *[h for h in holders if h.startswith("person:")]}
-    if not satisfied(tree_of(procedure, with_conditions=False), people_only):
+    if not satisfied(tree_of(procedure, with_conditions=False), {"vault", *approval_holders}):
         if denied:
             fail("people", "denied")
         fail("people", "approvals_missing")
@@ -244,8 +259,8 @@ def request_state(procedure: dict, request: dict, statements: list[dict], now: i
     if (procedure.get("wait") or {}).get("veto") != "none" and vetoes:
         return out("vetoed")
     denied = {a["person"] for a in latest.values() if a["answer"] == "deny"}
-    possible = [p for p in people_in(procedure["require"]) if p not in denied and (p != request["requester"] or procedure.get("self_approval"))]
-    if denied and not satisfied(tree_of(procedure, with_conditions=False), {"vault", *[f"person:{p}" for p in possible]}):
+    possible = [holder for p, holder in approval_roster(procedure).items() if p not in denied and (p != request["requester"] or procedure.get("self_approval"))]
+    if denied and not satisfied(tree_of(procedure, with_conditions=False), {"vault", *possible}):
         return out("denied")
     if now >= expires_at:
         return out("expired")

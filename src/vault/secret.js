@@ -27,8 +27,8 @@ import {
 import { SecretStore, draftMeta } from './secret-store.js';
 import { addUse, CHANGE_UNITS, moreUseView, useView, countReads, useSpent, moreUse, useBlock } from './use.js';
 import { TYPES, people } from './util.js';
-import { actorOf, ROLES, removeCustodian } from './visibility.js';
-import { versionEvidence } from './witnessing.js';
+import { actorOf, custodianView, visibleHolder, ROLES, removeCustodian } from './visibility.js';
+import { agentDevices, custodianAccounts, versionEvidence } from './witnessing.js';
 
 export { MAX_OPEN_REQUESTS } from './secret-requests.js';
 
@@ -65,7 +65,7 @@ export class SecretRecord {
 
   /** The caller's person id in this secret, or a 403/404. */
   personOf(meta, account) {
-    const entry = Object.entries(meta.custodians).find(([, c]) => c.account === account);
+    const entry = Object.entries(meta.custodians).find(([, c]) => c.account === account && (c.role !== 'agent' || c.confirmed));
     // Someone who is not a custodian learns nothing, not even that the secret exists.
     check(entry, 'not_found', 'No such secret');
     return entry[0];
@@ -78,19 +78,19 @@ export class SecretRecord {
   }
 
   /** What a custodian sees of the secret (R2.7). */
-  async view(account) {
+  async view(account, auth) {
     const meta = await this.meta();
     const me = this.personOf(meta, account);
     const current = meta.version ? await this.version(meta.version) : null;
     const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
     return {
       id: meta.id, label: meta.label, type: meta.type || 'value', public_key: meta.type && meta.type !== 'value' ? current?.commitments?.r?.[0] || null : null, generating: generationView(meta), status: meta.status, owner: meta.owner === account, me, version: meta.version, head: meta.head,
-      custodians: Object.entries(meta.custodians).map(([id, c]) => ({ id, name: c.name, joined: !!c.account, role: c.role || 'approver' })),
+      custodians: Object.entries(meta.custodians).map(([id, c]) => custodianView(id, c, meta.owner === account)),
       checked_in_at: meta.checkins?.[me] || null, created_at: meta.created_at,
       anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account })),
       procedure: current?.procedure || null,
       description: current ? describeProcedure(current.procedure, names) : null,
-      my_shares: current ? current.shares.filter((s) => s.holder === `person:${me}` && !meta.disabled_keys?.includes(s.key_id)) : [],
+      my_shares: current ? current.shares.filter((s) => s.holder === visibleHolder(meta, me, auth) && !meta.disabled_keys?.includes(s.key_id)) : [],
       health: current ? pathHealth(meta, current) : null,
       handoff: meta.handoff || null, my_duress_alert: await this.duressAlertOf(me), place: placeView(meta), final_loss: finalLossView(meta, current?.procedure),
       ...(meta.owner === account ? { use: useView(meta, this.context.now()) } : {}),
@@ -153,24 +153,51 @@ export class SecretRecord {
    * @param {string} account
    * @param {{code: string}} input
    */
-  async accept(account, { code }) {
+  async accept(account, { code, device, deviceKey, agentKey }) {
     const meta = await this.meta();
     check(!Object.values(meta.custodians).some((c) => c.account === account), 'already_custodian', 'You are already a custodian of this secret');
     const hash = await sha256Hex(String(code || ''));
     const entry = Object.entries(meta.custodians).find(([, c]) => c.invite && c.invite === hash);
     check(entry, 'not_found', 'That invitation is not valid');
+    if (entry[1].role === 'agent') {
+      check(deviceKey && agentKey?.device === device && agentKey?.key_id && !agentKey.disabled_at && !agentKey.backup_eligible && !agentKey.label.startsWith('anchor-'), 'bad_key', 'Register a receiving key on this device first');
+      Object.assign(entry[1], { device, deviceKey, key_id: agentKey.key_id, confirmed: false });
+    }
     entry[1].account = account;
     entry[1].invite = null;
     await this.log(meta, 'custodian.joined', { person: entry[0] });
     await this.store.saveMeta(meta);
+    if (entry[1].role === 'agent') return { id: meta.id, pending: true };
     return this.view(account);
+  }
+
+  /** Confirms the exact machine identity and share key the candidate presented to the owner. */
+  async confirmAgent(account, id, candidate) {
+    const meta = await this.meta();
+    check(meta.owner === account, 'owner_only', 'Only the owner confirms agents');
+    const agent = meta.custodians[id];
+    check(agent?.role === 'agent' && agent.account && ['account', 'device', 'deviceKey', 'key_id'].every((key) => agent[key] === candidate?.[key]), 'bad_key', 'Confirm the account, device and key shown for this agent');
+    if (!agent.confirmed) {
+      check(meta.status === 'draft', 'not_draft', 'Confirm agents before committing the first version');
+      check(!Object.values(meta.custodians).some((c) => c.confirmed && c.deviceKey === agent.deviceKey), 'bad_key', 'This device key already holds another agent seat');
+      agent.confirmed = true;
+      await this.log(meta, 'agent.confirmed', { id, account: agent.account, device: agent.device, key_id: agent.key_id });
+      await this.store.saveMeta(meta);
+    }
+    return { account: agent.account };
   }
 
   /** The accounts of joined custodians, for collecting their keys before dealing. */
   async accounts(account) {
     const meta = await this.meta();
     this.personOf(meta, account);
-    return Object.fromEntries(Object.entries(meta.custodians).filter(([, c]) => c.account).map(([id, c]) => [id, c.account]));
+    return custodianAccounts(meta);
+  }
+
+  async agentDevices(account) {
+    const meta = await this.meta();
+    this.personOf(meta, account);
+    return agentDevices(meta);
   }
 
   /**
@@ -222,9 +249,9 @@ export class SecretRecord {
     const { procedure } = dealing;
     const witnesses = procedure?.time?.witness ? { [procedure.time.witness]: await this.context.witness.keys(procedure.time.witness) } : {};
     const previous = version > 1 ? await this.version(version - 1) : null;
-    const receiving = receivingKeys(peopleKeys, previous, this.context.now(), meta.key_announced);
+    const receiving = receivingKeys(peopleKeys, previous, this.context.now(), meta.key_announced, meta.custodians);
     const keys = { vault: this.context.vault, people: receiving, witnesses, anchors: await this.anchorKeys(meta.owner) };
-    const shares = checkDealing({ meta, version, dealing, keys, previous, people, rotation });
+    const shares = checkDealing({ meta, version, dealing, keys, previous, rotation });
     checkFinalLoss(meta, procedure, receiving);
     return shares;
   }
@@ -275,7 +302,7 @@ export class SecretRecord {
   recordReminder(result) { return recordReminder(this, result); }
 
   // Custodian keys.
-  consentFinalLoss(account, procedure) { return consentFinalLoss(this, account, procedure); }
+  consentFinalLoss(account, procedure, auth) { return consentFinalLoss(this, account, procedure, auth); }
   keyAdded(account, key) { return keyAdded(this, account, key); }
   keyDisabled(account, keyId) { return keyDisabled(this, account, keyId); }
   receivers(account, peopleKeys) { return receivers(this, account, peopleKeys); }
@@ -290,7 +317,7 @@ export class SecretRecord {
 
   // Keys used in place and documents.
   startGeneration(account, procedure, peopleKeys, placeSeals) { return startGeneration(this, account, procedure, peopleKeys, placeSeals); }
-  addPart(account, part) { return addPart(this, account, part); }
+  addPart(account, part, auth) { return addPart(this, account, part, auth); }
   finishGeneration(meta) { return finishGeneration(this, meta); }
   signStatement(meta, r, version, payload) { return signStatement(this, meta, r, version, payload); }
   advanceSigning(meta, r, digest) { return advanceSigning(this, meta, r, digest); }
@@ -320,7 +347,7 @@ export class SecretRecord {
   loadRequest(digest) { return loadRequest(this, digest); }
   stateOf(meta, r) { return stateOf(this, meta, r); }
   listRequests(account) { return listRequests(this, account); }
-  requestView(account, digest) { return requestView(this, account, digest); }
+  requestView(account, digest, auth) { return requestView(this, account, digest, auth); }
   statement(account, auth, digest, payload, options) { return statement(this, account, auth, digest, payload, options); }
   noticeTargets(digest, event) { return noticeTargets(this, digest, event); }
   recordNotices(digest, results) { return recordNotices(this, digest, results); }

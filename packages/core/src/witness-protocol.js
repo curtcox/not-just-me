@@ -18,10 +18,10 @@ export const digestOf = (value) => b64url(sha256(bytesOf(value)));
 
 /**
  * The document a version statement signs.
- * @param {{secret: string, version: number, procedure: any, custodians: Record<string, string>}} v
+ * @param {{secret: string, version: number, procedure: any, custodians: Record<string, string>, agents?: Record<string, {device: string, deviceKey: string}>}} v
  *   custodians maps person ids to DBA accounts
  */
-export const versionDocument = ({ secret, version, procedure, custodians, fingerprint }) => ({ format: 'notjustme-version/1', secret, version, procedure, custodians, ...(fingerprint ? { fingerprint } : {}) });
+export const versionDocument = ({ secret, version, procedure, custodians, fingerprint, agents }) => ({ format: 'notjustme-version/1', secret, version, procedure, custodians, ...(fingerprint ? { fingerprint } : {}), ...(agents && Object.keys(agents).length ? { agents } : {}) });
 
 /**
  * Signs a witness statement (a receipt or a release).

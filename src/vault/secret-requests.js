@@ -10,7 +10,7 @@ import { checkHandoff, HANDOFF_WAITS } from './handoff.js';
 import { checkContributions, checkProposal, judging, proposalView, reshares } from './changes.js';
 import { checkSeals, needsSeals } from './places.js';
 import { KINDS_BY_TYPE, inPlace, keptByWitness, signingView } from './in-place.js';
-import { actorOf } from './visibility.js';
+import { actorOf, holderOf, visibleHolder } from './visibility.js';
 import { groupOf } from './util.js';
 import { checkPossession } from './health.js';
 import { applyReceipt } from './witnessing.js';
@@ -113,12 +113,13 @@ export async function listRequests(record, account) {
 }
 
 /** What a custodian sees of a request (R3.5): who asks, what for, the answers so far, the state. */
-export async function requestView(record, account, digest) {
+export async function requestView(record, account, digest, auth) {
   const meta = await record.meta();
   const me = record.personOf(meta, account);
   const r = await record.loadRequest(digest);
   const { state, failures, approved, expires_at, version } = await record.stateOf(meta, r);
   const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
+  const own = visibleHolder(meta, me, auth);
   return {
     request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
     failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
@@ -127,8 +128,14 @@ export async function requestView(record, account, digest) {
     description: describeProcedure(version.procedure, names),
     proposal: proposalView(r.proposal, names),
     commitments: version.commitments || null, fingerprint: version.fingerprint || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
-    signing: signingView(r, me), duress: duressView(r, me), me, my_shares: version.shares.filter((s) => (s.holder === `person:${me}` || meta.anchors?.[s.holder.slice(6)]?.account === account) && !meta.disabled_keys?.includes(s.key_id)),
+    signing: signingView(r, own), duress: duressView(r, me), me, my_shares: version.shares.filter((s) => (s.holder === own || (s.holder.startsWith('place:') && meta.anchors?.[s.holder.slice(6)]?.account === account)) && !meta.disabled_keys?.includes(s.key_id)),
   };
+}
+
+function checkAnswer(payload, { me, holder, requestedBy, device }) {
+  check(payload.person === me, 'not_you', 'A statement must be in your own name (R3.2)');
+  check(!holder.startsWith('agent:') || !['notjustme-place/1', 'notjustme-presence/1'].includes(payload.typ), 'forbidden', 'Only people can confirm presence');
+  if (payload.typ === 'notjustme-answer/1') check(device !== requestedBy, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
 }
 
 /**
@@ -136,13 +143,14 @@ export async function requestView(record, account, digest) {
  * it (src/auth.js signsStatement). Checks everything else itself (D3).
  * @param {import('./secret.js').SecretRecord} record
  * @param {string} account
- * @param {{device: string, credential: string, statement: string}} auth
+ * @param {{device: string, deviceKey: string, credential: string, statement: string}} auth
  * @param {string} digest
  * @param {any} payload
  */
 export async function statement(record, account, auth, digest, payload, { duress = false } = {}) {
   const meta = await record.meta();
-  const me = actorOf(record, meta, account);
+  const me = actorOf(record, meta, account, auth);
+  const holder = holderOf(meta, me);
   const r = await record.loadRequest(digest);
   const { state, version } = await record.stateOf(meta, r);
   check(!FINAL.includes(state), 'request_closed', `The request is ${state}`);
@@ -154,38 +162,37 @@ export async function statement(record, account, auth, digest, payload, { duress
     // Shares go to the requester only for a reveal or a decryption; a change is re-shared (L2).
     check(['reveal', 'decrypt'].includes(r.request.kind), 'no_release', `Nothing is released for a ${r.request.kind} request`);
     const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
-    check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can release only your own shares');
+    check(payload.holder === holder || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can release only your own shares');
     const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
     const paths = Object.keys(payload.wrapped || {});
     check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 'bad_release', 'wrapped must map your leaf paths to hex');
     for (const p of paths) r.releases[p] = { holder: payload.holder, wrapped: payload.wrapped[p] };
   } else if (payload.typ.startsWith('notjustme-sign-')) {
-    check(payload.holder === `person:${me}`, 'not_your_share', 'You can sign only with your own shares');
+    check(payload.holder === holder, 'not_your_share', 'You can sign only with your own shares');
     record.signStatement(meta, r, version, payload, digest);
   } else if (payload.typ === 'notjustme-possession/1') {
-    check(payload.holder === `person:${me}`, 'not_your_share', 'You can prove only your own shares');
+    check(payload.holder === holder, 'not_your_share', 'You can prove only your own shares');
     for (const p of checkPossession({ r, version, holder: payload.holder, payload, digest, group: groupOf(meta) })) (r.proven ||= {})[p] = payload.holder;
     (meta.health ||= {})[payload.holder] = new Date(record.context.now()).toISOString();
   } else if (payload.typ === 'notjustme-contribution/1') {
     // Large, so each is kept on its own, with its evidence; it does not count towards judging.
     const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
-    check(payload.holder === `person:${me}` || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can contribute only your own shares');
+    check(payload.holder === holder || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can contribute only your own shares');
     for (const c of checkContributions({ r, version, holder: payload.holder, payload, group: groupOf(meta) })) {
       await record.store.saveContribution(digest, c.from, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, statement: auth.statement } });
       (r.contributed ||= {})[c.from] = payload.jti;
     }
   } else {
-    check(payload.person === me, 'not_you', 'A statement must be in your own name (R3.2)');
-    if (payload.typ === 'notjustme-answer/1') check(auth.device !== r.request.requester_device, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
+    checkAnswer(payload, { me, holder, requestedBy: r.request.requester_device, device: auth.device });
     if (duress && payload.typ === 'notjustme-answer/1' && payload.answer === 'approve') await record.markDuress(meta, r, me);
   }
   if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, statement: auth.statement });
   // Once approvals and nonce commitments allow it, the vault fixes the signing session (spec/inplace.md §3).
   if (r.request.kind === 'sign') await record.advanceSigning(meta, r, digest);
   await record.store.saveRequest(digest, r);
-  await record.log(meta, 'statement.accepted', { digest, typ: payload.typ, person: me, answer: payload.answer ?? null, device: auth.device, jti: payload.jti });
+  await record.log(meta, 'statement.accepted', { digest, typ: payload.typ, person: me, ...(holder.startsWith('agent:') ? { role: 'agent' } : {}), answer: payload.answer ?? null, device: auth.device, jti: payload.jti });
   await record.store.saveMeta(meta);
-  return record.requestView(account, digest);
+  return record.requestView(account, digest, auth);
 }
 
 /**

@@ -14,6 +14,7 @@ import { drillResult } from './health.js';
 import { checkWitnessRelease, evidenceForWitness } from './witnessing.js';
 import { groupOf } from './util.js';
 import { keyFor } from './vault-key.js';
+import { approverId } from './visibility.js';
 
 /** Methods of SecretRecord for releasing requests. */
 /**
@@ -56,12 +57,12 @@ export async function release(record, account, digest) {
   const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
   // A decrypt request's requester may add their own partials: asking is their consent.
   const own = r.request.kind === 'decrypt' ? `person:${r.request.requester}` : null;
-  const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(x.holder.slice(7)) || x.holder === own || x.holder === `place:${version.procedure.place?.anchor}`);
+  const counted = Object.entries(r.releases).filter(([, x]) => approved.includes(approverId(x.holder)) || x.holder === own || x.holder === `place:${version.procedure.place?.anchor}`);
   const time = version.procedure.time;
   const timeLeaf = time && leaves(tree).find((l) => l.holder === `time:${time.witness}`);
   // A drill counts proven shares instead of released ones, and finishes either way with what it found.
   const drill = r.request.kind === 'drill';
-  const proven = drill ? leaves(tree).filter((l) => l.holder.startsWith('place:') || (r.proven?.[l.path] && [...approved, r.request.requester].includes(l.holder.slice(7)))).map((l) => l.path) : [];
+  const proven = drill ? leaves(tree).filter((l) => l.holder.startsWith('place:') || (r.proven?.[l.path] && [...approved, r.request.requester].includes(approverId(l.holder)))).map((l) => l.path) : [];
   const weights = coefficients(tree, [vaultLeaf.path, ...(timeLeaf ? [timeLeaf.path] : []), ...counted.map(([p]) => p), ...proven], GROUPS[groupOf(meta)].ORDER);
   check(weights || drill, 'shares_missing', 'Approvers have not released enough shares yet');
   // The witness judges the request again with its own clock, and releases its share only then.

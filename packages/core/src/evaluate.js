@@ -6,7 +6,7 @@
  * caller: this function receives evidence already verified.
  */
 import { DAY_MS, SECOND_MS } from './durations.js';
-import { effectiveTree } from './procedure.js';
+import { approverHolders, effectiveTree } from './procedure.js';
 import { satisfiedBy } from './sharing.js';
 
 /**
@@ -46,10 +46,15 @@ export function checkTime(time, iso) {
   return { ok: true };
 }
 
-function peopleIn(node, out = []) {
-  if ('person' in node) out.push(node.person);
-  for (const child of node.all || node.any || node.of || []) peopleIn(child, out);
-  return [...new Set(out)];
+function checkPlace(place, evidence, humans, name) {
+  if (place?.strength === 'witnessed') {
+    return evidence.place?.anchor === true ? null : `No proof from the device at ${place.anchor}`;
+  }
+  if (place?.strength !== 'weak') return null;
+  const { requester } = evidence;
+  const who = place.who === 'requester' ? [requester] : place.who === 'each_approver' ? humans : [...new Set([requester, ...humans])];
+  const away = who.filter((p) => !place.weak.cells.includes(evidence.place?.cells?.[p] || ''));
+  return away.length ? `Not at the chosen place: ${away.map(name).join(', ')}` : null;
 }
 
 /**
@@ -107,7 +112,9 @@ export function evaluateRequest(procedure, evidence) {
 
   // Holders whose conditions hold: the vault judges everything else, so it is listed when the
   // remaining checks pass (added at the end).
-  const holders = approved.map((p) => `person:${p}`);
+  const roster = approverHolders(procedure);
+  const approvalHolders = approved.map((p) => roster.get(p) ?? `person:${p}`);
+  const holders = [...approvalHolders];
   if (time) {
     const check = checkTime(time, evidence.now);
     if (check.ok) holders.push(`time:${time.witness}`);
@@ -115,22 +122,15 @@ export function evaluateRequest(procedure, evidence) {
   }
 
   const place = procedure.place;
-  if (place?.strength === 'witnessed') {
-    if (evidence.place?.anchor === true) holders.push(`place:${place.anchor}`);
-    else fail('place', 'not_at_place', `No proof from the device at ${place.anchor}`);
-  } else if (place?.strength === 'weak') {
-    const who = place.who === 'requester' ? [evidence.requester] : place.who === 'each_approver' ? approved : [...new Set([evidence.requester, ...approved])];
-    const away = who.filter((p) => {
-      const cell = evidence.place?.cells?.[p];
-      return !cell || !place.weak.cells.includes(cell);
-    });
-    if (away.length) fail('place', 'not_at_place', `Not at the chosen place: ${away.map(name).join(', ')}`);
-  }
+  const humans = approved.filter((p) => !roster.get(p)?.startsWith('agent:'));
+  const placeProblem = checkPlace(place, evidence, humans, name);
+  if (placeProblem) fail('place', 'not_at_place', placeProblem);
+  else if (place?.strength === 'witnessed') holders.push(`place:${place.anchor}`);
 
   const tree = effectiveTree(procedure);
   const peopleTree = effectiveTree({ ...procedure, time: undefined, place: undefined });
-  if (!satisfiedBy(peopleTree, ['vault', ...holders.filter((h) => h.startsWith('person:'))])) {
-    const waiting = peopleIn(procedure.require).filter((p) => !approved.includes(p) && !denied.includes(p));
+  if (!satisfiedBy(peopleTree, ['vault', ...approvalHolders])) {
+    const waiting = [...roster.keys()].filter((p) => !approved.includes(p) && !denied.includes(p));
     if (denied.length) fail('people', 'denied', `Denied by ${denied.map(name).join(', ')}`);
     fail('people', 'approvals_missing', waiting.length ? `Waiting for approval from ${waiting.map(name).join(', ')}` : 'Not enough approvals');
   }

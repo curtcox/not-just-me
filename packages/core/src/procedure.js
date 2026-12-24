@@ -3,7 +3,8 @@
  * language summary. Pure functions with no I/O, shared by the Worker, the witness and clients.
  */
 import { DAY_SECONDS, HOUR_SECONDS, MINUTE_SECONDS } from './durations.js';
-import { DAYS, MAX_LEAVES, PROCEDURE_SCHEMA, isObject } from './procedure-schema.js';
+import { AGENT_FORMAT, DAYS, MAX_LEAVES, PROCEDURE_SCHEMA, isObject } from './procedure-schema.js';
+import { satisfiedBy } from './sharing.js';
 
 export { DAYS, FORMAT, ID, MAX_CHILDREN, MAX_DEPTH, MAX_LEAVES } from './procedure-schema.js';
 
@@ -22,6 +23,23 @@ export function holdersOf(node) {
   return set;
 }
 
+/** The kind of each holder ID named by the approval tree, in first occurrence order. */
+export function approverHolders(procedure) {
+  const holders = new Map();
+  const visit = (node) => {
+    if ('person' in node) holders.set(node.person, `person:${node.person}`);
+    if ('agent' in node) holders.set(node.agent, `agent:${node.agent}`);
+    for (const child of node.all || node.any || node.of || []) visit(child);
+  };
+  visit(procedure.require);
+  return holders;
+}
+
+/** The custodian IDs named by the approval tree, in first occurrence order. */
+export function approversOf(procedure) {
+  return [...approverHolders(procedure).keys()];
+}
+
 /**
  * Builds the normalized tree: all → threshold n of n, any → threshold 1 of n. Leaves name the
  * holder (whose approval counts) and the key that receives the share.
@@ -37,6 +55,7 @@ function normalize(node, person) {
   if ('any' in node) return { type: 'threshold', k: 1, ...mark, children: node.any.map((c) => normalize(c, person)) };
   if ('threshold' in node) return { type: 'threshold', k: node.threshold, ...mark, children: node.of.map((c) => normalize(c, person)) };
   if ('authenticator' in node) return { type: 'leaf', holder: `person:${person}`, key: `person:${person}#${node.authenticator}` };
+  if ('agent' in node) return { type: 'leaf', holder: `agent:${node.agent}`, key: `agent:${node.agent}` };
   if (node.factors) return normalize(node.factors, node.person);
   return { type: 'leaf', holder: `person:${node.person}`, key: `person:${node.person}` };
 }
@@ -77,20 +96,37 @@ function countLeaves(node) {
 /**
  * Validates a procedure document.
  * @param {any} procedure
+ * @param {{allowAgents?: boolean}} [options] only callers that verify agent enrollment may use format 2
  * @returns {Problem[]} empty when valid
  */
-export function validateProcedure(procedure) {
+export function validateProcedure(procedure, { allowAgents = false } = {}) {
   const problems = [];
   if (!isObject(procedure)) return [{ path: '', code: 'invalid_procedure', message: 'a procedure must be an object' }];
   for (const key of Object.keys(procedure)) if (!Object.hasOwn(PROCEDURE_SCHEMA, key)) problems.push({ path: key, code: 'unknown_member', message: `${key} is not a procedure member` });
   for (const [key, member] of Object.entries(PROCEDURE_SCHEMA)) {
-    if (member.required || procedure[key] !== undefined) member.check(procedure[key], problems);
+    if (member.required || procedure[key] !== undefined) member.check(procedure[key], problems, allowAgents && procedure.format === AGENT_FORMAT);
   }
   if (problems.length) return problems;
   const tree = effectiveTree(procedure);
   if (countLeaves(tree) > MAX_LEAVES) problems.push({ path: 'require', code: 'too_many_holders', message: `at most ${MAX_LEAVES} holder leaves` });
   checkDisjoint(tree, 'effective', problems);
+  if (procedure.format === AGENT_FORMAT) checkAgentPolicy(procedure, problems);
   return problems;
+}
+
+function checkAgentPolicy(procedure, problems) {
+  const require = normalize(procedure.require);
+  const holders = [...holdersOf(require)];
+  const agents = holders.filter((holder) => holder.startsWith('agent:'));
+  if (agents.some((holder) => holders.includes(`person:${holder.slice(6)}`))) {
+    problems.push({ path: 'require', code: 'conflicting_approver_kind', message: 'an approver ID must name either a person or an agent' });
+  }
+  if (satisfiedBy(require, agents)) {
+    problems.push({ path: 'require', code: 'human_approval_required', message: 'every approval path needs at least one person' });
+  }
+  if (agents.includes(`agent:${procedure.liveness?.person}`)) {
+    problems.push({ path: 'liveness.person', code: 'invalid_liveness', message: 'an agent cannot satisfy a check-in' });
+  }
 }
 
 const DAY_NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
@@ -109,6 +145,7 @@ function describeDays(days) {
 
 /** One phrase for a `require` node. */
 function describeNode(node, name) {
+  if ('agent' in node) return `${name(node.agent)} (software agent)`;
   if ('person' in node) {
     const who = name(node.person);
     if (!node.factors) return who;
@@ -116,7 +153,7 @@ function describeNode(node, name) {
   }
   if ('authenticator' in node) return name(node.authenticator);
   const children = (node.all || node.any || node.of).map((child) => describeNode(child, name));
-  const wrap = (text, child) => ('person' in child || 'authenticator' in child ? text : `(${text})`);
+  const wrap = (text, child) => ('person' in child || 'agent' in child || 'authenticator' in child ? text : `(${text})`);
   const parts = (node.all || node.any || node.of).map((child, i) => wrap(children[i], child));
   if (node.all) return parts.length === 1 ? parts[0] : `all of ${list(parts, 'and')}`;
   if (node.any) return parts.length === 1 ? parts[0] : `one of ${list(parts, 'or')}`;

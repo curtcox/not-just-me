@@ -183,8 +183,6 @@ notjustme.us is deployed (F4).
   A `notjustme-place-proof/1` statement: person, anchor, strength, method, time, and the digest of the request it is for, valid for minutes. Without a secret or a share. Carried as evidence in a DBA webhook gate answer (DBA `^mp-gate-evidence`). The service learns the place's name in its own terms, never coordinates.
 - [ ] A condition that someone else has confirmed who the person is ^identity-condition needs:js,tests,docs after:p2pmfa-identity-receipt
   In spec/procedure.md: `identity: { of, confirmed_by, at_least, methods }`, apart from those people's approval. Uses P2PMFA's signed receipt (`^identity-receipt` there). Adding it strengthens a procedure; removing it is a weakening (spec/changes.md).
-- [/] Approvers that are software agents ^agent-approvers needs:js,tests,docs who:claude
-  A person leaf assumes a passkey and a person. Add an `agent` leaf with its own DBA account and device key, always shown as an agent, never counted as a person, and never enough alone. The procedure tree already says "me and at least 3 of these 4".
 - [ ] Extra conditions when a request looks unusual ^scrutiny-conditions needs:decide who:curt
   Decide whether a procedure may name conditions that apply only at a raised scrutiny level, such as a longer wait or one more approver. The level could only ever add conditions, and the witness must be able to check it was applied. Otherwise the vault could hide that a request was unusual.
 - [ ] P2PMFA ships the request-bound identity receipt and verifier contract ^p2pmfa-identity-receipt who:p2pmfa #external

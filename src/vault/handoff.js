@@ -29,7 +29,7 @@ export function checkHandoff({ meta, current, proposed, handoff, me, now }) {
   const { from, to, until } = handoff || {};
   check(from === me, 'not_your_role', 'You can hand off only your own role');
   check(named(current).includes(from), 'bad_handoff', 'You are not named in the procedure');
-  check(typeof to === 'string' && meta.custodians[to]?.account && meta.custodians[to].role !== 'observer', 'bad_handoff', 'Hand off to a custodian who has joined as an approver');
+  check(typeof to === 'string' && meta.custodians[to]?.account && !['observer', 'agent'].includes(meta.custodians[to].role), 'bad_handoff', 'Hand off to a person who has joined as an approver');
   check(!named(current).includes(to) && current.liveness?.person !== to, 'two_roles', 'That custodian already has a role here, and nobody may hold two (T15)');
   // Handing the role back ends the hand-off, whenever it happens.
   const returning = meta.handoff?.to === from && meta.handoff.from === to;

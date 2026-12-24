@@ -4,7 +4,7 @@
  * the vault, the witness and every custodian's client derive the same state from the same log (R2.8).
  */
 import { SECOND_MS } from './durations.js';
-import { effectiveTree } from './procedure.js';
+import { approverHolders, effectiveTree } from './procedure.js';
 import { satisfiedBy } from './sharing.js';
 import { evaluateRequest } from './evaluate.js';
 import { DEFAULT_REQUEST_TTL_S } from './statements.js';
@@ -13,12 +13,6 @@ import { DEFAULT_REQUEST_TTL_S } from './statements.js';
 export const FINAL = ['released', 'rehearsed', 'denied', 'vetoed', 'expired', 'cancelled'];
 
 const iso = (seconds) => new Date(seconds * SECOND_MS).toISOString();
-
-function peopleIn(node, out = new Set()) {
-  if ('person' in node) out.add(node.person);
-  for (const child of node.all || node.any || node.of || []) peopleIn(child, out);
-  return out;
-}
 
 /**
  * When the request stops accepting statements: after the minimum wait plus the request's lifetime.
@@ -83,9 +77,9 @@ export function requestState({ procedure, request, statements, now, uses, place,
   if (procedure.wait?.veto !== 'none' && vetoes.length) return out('vetoed');
   // Denied: the people who have not denied can no longer satisfy the procedure.
   const denied = new Set(approvals.filter((a) => a.answer === 'deny').map((a) => a.person));
-  const possible = [...peopleIn(procedure.require)].filter((p) => !denied.has(p) && (p !== request.requester || procedure.self_approval));
+  const possible = [...approverHolders(procedure)].filter(([p]) => !denied.has(p) && (p !== request.requester || procedure.self_approval));
   const peopleTree = effectiveTree({ ...procedure, time: undefined, place: undefined });
-  if (denied.size && !satisfiedBy(peopleTree, ['vault', ...possible.map((p) => `person:${p}`)])) return out('denied');
+  if (denied.size && !satisfiedBy(peopleTree, ['vault', ...possible.map(([, holder]) => holder)])) return out('denied');
   if (now >= expires_at) return out('expired');
   return out(result.ok ? 'ready' : 'open');
 }

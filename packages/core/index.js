@@ -8,7 +8,7 @@ export { deriveLeafKey, openShare, unwrapShare, wrapShare } from './src/keys.js'
 export { cellAt, openPlace, placeDefinition, placeDigest, sealPlace, weakPlace } from './src/place.js';
 export { proveShare, verifyPossession } from './src/possession.js';
 export { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from './src/presence.js';
-export { describeProcedure, effectiveTree, replacePerson, validateProcedure } from './src/procedure.js';
+export { approverHolders, approversOf, describeProcedure, effectiveTree, replacePerson, validateProcedure } from './src/procedure.js';
 export { FINAL, requestState } from './src/requests.js';
 export { checkContribution, checkGenerated, combine, combineGenerated, contribute, generatePart } from './src/reshare.js';
 export { coefficients, leaves, reconstruct } from './src/sharing.js';

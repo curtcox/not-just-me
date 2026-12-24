@@ -31,13 +31,13 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
   const fingerprintKeys = new Map();
 
   /** Signs in a new person: a DBA device, a display name and one leaf key labelled "phone". */
-  async function person(account, name) {
+  async function person(account, name, { backup = true } = {}) {
     const device = await dba.device(account);
     const leaf = generateKeyPair();
     const p = { account, device, leaf, call: (...args) => call(device, ...args) };
     const named = await p.call('PUT', '/api/v1/me', { body: { name } });
     if (named.status !== 200) throw new Error(`naming ${account}: ${JSON.stringify(named.body)}`);
-    const key = await p.call('POST', '/api/v1/me/keys', { body: { public_key: bytesToHex(leaf.publicKey), label: 'phone', backup_eligible: true, backup_state: true } });
+    const key = await p.call('POST', '/api/v1/me/keys', { body: { public_key: bytesToHex(leaf.publicKey), label: 'phone', backup_eligible: backup, backup_state: backup } });
     if (key.status !== 200) throw new Error(`key for ${account}: ${JSON.stringify(key.body)}`);
     p.keyId = key.body.key_id;
     return p;
@@ -67,7 +67,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const key = fingerprintKey || fingerprintKeys.get(id) || crypto.getRandomValues(new Uint8Array(32));
     if (!fingerprintKeys.has(id)) fingerprintKeys.set(id, key);
     const dealt = deal({ secret: id, version, procedure, value, keys, fingerprintKey: key });
-    const doc = versionDocument({ secret: id, version, procedure, custodians: keys.custodians, fingerprint: dealt.fingerprint });
+    const doc = versionDocument({ secret: id, version, procedure, custodians: keys.custodians, agents: keys.agents, fingerprint: dealt.fingerprint });
     const statement = { typ: 'notjustme-version/1', aud: audience, request: digestOf(doc), iat: now(), jti: crypto.randomUUID(), device: who.device.id, person: personId };
     return who.call('POST', path, { body: { procedure, ...dealt, statement, ...(place ? { place_seals: sealPlaceTo(keys.people, place, { secret: id }) } : {}) }, statement });
   }
@@ -100,18 +100,20 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
   async function contributeTo(who, id, digest, view) {
     const keys = (await who.call('GET', `/api/v1/secrets/${id}/keys`)).body;
     const version = view.request.procedure_version;
-    const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
+    const holder = keys.agents?.[view.me] ? `agent:${view.me}` : `person:${view.me}`;
+    const mine = view.my_shares.filter((s) => s.holder === holder);
     const group = (await who.call('GET', `/api/v1/secrets/${id}`)).body.type === 'signing-key' ? 'ed25519' : 'p256';
     const contributions = mine.map((s) => contribute({ secret: id, version: version + 1, from: s.path, share: openShare(who.leaf.secretKey, s, { secret: id, version, order: GROUPS[group].ORDER }), procedure: view.proposal.procedure, keys, group }));
-    return statement(who, id, digest, { typ: 'notjustme-contribution/1', holder: `person:${view.me}`, contributions });
+    return statement(who, id, digest, { typ: 'notjustme-contribution/1', holder, contributions });
   }
 
   /** In a drill, a holder proves it can open each of its shares (task L4). */
   async function prove(who, id, digest, view, { secretKey = who.leaf.secretKey } = {}) {
-    const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
+    const holder = view.my_shares.find((s) => s.holder === `agent:${view.me}`)?.holder ?? `person:${view.me}`;
+    const mine = view.my_shares.filter((s) => s.holder === holder);
     const group = (await who.call('GET', `/api/v1/secrets/${id}`)).body.type === 'signing-key' ? 'ed25519' : 'p256';
     const proofs = Object.fromEntries(mine.map((s) => [s.path, proveShare({ commitments: view.commitments, path: s.path, share: openShare(secretKey, s, { secret: id, version: view.request.procedure_version, order: GROUPS[group].ORDER }), digest, group })]));
-    return statement(who, id, digest, { typ: 'notjustme-possession/1', holder: `person:${view.me}`, proofs });
+    return statement(who, id, digest, { typ: 'notjustme-possession/1', holder, proofs });
   }
 
   /** The proposer applies a re-shared change: their own contribution, then the new version. */
@@ -123,7 +125,7 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     const procedure = opened.procedure || view.proposal?.procedure;
     if (!procedure?.time) return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/reshare`);
     const keys = (await who.call('GET', `/api/v1/secrets/${id}/keys`)).body;
-    const doc = versionDocument({ secret: id, version: view.request.procedure_version + 1, procedure, custodians: keys.custodians, fingerprint: view.fingerprint });
+    const doc = versionDocument({ secret: id, version: view.request.procedure_version + 1, procedure, custodians: keys.custodians, agents: keys.agents, fingerprint: view.fingerprint });
     const statement = { typ: 'notjustme-version/1', aud: audience, request: digestOf(doc), iat: now(), jti: crypto.randomUUID(), device: who.device.id, person: view.me };
     return who.call('POST', `/api/v1/secrets/${id}/requests/${digest}/reshare`, { body: { statement }, statement });
   }
@@ -140,7 +142,8 @@ export function vaultClient({ dba, origin, transport, audience, now = () => Math
     if (view.request.kind === 'drill') return prove(who, id, digest, view);
     if (!['reveal', 'change'].includes(view.request.kind)) return answered;
     const wrapped = Object.fromEntries(view.my_shares.map((s) => [s.path, rewrapForRequest({ secret: id, version: view.request.procedure_version, share: s, secretKey: who.leaf.secretKey, ephemeralKey: view.request.ephemeral_key, digest, commitments: view.commitments })]));
-    return statement(who, id, digest, { typ: 'notjustme-release/1', holder: `person:${view.me}`, wrapped });
+    const holder = view.my_shares.find((s) => s.holder === `agent:${view.me}`)?.holder ?? `person:${view.me}`;
+    return statement(who, id, digest, { typ: 'notjustme-release/1', holder, wrapped });
   }
 
   /** The requester's last step: take the release and decrypt. Returns the value as text. */

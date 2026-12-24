@@ -162,24 +162,34 @@ export const VAULT_HANDLERS = {
     await deps.person(auth.account).addSecret(auth.account, id);
     return view;
   },
-  'secret-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).view(auth.account),
+  'secret-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).view(auth.account, { device: auth.device, deviceKey: auth.deviceKey }),
   'secret-invite': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).invite(auth.account, body || {}),
   'invite-accept': async ({ auth, body, deps }) => {
     const id = secretId({ id: body?.secret });
-    const view = await deps.secret(id).accept(auth.account, { code: body?.code });
-    await deps.person(auth.account).addSecret(auth.account, id);
+    const person = deps.person(auth.account);
+    const agentKey = body?.agent_key_id ? (await person.profile(auth.account)).keys.find((k) => k.key_id === body.agent_key_id) : null;
+    const view = await deps.secret(id).accept(auth.account, { code: body?.code, device: auth.device, deviceKey: auth.deviceKey, agentKey });
+    if (!view.pending) await person.addSecret(auth.account, id);
     return view;
   },
+  'secret-confirm-agent': async ({ auth, params, body, deps }) => {
+    const id = secretId(params);
+    const record = deps.secret(id);
+    const { account } = await record.confirmAgent(auth.account, params.person, body);
+    await deps.person(account).addSecret(account, id);
+    return record.view(auth.account);
+  },
   'secret-keys': async ({ auth, params, deps }) => {
-    const accounts = await deps.secret(secretId(params)).accounts(auth.account);
+    const record = deps.secret(secretId(params));
+    const [accounts, agents] = await Promise.all([record.accounts(auth.account), record.agentDevices(auth.account)]);
     const witnesses = {};
     for (const { id } of deps.witness.list()) witnesses[id] = await deps.witness.keys(id).catch(() => undefined);
     const anchors = await deps.secret(secretId(params)).anchorKeys(auth.account);
     const people = await deps.secret(secretId(params)).receivers(auth.account, await peopleKeys(deps, accounts));
-    return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people, custodians: accounts, witnesses, anchors };
+    return { vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, people, custodians: accounts, agents, witnesses, anchors };
   },
   'secret-remove': async ({ auth, params, deps }) => deps.secret(secretId(params)).removeCustodian(auth.account, params.person),
-  'secret-consent': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).consentFinalLoss(auth.account, body?.procedure),
+  'secret-consent': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).consentFinalLoss(auth.account, body?.procedure, { device: auth.device, deviceKey: auth.deviceKey }),
   'secret-use-pay': async ({ auth, params, deps, env }) => payForUse(env, deps, secretId(params), auth.account, Date.now()),
   'secret-checkin': async ({ auth, params, deps }) => deps.secret(secretId(params)).checkIn(auth.account),
   'secret-place-seals': async ({ auth, params, body, deps }) => {
@@ -195,7 +205,7 @@ export const VAULT_HANDLERS = {
     const record = deps.secret(secretId(params));
     return record.startGeneration(auth.account, body?.procedure, await peopleKeys(deps, await record.accounts(auth.account)), body?.place_seals);
   },
-  'secret-generate-part': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addPart(auth.account, body?.part),
+  'secret-generate-part': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).addPart(auth.account, body?.part, { device: auth.device, deviceKey: auth.deviceKey }),
   // Documents (spec/inplace.md §5): the record keeps who added what; R2 keeps the ciphertext.
   'document-list': async ({ auth, params, deps }) => ({ documents: await deps.secret(secretId(params)).documents(auth.account) }),
   'document-add': async ({ auth, params, body, deps, env }) => {
@@ -242,13 +252,13 @@ export const VAULT_HANDLERS = {
     defer(notify(env, deps, params.id, view.digest, 'opened'));
     return view;
   },
-  'request-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).requestView(auth.account, params.digest),
+  'request-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).requestView(auth.account, params.digest, { device: auth.device, deviceKey: auth.deviceKey }),
   'request-statement': async ({ auth, params, body, headers, deps, env, defer }) => {
     check(await signsStatement(auth, body, auth.statement, dbaSettings(env).audience), 'statement_not_signed', 'The DBA-Statement header must sign the statement (spec/statements.md §2)');
     // An approval asks for the person's PIN once they have set one; the duress PIN marks it (PL3).
     const approving = body?.typ === 'notjustme-answer/1' && body.answer === 'approve';
     const pin = approving ? await deps.person(auth.account).checkPin(auth.account, headers?.get('x-njm-pin'), Date.now()) : 'none';
-    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, credential: auth.credential, statement: auth.statement }, params.digest, body, { duress: pin === 'duress' });
+    const view = await deps.secret(secretId(params)).statement(auth.account, { device: auth.device, deviceKey: auth.deviceKey, credential: auth.credential, statement: auth.statement }, params.digest, body, { duress: pin === 'duress' });
     if (pin === 'duress') defer(notify(env, deps, params.id, params.digest, 'duress'));
     // Tell the requester when the request becomes ready, or ends.
     if (view.state === 'ready' && ['notjustme-release/1', 'notjustme-contribution/1'].includes(body.typ)) defer(notify(env, deps, params.id, params.digest, 'ready'));

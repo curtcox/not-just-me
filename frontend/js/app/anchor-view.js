@@ -145,7 +145,7 @@ export async function anchorView(secretId, anchor) {
         seen.add(a.jti);
         acceptPresence(state, { ...a, request: r.digest }, { anchor, now });
       }
-      const required = mustBePresent(current.procedure.place, { requester: view.request.requester, approved: view.approved });
+      const required = mustBePresent(current.procedure.place, { requester: view.request.requester, approved: view.approved.filter((p) => !current.custodians.some((c) => c.id === p && c.role === 'agent')) });
       const placeShares = view.my_shares.filter((s) => s.holder === `place:${anchor}`);
       // A change is re-shared: the anchor passes its share on under the proposal instead (L2).
       if (view.reshare && everyonePresent(state, r.digest, required) && !placeShares.every((s) => view.contributed_by.includes(s.path))) {

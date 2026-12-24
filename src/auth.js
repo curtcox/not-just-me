@@ -91,7 +91,7 @@ export async function authorize(request, env, access, verifier, { secret, app = 
       return { ok: false, status: decision.status || fallback.status, code: decision.code || fallback.code, message: `This device may not ${access}`, reasons: decision.reasons };
     }
   }
-  return { ok: true, scoped: Boolean(scoped), account: auth.payload.acct, device: auth.payload.sub, proof: auth.proof, credential: auth.credential, statement: request.headers.get(STATEMENT_HEADER) };
+  return { ok: true, scoped: Boolean(scoped), account: auth.payload.acct, device: auth.payload.sub, deviceKey: auth.payload.cnf?.jkt, proof: auth.proof, credential: auth.credential, statement: request.headers.get(STATEMENT_HEADER) };
 }
 
 /** The header a device statement travels in, beside the call's own credential and DPoP proof. */

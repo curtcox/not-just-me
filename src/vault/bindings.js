@@ -25,11 +25,16 @@ export const TRANSFER_DELAY_MS = 7 * DAY_MS;
  * @param {number} now ms
  * @param {Record<string, number>} [announced] key id -> when this secret announced it (ms)
  */
-export function receivingKeys(peopleKeys, current, now, announced = {}) {
-  if (!current) return peopleKeys;
+export function receivingKeys(peopleKeys, current, now, announced = {}, custodians = {}) {
   const out = {};
   for (const [person, keys] of Object.entries(peopleKeys)) {
-    const held = new Set(current.shares.filter((s) => s.holder === `person:${person}`).map((s) => s.key_id));
+    const custodian = custodians[person];
+    if (custodian?.role === 'agent') {
+      // Acceptance already matched this immutable key ID to the enrolled DBA device.
+      out[person] = keys.filter((k) => custodian.confirmed && k.key_id === custodian.key_id);
+      continue;
+    }
+    const held = new Set(current?.shares.filter((s) => s.holder === `person:${person}`).map((s) => s.key_id));
     out[person] = held.size ? keys.filter((k) => held.has(k.key_id) || now - (announced[k.key_id] ?? -Infinity) >= TRANSFER_DELAY_MS) : keys;
   }
   return out;
@@ -43,7 +48,7 @@ export function receivingKeys(peopleKeys, current, now, announced = {}) {
 export function canBeLost(procedure, peopleKeys) {
   const tree = effectiveTree(procedure);
   const all = leaves(tree);
-  const bound = (leaf) => leaf.key.includes('#') && receiversOf(leaf, { people: peopleKeys }).every((k) => !k.backup_eligible);
+  const bound = (leaf) => leaf.holder.startsWith('agent:') || leaf.key.includes('#') && receiversOf(leaf, { people: peopleKeys }).every((k) => !k.backup_eligible);
   return !coefficients(tree, all.filter((l) => !bound(l)).map((l) => l.path));
 }
 
@@ -84,9 +89,9 @@ export function finalLossView(meta, current) {
  * @param {string} account
  * @param {any} procedure
  */
-export async function consentFinalLoss(record, account, procedure) {
+export async function consentFinalLoss(record, account, procedure, auth) {
   const meta = await record.meta();
-  const me = actorOf(record, meta, account);
+  const me = actorOf(record, meta, account, auth);
   check(procedure && typeof procedure === 'object', 'bad_procedure', 'Send the procedure you agree to');
   const digest = digestOf(procedure);
   meta.final_loss = { ...meta.final_loss, [digest]: { ...meta.final_loss?.[digest], [me]: new Date(record.context.now()).toISOString() } };
@@ -139,5 +144,5 @@ export async function keyDisabled(record, account, keyId) {
 export async function receivers(record, account, peopleKeys) {
   const meta = await record.meta();
   record.personOf(meta, account);
-  return receivingKeys(peopleKeys, meta.version ? await record.version(meta.version) : null, record.context.now(), meta.key_announced);
+  return receivingKeys(peopleKeys, meta.version ? await record.version(meta.version) : null, record.context.now(), meta.key_announced, meta.custodians);
 }

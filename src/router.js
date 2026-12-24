@@ -61,6 +61,7 @@ export const ROUTES = [
   { method: 'POST', path: `${S}/documents`, access: ACCESS.MANAGE, handler: 'document-add', max_body: 12 * 1024 * 1024 },
   { method: 'GET', path: `${S}/documents/:doc`, access: ACCESS.PERSON, handler: 'document-get' },
   { method: 'POST', path: `${S}/custodians/:person/remove`, access: ACCESS.MANAGE, handler: 'secret-remove' },
+  { method: 'POST', path: `${S}/custodians/:person/confirm-agent`, access: ACCESS.MANAGE, handler: 'secret-confirm-agent' },
   { method: 'GET', path: `${S}/audit`, access: ACCESS.PERSON, handler: 'secret-audit' },
   { method: 'GET', path: `${S}/requests`, access: ACCESS.PERSON, handler: 'request-list' },
   { method: 'POST', path: `${S}/requests`, access: ACCESS.REQUEST, handler: 'request-open' },

@@ -1,4 +1,4 @@
-# Procedure format (`notjustme-procedure/1`)
+# Procedure format
 
 **Draft** (task S6). Implemented by `packages/core/src/procedure.js` with validation rules in
 `packages/core/src/procedure-schema.js`. Vectors:
@@ -42,6 +42,7 @@ A node is exactly one of:
 | `{ "any": [n, …] }` | At least one child (OR) | 1–16 children |
 | `{ "threshold": k, "of": [n, …] }` | At least `k` children | 1 ≤ k ≤ children ≤ 16 |
 | `{ "person": id, "factors"?: f }` | That custodian's approval | `factors`: an optional tree of `{ "authenticator": id }` leaves using the same three node types. It defaults to "any of the person's enrolled authenticators". |
+| `{ "agent": id }` | The approval of an explicitly enrolled software agent | Requires `format: "notjustme-procedure/2"`. The vault wraps the share only to the receiving key on the DBA device the owner confirmed. |
 
 Limits: depth at most 8, and at most 64 holder leaves after the conditions add theirs. Ids match
 `^[a-z0-9][a-z0-9_-]{0,63}$`.
@@ -51,6 +52,25 @@ the sets of holders under different children must be disjoint. Otherwise one per
 two children. `any` nodes may repeat holders across children. `all(any(me, wife), any(me, brother))`
 is refused; write `any(all(me, brother), all(wife, me), all(wife, brother))` or
 `threshold(2, me, wife, brother)` instead.
+
+**Software agents.** Each sufficient approval set contains at least one `person` leaf. The same
+ID cannot occur as both a person and an agent. An agent cannot open a request, act as a human
+custodian in a role hand-off or satisfy a check-in or presence requirement. Co-presence checks
+apply to the people involved. Older format-1 verifiers reject format 2.
+
+The owner creates an invitation for a software agent on a draft secret. The agent uses its own
+DBA device credential to register a dedicated non-backed-up receiving key in `POST /api/v1/me/keys`
+and sends `agent_key_id` alongside the invitation code to `POST /api/v1/invites/accept`. Acceptance
+returns pending. The owner checks the presented DBA account, device ID, `deviceKey` thumbprint and
+`key_id` of the receiving key against the expected agent, then confirms that exact tuple through the app or
+`POST /api/v1/secrets/:id/custodians/:person/confirm-agent`. Only then may the agent be named in a
+procedure or receive requests and shares. Protect the receiving private key on the agent's device.
+
+Statements still use the `person` field for the custodian ID. The agent uses `agent:<id>` wherever
+a statement names its share holder. Its confirmed DBA device signs each answer and share statement
+over the same request digest as a person's device. A witness checks the agent device against the
+version document's signed `agents` map. If a required agent key is lost, use an alternative approved
+path if one exists. Final-loss consent still applies when no transferable path exists.
 
 ## 3. Conditions
 

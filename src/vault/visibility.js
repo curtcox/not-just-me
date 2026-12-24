@@ -8,7 +8,28 @@ import { check } from './errors.js';
 import { people } from './util.js';
 
 /** Roles a custodian can have. */
-export const ROLES = ['approver', 'observer'];
+export const ROLES = ['approver', 'observer', 'agent'];
+
+/** The protocol holder for a confirmed approver. */
+export const holderOf = (meta, id) => `${meta.custodians[id]?.role === 'agent' ? 'agent' : 'person'}:${id}`;
+
+const matchesAgent = (entry, auth) => entry.device === auth?.device && entry.deviceKey === auth?.deviceKey;
+
+/** The requesting device may receive only the wrapped shares it is entitled to read. */
+export function visibleHolder(meta, id, auth) {
+  const entry = meta.custodians[id];
+  return entry.role === 'agent' && !matchesAgent(entry, auth) ? null : holderOf(meta, id);
+}
+
+/** The ID of a person or agent holder, or null for an independent witness. */
+export const approverId = (holder) => /^(person|agent):(.+)$/.exec(holder)?.[2] ?? null;
+
+/** Shows a pending device binding only to the owner who can confirm it. */
+export function custodianView(id, entry, owner) {
+  const { role = 'approver', name, account, device, deviceKey, key_id, confirmed } = entry;
+  const pending = role === 'agent' && !confirmed;
+  return { id, name, role, joined: !!account && !pending, ...(owner && pending && account ? { candidate: { account, device, deviceKey, key_id } } : {}) };
+}
 
 /**
  * The caller's person id, refusing observers: for anything but looking.
@@ -16,9 +37,11 @@ export const ROLES = ['approver', 'observer'];
  * @param {any} meta
  * @param {string} account
  */
-export function actorOf(record, meta, account) {
+export function actorOf(record, meta, account, auth) {
   const me = record.personOf(meta, account);
-  check(meta.custodians[me].role !== 'observer', 'observer', 'You can see this secret, but not ask, approve or stop requests');
+  const entry = meta.custodians[me];
+  check(entry.role !== 'observer', 'observer', 'You can see this secret, but not ask, approve or stop requests');
+  check(entry.role !== 'agent' || (matchesAgent(entry, auth) && !meta.disabled_keys?.includes(entry.key_id)), 'forbidden', 'An agent can act only from its confirmed device and only on existing requests');
   return me;
 }
 

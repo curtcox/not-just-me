@@ -32,7 +32,9 @@ export class SecretDO extends DurableObject {
   /** @param {string} method @param {unknown[]} args */
   async call(method, args) {
     const record = this.record();
-    const result = await envelope(record, method, args);
+    const invoke = () => envelope(record, method, args);
+    // Keep the one-use invitation and its confirmation atomic relative to other object calls.
+    const result = ['accept', 'confirmAgent'].includes(method) ? await this.ctx.blockConcurrencyWhile(invoke) : await invoke();
     if (result.ok) await countCall(record, method, result.value);
     return result;
   }

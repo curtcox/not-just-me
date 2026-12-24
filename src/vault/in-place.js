@@ -12,7 +12,7 @@ import {
 } from '../../packages/core/index.js';
 import { checkProcedureFor, expectedShares } from './dealing.js';
 import { check } from './errors.js';
-import { actorOf } from './visibility.js';
+import { actorOf, holderOf } from './visibility.js';
 import { receivingKeys } from './bindings.js';
 import { groupOf, people } from './util.js';
 import { keyFor } from './vault-key.js';
@@ -49,16 +49,16 @@ export function generationView(meta) {
  * What a custodian sees of a signing request: the session once fixed, who has signed, the signature,
  * and their own sealed nonces (only they can open them).
  * @param {any} r
- * @param {string} me
+ * @param {string | null} holder
  */
-export function signingView(r, me) {
+export function signingView(r, holder) {
   if (r.request.kind !== 'sign') return null;
   const committed = Object.entries(r.sign_commits || {});
   return {
     committed: committed.map(([path, c]) => ({ path, holder: c.holder })),
     session: r.signing ? { id: r.signing.id, members: r.signing.members, list: r.signing.list, signed: Object.keys(r.signing.shares) } : null,
     signature: r.signature || null,
-    mine: Object.fromEntries(committed.filter(([, c]) => c.holder === `person:${me}` && c.sealed).map(([path, c]) => [path, { sealed: c.sealed, key_id: c.key_id }])),
+    mine: Object.fromEntries(committed.filter(([, c]) => c.holder === holder && c.sealed).map(([path, c]) => [path, { sealed: c.sealed, key_id: c.key_id }])),
   };
 }
 
@@ -76,9 +76,9 @@ export async function startGeneration(record, account, procedure, peopleKeys, pl
   check(meta.owner === account, 'owner_only', 'Only the owner starts generating the key');
   check(meta.status === 'draft' && !meta.generating, 'not_draft', 'The key is generated once, before the first version');
   check(inPlace(meta), 'not_a_key', 'Only a key used in place is generated; a value is dealt');
-  checkProcedureFor(meta, procedure, people);
+  checkProcedureFor(meta, procedure);
   check(!keptByWitness(procedure), 'witness_unsupported', 'A key used in place cannot be kept by a time witness or an anchor yet');
-  const receiving = receivingKeys(peopleKeys, null, record.context.now(), meta.key_announced);
+  const receiving = receivingKeys(peopleKeys, null, record.context.now(), meta.key_announced, meta.custodians);
   const keys = { vault: { key_id: record.context.vault.key_id, public_key: record.context.vault.public_key }, people: receiving, witnesses: {}, anchors: {} };
   meta.generating = { procedure, keys, people: people(procedure), contributed: [], started_at: new Date(record.context.now()).toISOString(), ...(needsSeals(meta, procedure) ? { place_seals: checkSeals(placeSeals) } : {}) };
   await record.log(meta, 'key.generation_started', { people: meta.generating.people });
@@ -92,9 +92,9 @@ export async function startGeneration(record, account, procedure, peopleKeys, pl
  * @param {string} account
  * @param {{from: string, commitments: any, shares: any[]}} part
  */
-export async function addPart(record, account, part) {
+export async function addPart(record, account, part, auth) {
   const meta = await record.meta();
-  const me = actorOf(record, meta, account);
+  const me = actorOf(record, meta, account, auth);
   const g = meta.generating;
   check(g, 'not_generating', 'The key is not being generated');
   check(g.people.includes(me) && !g.contributed.includes(me), 'not_needed', 'Your part is not needed');
@@ -179,7 +179,7 @@ export async function advanceSigning(record, meta, r, digest) {
   const message = hexToBytes(r.request.target);
   if (!r.signing) {
     if (state !== 'ready') return;
-    const counts = new Set([...approved, r.request.requester].map((p) => `person:${p}`));
+    const counts = new Set([...approved, r.request.requester].map((p) => holderOf(meta, p)));
     const offered = Object.fromEntries(Object.entries(r.sign_commits || {}).filter(([, c]) => counts.has(c.holder)).map(([path, c]) => [path, c]));
     const own = version.shares.find((s) => s.holder === 'vault');
     const share = await record.ownShare(meta, version);

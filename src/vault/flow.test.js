@@ -36,7 +36,7 @@ async function world() {
     witness: witness.client,
   };
   const client = vaultClient({ dba, origin: 'https://notjustme.us', transport: (request) => handle(request, env, { verifier, deps }), audience: 'notjustme.us', now: seconds });
-  return { ...client, dba, tick: (ms) => (clock += ms), now: () => clock };
+  return { ...client, dba, witness, tick: (ms) => (clock += ms), now: () => clock };
 }
 
 async function family(w) {
@@ -50,6 +50,65 @@ async function family(w) {
 }
 
 describe('phase 2 vault flow', () => {
+  it('waits for owner confirmation, pins the agent device, and releases only with a person and the witness', async () => {
+    const w = await world();
+    const owner = await w.person('acct_owner', 'Owner');
+    const human = await w.person('acct_human', 'Reviewer');
+    const agent = await w.person('acct_agent', 'Calendar check', { backup: false });
+    const other = await w.dba.device(agent.account);
+    const { body: { id } } = await owner.call('POST', '/api/v1/secrets', { body: { label: 'Mixed approval', person: 'owner' } });
+    const path = `/api/v1/secrets/${id}`;
+    const humanInvite = await owner.call('POST', `${path}/invites`, { body: { person: 'reviewer', name: 'Reviewer' } });
+    await human.call('POST', '/api/v1/invites/accept', { body: { secret: id, code: humanInvite.body.code } });
+    const invite = await owner.call('POST', `${path}/invites`, { body: { person: 'calendar', name: 'Calendar check', role: 'agent' } });
+    const acceptance = { secret: id, code: invite.body.code, agent_key_id: agent.keyId };
+    expect((await w.call(other, 'POST', '/api/v1/invites/accept', { body: acceptance })).body.code).toBe('bad_key');
+    expect((await agent.call('POST', '/api/v1/invites/accept', { body: acceptance })).body).toEqual({ id, pending: true });
+    expect((await agent.call('GET', path)).status).toBe(404);
+    expect((await owner.call('GET', `${path}/keys`)).body.people).not.toHaveProperty('calendar');
+    const candidate = (await owner.call('GET', path)).body.custodians.find((c) => c.id === 'calendar').candidate;
+    expect(candidate).toEqual({ account: agent.account, device: agent.device.id, key_id: agent.keyId, deviceKey: expect.stringMatching(/^[\w-]{43}$/) });
+    expect((await human.call('POST', `${path}/custodians/calendar/confirm-agent`, { body: candidate })).body.code).toBe('owner_only');
+    expect((await owner.call('POST', `${path}/custodians/calendar/confirm-agent`, { body: { ...candidate, device: other.id } })).body.code).toBe('bad_key');
+    expect((await owner.call('POST', `${path}/custodians/calendar/confirm-agent`, { body: { ...candidate, deviceKey: 'wrong' } })).body.code).toBe('bad_key');
+    expect((await owner.call('POST', `${path}/custodians/calendar/confirm-agent`, { body: candidate })).status).toBe(200);
+    const mixed = { id: 'main', format: 'notjustme-procedure/2', require: { all: [{ person: 'reviewer' }, { agent: 'calendar' }] }, time: { witness: 'clock', tz: 'America/Chicago', not_before: '2026-12-01T00:00:00Z' } };
+    for (const approver of [human, agent]) expect((await approver.call('POST', `${path}/consent`, { body: { procedure: mixed } })).status).toBe(200);
+    const committed = await w.commitVersion(owner, 'owner', `${path}/versions`, { id, version: 1, procedure: mixed, value: utf8ToBytes('mixed quorum') });
+    expect(committed.status, JSON.stringify(committed.body)).toBe(200);
+    expect((await w.openRequest(agent, id)).body.code).toBe('forbidden');
+    const opened = await w.openRequest(owner, id);
+    const { digest } = opened.body;
+    const wrong = { device: other, call: (...args) => w.call(other, ...args) };
+    expect((await wrong.call('GET', `${path}/requests/${digest}`)).body.my_shares).toEqual([]);
+    expect((await w.statement(wrong, id, digest, { typ: 'notjustme-answer/1', person: 'calendar', answer: 'approve' })).body.code).toBe('forbidden');
+    const payload = { typ: 'notjustme-answer/1', person: 'calendar', answer: 'approve', device: other.id, request: digest, aud: 'notjustme.us', iat: Math.floor(w.now() / 1000), jti: 'wrong-device' };
+    const evidence = { payload, credential: other.credential, statement: await other.sign(payload) };
+    await expect(w.witness.record(id).statement(digest, evidence)).rejects.toMatchObject({ code: 'bad_evidence' });
+    expect((await w.approve(agent, id, digest)).body.state).toBe('open');
+    expect((await w.reveal(owner, id, opened)).released.body.code).toBe('not_ready');
+    expect((await w.approve(human, id, digest)).body.state).toBe('ready');
+    const revealed = await w.reveal(owner, id, opened);
+    expect(revealed.value).toBe('mixed quorum');
+    expect(revealed.released.body.releases.map((r) => r.holder)).toContain('agent:calendar');
+    expect((await w.rekey(owner, id, digest, { procedure: mixed, value: revealed.bytes, version: 2 })).body.version).toBe(2);
+
+    const proposed = { ...mixed, rate: { max: 1, per_days: 1 } };
+    for (const approver of [human, agent]) expect((await approver.call('POST', `${path}/consent`, { body: { procedure: proposed } })).status).toBe(200);
+    const change = await w.proposeChange(owner, id, proposed);
+    expect(change.status, JSON.stringify(change.body)).toBe(200);
+    expect((await w.approve(agent, id, change.body.digest)).body.state).toBe('open');
+    expect((await w.approve(human, id, change.body.digest)).body.state).toBe('ready');
+    const reshared = await w.reshare(owner, id, change);
+    expect(reshared.status, JSON.stringify(reshared.body)).toBe(200);
+    expect(reshared.body.version).toBe(3);
+
+    const next = await w.openRequest(owner, id);
+    w.dba.revoke(agent.device);
+    w.tick(301000);
+    expect((await w.approve(agent, id, next.body.digest)).body.code).toBe('revoked');
+  });
+
   it('creates, invites, deals, requests, approves, reveals and re-keys', async () => {
     const w = await world();
     const { id, me, wife, brother } = await family(w);

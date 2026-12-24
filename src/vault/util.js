@@ -1,8 +1,6 @@
 /** Small helpers shared by the secret record's modules. */
-import { effectiveTree, leaves } from '../../packages/core/index.js';
-
 /** The people a procedure names, once each. */
-export const people = (procedure) => [...new Set(leaves(effectiveTree(procedure)).filter((l) => l.holder.startsWith('person:')).map((l) => l.holder.slice(7)))];
+export { approversOf as people } from '../../packages/core/index.js';
 
 /** What a secret can be (spec/inplace.md §1): a value revealed, or a key used in place. */
 export const TYPES = ['value', 'decryption-key', 'signing-key'];

@@ -15,11 +15,11 @@ const WAITS = [[0, 'No wait'], [HOUR_SECONDS, '1 hour'], [DAY_SECONDS, '1 day'],
  * The procedure a builder form describes.
  * @param {{people: string[], factors?: Record<string, any>, rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, anchor?: string, weak?: {radius_m: number, cells: string[]}} | null, liveness?: {person: string, after_days: number} | null}} form
  */
-export function buildProcedure({ people, factors = {}, rule, k, selfApproval, time, wait, place, liveness }) {
-  const of = people.map((person) => ({ person, ...(factors[person] ? { factors: factors[person] } : {}) }));
-  const require = of.length === 1 ? of[0] : rule === 'all' ? { all: of } : rule === 'any' ? { any: of } : { threshold: k, of };
+export function buildProcedure({ people, agents = [], owner, factors = {}, rule, k, selfApproval, time, wait, place, liveness }) {
+  const of = people.map((person) => agents.includes(person) ? { agent: person } : { person, ...(factors[person] ? { factors: factors[person] } : {}) });
+  const require = approvalRule(of, rule, k, owner);
   return {
-    format: 'notjustme-procedure/1', id: 'main', label: 'Main', require,
+    format: of.some((leaf) => 'agent' in leaf) ? 'notjustme-procedure/2' : 'notjustme-procedure/1', id: 'main', label: 'Main', require,
     ...(time ? { time: { witness: time.witness, tz: time.tz, windows: [{ days: time.days, from: time.from, to: time.to }] } } : {}),
     ...(wait ? { wait: { min_seconds: wait, veto: 'any_custodian' } } : {}),
     ...(place?.anchor ? { place: { strength: 'witnessed', anchor: place.anchor, who: place.who } } : {}),
@@ -29,25 +29,43 @@ export function buildProcedure({ people, factors = {}, rule, k, selfApproval, ti
   };
 }
 
+function approvalRule(of, rule, k, owner) {
+  if (rule === 'owner-threshold') {
+    const first = of.find((leaf) => leaf.person === owner) || { person: owner };
+    return { all: [first, { threshold: k, of: of.filter((leaf) => leaf.person !== owner) }] };
+  }
+  if (of.length === 1) return of[0];
+  return rule === 'all' ? { all: of } : rule === 'any' ? { any: of } : { threshold: k, of };
+}
+
 /**
  * The form values a procedure the builder made would come from; null for one it cannot show.
  * @param {any} p
  */
 export function formOf(p) {
   if (!p) return null;
-  const r = p.require;
-  const leaves = r.person ? [r] : r.all || r.any || r.of;
-  if (!leaves?.every((x) => x.person && choiceOf(x.factors) !== null)) return null;
+  const approval = approvalForm(p.require);
+  if (!approval) return null;
   return {
-    people: leaves.map((x) => x.person),
-    factors: Object.fromEntries(leaves.filter((x) => x.factors).map((x) => [x.person, x.factors])),
-    rule: r.all ? 'all' : r.any ? 'any' : r.of ? 'threshold' : 'all',
-    k: r.threshold || 2,
+    ...approval,
     selfApproval: !!p.self_approval,
     time: p.time ? { witness: p.time.witness, tz: p.time.tz, ...p.time.windows[0] } : null,
     wait: p.wait?.min_seconds || 0,
     place: p.place ? { who: p.place.who, anchor: p.place.anchor, weak: p.place.weak } : null,
     liveness: p.liveness || null,
+  };
+}
+
+function approvalForm(r) {
+  const nested = r.all?.length === 2 && r.all[0].person && r.all[1].threshold ? r.all[1] : null;
+  const leaves = nested ? [r.all[0], ...nested.of] : r.person ? [r] : r.all || r.any || r.of;
+  if (!leaves?.every((x) => (x.person || x.agent) && choiceOf(x.factors) !== null)) return null;
+  return {
+    people: leaves.map((x) => x.person || x.agent),
+    factors: Object.fromEntries(leaves.filter((x) => x.factors).map((x) => [x.person, x.factors])),
+    rule: nested ? 'owner-threshold' : r.all ? 'all' : r.any ? 'any' : r.of ? 'threshold' : 'all',
+    owner: nested ? r.all[0].person : null,
+    k: nested?.threshold || r.threshold || 2,
   };
 }
 
@@ -216,22 +234,30 @@ export function procedureForm(secret, witness, before, { openPlace, labels = {} 
   const joined = secret.custodians.filter((c) => c.joined && c.role !== 'observer');
   const timing = timeControls(witness, initial.time, initial.wait || 0);
   const placing = placeControls(() => update(), secret.anchors || [], initial.place, openPlace);
-  const living = livenessControls(joined, initial.liveness);
+  const agents = joined.filter((c) => c.role === 'agent').map((c) => c.id);
+  const owner = initial.owner || (secret.owner ? secret.me : null);
+  const living = livenessControls(joined.filter((c) => c.role !== 'agent'), initial.liveness);
   const boxes = joined.map((c) => h('input', { type: 'checkbox', value: c.id, checked: initial.people ? initial.people.includes(c.id) : true, id: `p-${c.id}` }));
-  const keyed = joined.map((c) => labels[c.id]?.length || initial.factors?.[c.id] ? factorControl(c.id, labels[c.id] || [], initial.factors?.[c.id]) : null);
+  const keyed = joined.map((c) => !agents.includes(c.id) && (labels[c.id]?.length || initial.factors?.[c.id]) ? factorControl(c.id, labels[c.id] || [], initial.factors?.[c.id]) : null);
   const factors = () => Object.fromEntries(joined.map((c, i) => [c.id, keyed[i]?.value()]).filter(([, f]) => f));
-  const rule = h('select#rule', null, [['all', 'All of them'], ['threshold', 'At least…'], ['any', 'Any one of them']].map(([v, label]) => h('option', { value: v, selected: initial.rule === v }, label)));
-  const k = h('input#k', { type: 'number', min: 1, value: initial.rule === 'threshold' ? initial.k : Math.min(2, joined.length), max: Math.max(1, joined.length), 'aria-label': 'How many must approve' });
+  const rules = [['all', 'All of them'], ['threshold', 'At least…'], ['any', 'Any one of them'], ...(owner && joined.length > 1 ? [['owner-threshold', 'Owner and at least this many others']] : [])];
+  const rule = h('select#rule', null, rules.map(([v, label]) => h('option', { value: v, selected: initial.rule === v }, label)));
+  const k = h('input#k', { type: 'number', min: 1, value: initial.k || Math.min(2, joined.length), max: Math.max(1, joined.length), 'aria-label': 'How many must approve' });
   const self = h('input#self', { type: 'checkbox', checked: !!initial.selfApproval });
   const preview = h('ul.preview', { 'aria-live': 'polite' });
   const names = Object.fromEntries(secret.custodians.map((c) => [c.id, c.name]));
-  const current = () => buildProcedure({ people: boxes.filter((b) => b.checked).map((b) => b.value), factors: factors(), rule: rule.value, k: Number(k.value), selfApproval: self.checked, ...timing.value(), ...placing.value(), ...living.value() });
+  const current = () => buildProcedure({ people: boxes.filter((b) => b.checked).map((b) => b.value), agents, owner, factors: factors(), rule: rule.value, k: Number(k.value), selfApproval: self.checked, ...timing.value(), ...placing.value(), ...living.value() });
   const update = () => {
-    k.hidden = rule.value !== 'threshold';
+    const ownerBox = boxes.find((box) => box.value === owner);
+    if (ownerBox) {
+      ownerBox.disabled = rule.value === 'owner-threshold';
+      if (ownerBox.disabled) ownerBox.checked = true;
+    }
+    k.hidden = !['threshold', 'owner-threshold'].includes(rule.value);
     k.disabled = k.hidden;
     if (!boxes.some((b) => b.checked)) return preview.replaceChildren(h('li', null, 'Choose at least one person.'));
     const p = current();
-    const problems = validateProcedure(p);
+    const problems = validateProcedure(p, { allowAgents: true });
     if (problems.length) return preview.replaceChildren(...problems.map((x) => h('li.warn', null, x.message)));
     preview.replaceChildren(...describeProcedure(p, names).map((line) => h('li', null, line)), ...(before ? changeLines(before, p, names) : []));
   };
@@ -243,7 +269,7 @@ export function procedureForm(secret, witness, before, { openPlace, labels = {} 
     placeDefinition: () => placing.value().place?.definition || null,
     nodes: [
       h('h3', null, 'Who must approve each use?'),
-      h('fieldset', null, h('legend', null, 'People'), joined.map((c, i) => h('div.person', null, h('label.check', { for: `p-${c.id}` }, boxes[i], ` ${c.name}`), keyed[i] ? [' ', keyed[i].select] : null))),
+      h('fieldset', null, h('legend', null, 'Approvers'), joined.map((c, i) => h('div.person', null, h('label.check', { for: `p-${c.id}` }, boxes[i], ` ${c.name}${agents.includes(c.id) ? ' (software agent)' : ''}`), keyed[i] ? [' ', keyed[i].select] : null))),
       h('label', { for: 'rule' }, 'How many of them'), rule, k,
       h('label.check', { for: 'self' }, self, ' The person asking may approve their own request'),
       timing.nodes, placing.nodes, living.nodes,

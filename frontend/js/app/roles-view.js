@@ -83,7 +83,7 @@ export function handoffBlock(secret, changePending) {
       secret.me === h_.to && !changePending ? h('button#hand-back', { onclick: () => proposeHandoff(secret, replacePerson(procedure, h_.to, h_.from), { from: h_.to, to: h_.from, until: 0 }, `Hand ${names[h_.from]}'s role back`) }, `Hand the role back to ${names[h_.from]}`) : null);
   }
   if (!isNamed(secret.me) || changePending) return null;
-  const candidates = secret.custodians.filter((c) => c.joined && c.role !== 'observer' && !isNamed(c.id) && c.id !== secret.me);
+  const candidates = secret.custodians.filter((c) => c.joined && !['agent', 'observer'].includes(c.role) && !isNamed(c.id) && c.id !== secret.me);
   if (!candidates.length) return null;
   const to = h('select#handoff-to', null, candidates.map((c) => h('option', { value: c.id }, c.name)));
   const until = h('input#handoff-until', { type: 'date', required: true, min: new Date(Date.now() + 2 * DAY_MS).toISOString().slice(0, 10), max: new Date(Date.now() + 180 * DAY_MS).toISOString().slice(0, 10) });

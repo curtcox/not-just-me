@@ -17,7 +17,7 @@ import { statementProblem } from './auth.js';
  * now. Fails closed.
  * @param {Evidence} evidence
  * @param {{verifier: any, audience: string, digest: string}} context verifier from vendor/dba-verify createVerifier
- * @returns {Promise<{ok: true, account: string, device: string} | {ok: false, reason: string}>}
+ * @returns {Promise<{ok: true, account: string, device: string, deviceKey: string} | {ok: false, reason: string}>}
  */
 export async function verifyEvidence(evidence, { verifier, audience, digest }) {
   try {
@@ -29,7 +29,7 @@ export async function verifyEvidence(evidence, { verifier, audience, digest }) {
     if (await verifier.isRevoked(cred)) return { ok: false, reason: 'credential revoked' };
     const problem = await statementProblem(statement, { credential: cred, audience, payload });
     if (problem) return { ok: false, reason: problem };
-    return { ok: true, account: cred.acct, device: cred.sub };
+    return { ok: true, account: cred.acct, device: cred.sub, deviceKey: cred.cnf.jkt };
   } catch (error) {
     return { ok: false, reason: error.code || error.message };
   }

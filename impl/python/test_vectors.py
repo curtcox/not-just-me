@@ -37,6 +37,21 @@ class RequestVectors(unittest.TestCase):
                 self.assertEqual(result["failures"], c["failures"])
 
 
+class AgentApprovals(unittest.TestCase):
+    def test_mixed_quorum_and_agent_only_rejection(self):
+        procedure = {"format": "notjustme-procedure/2", "require": {"all": [{"person": "owner"}, {"agent": "calendar"}]}}
+        now = "2026-12-24T12:00:00Z"
+        approvals = [{"person": "calendar", "answer": "approve", "at": now}]
+        evidence = {"now": now, "opened_at": now, "requester": "requester", "purpose": "Test", "approvals": approvals}
+        self.assertFalse(evaluate(procedure, evidence)["ok"])
+        approvals.append({"person": "owner", "answer": "approve", "at": now})
+        self.assertTrue(evaluate(procedure, evidence)["ok"])
+        with self.assertRaisesRegex(ValueError, "format 2"):
+            evaluate({**procedure, "format": "notjustme-procedure/1"}, evidence)
+        with self.assertRaisesRegex(ValueError, "at least one person"):
+            evaluate({**procedure, "require": {"any": [{"person": "owner"}, {"agent": "calendar"}]}}, evidence)
+
+
 class AuditVectors(unittest.TestCase):
     def test_hashes(self):
         v = load("audit.json")

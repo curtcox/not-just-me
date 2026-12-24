@@ -6,6 +6,7 @@
  */
 import { effectiveTree, coefficients, leaves, verifyPossession } from '../../packages/core/index.js';
 import { check } from './errors.js';
+import { approverId, holderOf } from './visibility.js';
 
 /**
  * Checks a holder's possession proofs for a drill and returns the paths proven.
@@ -31,10 +32,10 @@ export function checkPossession({ r, version, holder, payload, digest, group = '
  */
 export function drillResult(version, r, approved) {
   const asked = [...new Set([r.request.requester, ...approved])];
-  const holders = new Set(leaves(effectiveTree(version.procedure)).map((l) => l.holder));
-  const proven = Object.values(r.proven || {});
-  const people = asked.filter((p) => holders.has(`person:${p}`));
-  return { proven: people.filter((p) => proven.includes(`person:${p}`)), unproven: people.filter((p) => !proven.includes(`person:${p}`)) };
+  const holders = new Set(leaves(effectiveTree(version.procedure)).map((l) => approverId(l.holder)));
+  const proven = Object.values(r.proven || {}).map(approverId);
+  const people = asked.filter((p) => holders.has(p));
+  return { proven: people.filter((p) => proven.includes(p)), unproven: people.filter((p) => !proven.includes(p)) };
 }
 
 /**
@@ -47,12 +48,12 @@ export function drillResult(version, r, approved) {
 export function pathHealth(meta, version) {
   const tree = effectiveTree(version.procedure);
   const all = leaves(tree);
-  const persons = [...new Set(all.filter((l) => l.holder.startsWith('person:')).map((l) => l.holder.slice(7)))];
+  const persons = [...new Set(all.map((l) => approverId(l.holder)).filter(Boolean))];
   const health = meta.health || {};
-  const working = all.filter((l) => !l.holder.startsWith('person:') || health[l.holder]).map((l) => l.path);
+  const working = all.filter((l) => !approverId(l.holder) || health[l.holder]).map((l) => l.path);
   return {
-    people: persons.map((person) => ({ person, proven_at: health[`person:${person}`] || null })),
+    people: persons.map((person) => ({ person, proven_at: health[holderOf(meta, person)] || null })),
     proven_paths: !!coefficients(tree, working),
-    depends_on: persons.filter((p) => !coefficients(tree, all.filter((l) => l.holder !== `person:${p}`).map((l) => l.path))),
+    depends_on: persons.filter((p) => !coefficients(tree, all.filter((l) => l.holder !== holderOf(meta, p)).map((l) => l.path))),
   };
 }

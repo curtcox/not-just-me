@@ -39,6 +39,11 @@ export function show(...children) {
   main.querySelector('h1, h2')?.focus?.();
 }
 
+/** Display name with an explicit role for a software agent. */
+export function custodianName({ name, role }) {
+  return role === 'agent' ? `${name} (software agent)` : name;
+}
+
 /** A status line for errors and progress, announced to screen readers. */
 export function notice(text, kind = 'info') {
   const el = document.querySelector('#notice');

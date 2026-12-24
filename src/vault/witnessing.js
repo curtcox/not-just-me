@@ -10,7 +10,10 @@ import {
 import { check } from './errors.js';
 
 /** person id -> account for every joined custodian: what a version document names. */
-export const custodianAccounts = (meta) => Object.fromEntries(Object.entries(meta.custodians).filter(([, c]) => c.account).map(([id, c]) => [id, c.account]));
+export const custodianAccounts = (meta) => Object.fromEntries(Object.entries(meta.custodians).filter(([, c]) => c.account && (c.role !== 'agent' || c.confirmed)).map(([id, c]) => [id, c.account]));
+
+/** Custodian ID to the DBA device and public-key thumbprint confirmed for an agent. */
+export const agentDevices = (meta) => Object.fromEntries(Object.entries(meta.custodians).filter(([, c]) => c.role === 'agent' && c.confirmed).map(([id, c]) => [id, { device: c.device, deviceKey: c.deviceKey }]));
 
 /**
  * The version document for a new version, and the evidence that the committing custodian's device
@@ -21,7 +24,7 @@ export const custodianAccounts = (meta) => Object.fromEntries(Object.entries(met
 export function versionEvidence({ meta, version, procedure, fingerprint, statement, by, auth, audience, now }) {
   if (!statement && !procedure.time) return null;
   check(statement, 'version_not_signed', 'A procedure with a time witness needs a signed version statement (spec/witness.md §1)');
-  const doc = versionDocument({ secret: meta.id, version, procedure, custodians: custodianAccounts(meta), fingerprint });
+  const doc = versionDocument({ secret: meta.id, version, procedure, custodians: custodianAccounts(meta), fingerprint, agents: agentDevices(meta) });
   const ok = checkStatement(statement, { digest: digestOf(doc), audience, now });
   check(ok.ok && statement.typ === 'notjustme-version/1', 'bad_statement', `The version statement does not check out: ${ok.reason || 'wrong type'}`);
   check(statement.person === by && statement.device === auth?.device, 'not_you', 'The version statement must be your own, from this device');

@@ -6,7 +6,7 @@
  * the safe direction.
  */
 import { DAY_SECONDS } from './durations.js';
-import { effectiveTree, DAYS } from './procedure.js';
+import { approverHolders, effectiveTree, DAYS } from './procedure.js';
 import { satisfiedBy, leaves } from './sharing.js';
 
 /** Above this many distinct holders, `require` trees are compared structurally, not by enumeration. */
@@ -234,10 +234,6 @@ export const CHANGE_RULES = Object.freeze({
 /** Nested condition rules. */
 export const CONDITION_CHANGE_RULES = Object.freeze({ time: TIME_RULES, place: PLACE_RULES, wait: WAIT_RULES });
 
-function people(procedure) {
-  return [...new Set(leaves(effectiveTree(procedure)).map((l) => l.holder).filter((h) => h.startsWith('person:')).map((h) => h.slice(7)))];
-}
-
 /**
  * Classifies a change between two valid procedures.
  * @param {any} before
@@ -249,9 +245,9 @@ export function classifyChange(before, after) {
   const weakens = [];
   const change = { strengthen: (reason) => strengthens.push(reason), weaken: (reason) => weakens.push(reason) };
   applyRules(CHANGE_RULES, before, after, change);
-  const oldPeople = people(before);
-  const newPeople = people(after);
-  const removed = oldPeople.filter((p) => !newPeople.includes(p));
+  const oldPeople = approverHolders(before);
+  const newPeople = approverHolders(after);
+  const removed = [...oldPeople.keys()].filter((p) => oldPeople.get(p) !== newPeople.get(p));
   // Removing someone takes away their say, however the rest compares: always weakening (D10).
   if (removed.length) change.weaken(`${removed.join(', ')} would no longer be asked`);
   return {
@@ -259,7 +255,7 @@ export function classifyChange(before, after) {
     strengthens,
     weakens,
     removed_people: removed,
-    added_people: newPeople.filter((p) => !oldPeople.includes(p)),
+    added_people: [...newPeople.keys()].filter((p) => newPeople.get(p) !== oldPeople.get(p)),
   };
 }
 

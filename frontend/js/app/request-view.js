@@ -8,7 +8,7 @@ import { recover, rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
 import { contribute } from '/lib/packages/core/reshare.js';
 import { openShare } from '/lib/packages/core/keys.js';
 import { proveShare } from '/lib/packages/core/possession.js';
-import { h, show } from './dom.js';
+import { custodianName, h, show } from './dom.js';
 import { api, commitVersion, sendStatement, signVersion } from './session.js';
 import { forget, unlockLeafKey } from './leaf.js';
 import { deleteRequestKey, loadRequestKey } from './store.js';
@@ -225,7 +225,7 @@ async function reveal(secret, view, out, me) {
 export async function requestView(secret, digest, me) {
   clearTimeout(timer);
   const [view, info] = await Promise.all([api('GET', `/secrets/${secret}/requests/${digest}`), api('GET', `/secrets/${secret}`)]);
-  const names = Object.fromEntries(info.custodians.map((c) => [c.id, c.name]));
+  const names = Object.fromEntries(info.custodians.map((c) => [c.id, custodianName(c)]));
   const mine = view.request.requester === view.me;
   const observer = info.custodians.find((c) => c.id === view.me)?.role === 'observer';
   const change = view.request.kind === 'change';
@@ -249,7 +249,7 @@ export async function requestView(secret, digest, me) {
     h('h2', null, 'Answers'),
     h('ul', null, info.custodians.filter((c) => c.role !== 'observer').map((c) => {
       const a = view.answers.filter((x) => x.person === c.id && x.typ === 'notjustme-answer/1').at(-1);
-      return h('li', null, `${c.name}: `, a ? (a.answer === 'approve' ? 'approved' : 'denied') : 'no answer yet');
+      return h('li', null, `${custodianName(c)}: `, a ? (a.answer === 'approve' ? 'approved' : 'denied') : 'no answer yet');
     })),
     h('p#state', { dataset: { state: view.state } }, `State: ${view.state}`),
     view.failures.length && view.state === 'open' ? h('ul.small', null, view.failures.map((f) => h('li', null, f.message))) : null,

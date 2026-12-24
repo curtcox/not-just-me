@@ -4,7 +4,7 @@
  */
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
-import { h, show } from './dom.js';
+import { custodianName, h, show } from './dom.js';
 import { api, commitVersion, getConfig, vaultOrigin } from './session.js';
 import { saveRequestKey } from './store.js';
 import { act, route } from './main.js';
@@ -20,14 +20,14 @@ const STATES = { open: 'waiting for approvals', ready: 'approved', released: 're
 
 function inviteForm(secret, { observer = false } = {}) {
   const id = h('input#invite-id', { required: true, pattern: '[a-z0-9][a-z0-9_\\-]{0,63}', placeholder: 'wife' });
-  const role = h('select#invite-role', null, h('option', { value: 'approver', selected: !observer, disabled: observer }, 'Can approve'), h('option', { value: 'observer', selected: observer }, 'Can only see activity'));
+  const role = h('select#invite-role', null, h('option', { value: 'approver', selected: !observer, disabled: observer }, 'Person who can approve'), h('option', { value: 'observer', selected: observer }, 'Can only see activity'), !observer ? h('option', { value: 'agent' }, 'Software agent') : null);
   const name = h('input#invite-name', { required: true, maxlength: 80, placeholder: 'Their name' });
   const out = h('div.invite-result');
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
-    const { person, code } = await act('Inviting', () => api('POST', `/secrets/${secret.id}/invites`, { body: { person: id.value, name: name.value, role: role.value } }));
-    const link = `${vaultOrigin()}/app/#/join/${secret.id}/${code}`;
-    out.replaceChildren(h('p', null, `Give this link to ${name.value} yourself, in person or by a message they expect. It works once.`), h('input.link', { readonly: true, value: link, 'aria-label': `Invitation link for ${person}` }));
+    const invitation = { person: id.value, name: name.value, role: role.value };
+    const { code } = await act('Inviting', () => api('POST', `/secrets/${secret.id}/invites`, { body: invitation }));
+    out.replaceChildren(...invitationDetails(secret.id, invitation, code));
     id.value = '';
     name.value = '';
   } },
@@ -36,6 +36,30 @@ function inviteForm(secret, { observer = false } = {}) {
   h('label', { for: 'invite-name' }, 'Name'), name,
   h('label', { for: 'invite-role' }, 'They'), role,
   h('button', { type: 'submit' }, 'Create invitation'), out);
+}
+
+function invitationDetails(secret, { person, name, role }, code) {
+  if (role === 'agent') {
+    return [
+      h('p', null, `Give this one-use invitation to the operator of ${name}. After their agent accepts it, compare the device details with the operator before confirming.`),
+      h('input.link', { readonly: true, value: JSON.stringify({ secret, code }), 'aria-label': `Agent invitation for ${person}` }),
+    ];
+  }
+  const link = `${vaultOrigin()}/app/#/join/${secret}/${code}`;
+  return [
+    h('p', null, `Give this link to ${name} yourself, in person or by a message they expect. It works once.`),
+    h('input.link', { readonly: true, value: link, 'aria-label': `Invitation link for ${person}` }),
+  ];
+}
+
+function confirmAgent(secret, custodian) {
+  const candidate = custodian.candidate;
+  if (!candidate) return null;
+  return h('div', null, h('p', null, `Compare these details with the operator of ${custodian.name} before confirming. DBA account ${candidate.account}, device ${candidate.device}, device-key thumbprint ${candidate.deviceKey}, receiving key ${candidate.key_id}.`),
+    h('button', { onclick: async () => {
+      await act('Confirming the agent', () => api('POST', `/secrets/${secret.id}/custodians/${custodian.id}/confirm-agent`, { body: candidate }));
+      route();
+    } }, `Confirm ${custodian.name}’s device`));
 }
 
 function builder(secret, witness, labels) {
@@ -140,8 +164,8 @@ export async function secretView(id, me) {
   const secret = await api('GET', `/secrets/${id}`);
   const named = JSON.stringify(secret.procedure || {});
   const removable = (c) => secret.owner && c.id !== secret.me && !named.includes(`"${c.id}"`);
-  const people = h('ul', null, secret.custodians.map((c) => h('li', null, c.name, c.id === secret.me ? ' (you)' : '', c.joined ? '' : ' (invited)', c.role === 'observer' ? ' (sees activity only)' : '',
-    secret.status === 'active' && removable(c) ? [' ', h('button.danger', { 'aria-label': `Stop ${c.name} seeing this`, onclick: async () => {
+  const people = h('ul', null, secret.custodians.map((c) => h('li', null, custodianName(c), c.id === secret.me ? ' (you)' : '', c.joined ? '' : ' (invited)', c.role === 'observer' ? ' (sees activity only)' : '', confirmAgent(secret, c),
+    (secret.status === 'active' || c.role === 'agent') && removable(c) ? [' ', h('button.danger', { 'aria-label': `Stop ${c.name} seeing this`, onclick: async () => {
       if (!confirm(`Stop ${c.name} seeing this secret? It takes effect at once.`)) return;
       await act('Removing', () => api('POST', `/secrets/${secret.id}/custodians/${c.id}/remove`));
       route();
@@ -160,7 +184,7 @@ export async function secretView(id, me) {
     );
   }
   const { requests } = await api('GET', `/secrets/${id}/requests`);
-  const names = Object.fromEntries(secret.custodians.map((c) => [c.id, c.name]));
+  const names = Object.fromEntries(secret.custodians.map((c) => [c.id, custodianName(c)]));
   // Seal the place to anyone's key that has no copy yet, if this device keeps it (R5.4).
   healPlace(secret).catch(() => {});
   return show(

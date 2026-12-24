@@ -83,6 +83,7 @@ export function receiversOf(leaf, keys) {
     const anchor = keys.anchors?.[leaf.holder.slice(6)];
     return anchor ? [anchor] : [];
   }
+  if (leaf.holder.startsWith('agent:')) return keys.people[leaf.holder.slice(6)] || [];
   if (!leaf.holder.startsWith('person:')) throw new Error(`${leaf.holder} is not supported yet`);
   // An anchor's key is on its owner's account, but receives only the anchor's own share.
   const own = (keys.people[leaf.holder.slice(7)] || []).filter((k) => !k.label?.startsWith('anchor-'));

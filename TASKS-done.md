@@ -219,3 +219,10 @@ Finished tasks moved from [TASKS.md](TASKS.md) by `tasklines archive`. Their nam
   Use SubEtha's diagnostics client, with this app's topic in its configuration (none in a fork until its owner sets one), and record this app's own steps and errors. Leave out secret values, names, circles and procedures. Nothing from the vault's own origin is recorded. Test that reporting works signed out, that planted secrets are removed, and that nothing is sent without agreement. Disclose it where the app says what it sends.
   Claimed with --force: ^diag-ready is #external and only SubEtha may tick it, but its client is already on its main and live.
   "Report a problem" is in the web app (/app/) once an owner sets a topic. Off here: the owner still has to run 'subetha reports init @you/notjustme-reports' and set frontend/js/app/reports-config.js (docs/problem-reports.md). Error messages and everything the vault is asked or answers are never recorded. Left out: the public pages, whose policy allows no script or connection, and the native apps. Evidence: 5 browser tests, one opening the sealed report after a real secret was made (frontend/tests/problem-reports.spec.js), and scripts/problem-reports.test.js.
+
+## Proof of person and place for other services
+
+- [x] Approvers that are software agents ^agent-approvers needs:js,tests,docs who:claude done:2026-12-24
+  A person leaf assumes a passkey and a person. Add an `agent` leaf with its own DBA account and device key, always shown as an agent, never counted as a person, and never enough alone. The procedure tree already says "me and at least 3 of these 4".
+  Design: todo/agent_approvers.md. Owner decision: the agent accepts first, then the owner confirms the presented DBA account and device before the agent is eligible to receive a share.
+  Format 2 agent leaves require owner-confirmed DBA devices and a human in every sufficient quorum. Verified mixed-quorum release, revocation, re-keying and resharing with the witness, the owner browser flow, and Python parity. Vitest, lint, vectors and local smoke passed.

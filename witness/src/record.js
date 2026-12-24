@@ -5,7 +5,7 @@
  * clock and its own check of every statement say the request is ready (D3, R2.10).
  */
 import {
-  SECOND_MS, effectiveTree, validateProcedure, leaves, openShare, wrapShare, contribute,
+  SECOND_MS, approverHolders, effectiveTree, validateProcedure, leaves, openShare, wrapShare, contribute,
   releaseKey, requestDigest, validateRequest, requestState, changeRules, digestOf,
   receiptPayload, witnessReleasePayload, witnessSign,
 } from '../../packages/core/index.js';
@@ -14,7 +14,20 @@ import { check } from '../../src/vault/errors.js';
 import { verifyEvidence } from '../../src/evidence.js';
 
 const pad = (n) => String(n).padStart(6, '0');
-const sameDoc = (a, b) => JSON.stringify({ p: a.procedure, c: a.custodians }) === JSON.stringify({ p: b.procedure, c: b.custodians });
+const sameDoc = (a, b) => digestOf([a.procedure, a.custodians, a.agents ?? {}]) === digestOf([b.procedure, b.custodians, b.agents ?? {}]);
+const sameAgent = (a, b) => a && b && a.device === b.device && a.deviceKey === b.deviceKey;
+
+function validAgent(binding) {
+  return /^dev_[A-Za-z0-9]{8,64}$/.test(binding?.device ?? '') && /^[A-Za-z0-9_-]{43}$/.test(binding?.deviceKey ?? '');
+}
+
+function hasBoundAgents(procedure, doc) {
+  if (validateProcedure(procedure, { allowAgents: true }).length) return false;
+  if (doc.agents?.[procedure.liveness?.person]) return false;
+  return [...approverHolders(procedure)].every(([id, holder]) => holder.startsWith('agent:')
+    ? doc.custodians[id] && validAgent(doc.agents?.[id])
+    : !doc.agents?.[id]);
+}
 
 /**
  * @typedef {{now: () => number, keys: ReturnType<typeof import('./keys.js').witnessKeys>, verifier: any, audience: string, vaultOrigin: string, origin: string}} Context
@@ -52,13 +65,13 @@ export class WitnessRecord {
   async acceptVersion({ doc, evidence }) {
     check(doc?.secret === this.secret, 'wrong_secret', 'The version is for another secret');
     check(doc?.format === 'notjustme-version/1' && Number.isSafeInteger(doc.version) && doc.version >= 1, 'bad_version', 'Not a version document');
-    check(!validateProcedure(doc.procedure).length, 'bad_procedure', 'The procedure is not valid');
+    check(hasBoundAgents(doc.procedure, doc), 'bad_procedure', 'The procedure is invalid or an agent is missing its confirmed device');
     check(doc.procedure.time?.witness === this.context.keys.id, 'not_mine', 'The procedure does not name this witness');
     check(!(await this.storage.get(`v:${pad(doc.version)}`)), 'exists', 'That version is already accepted');
     const digest = digestOf(doc);
     const signed = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest });
     check(signed.ok, 'bad_evidence', `The version statement does not check out: ${signed.reason}`);
-    check(evidence.payload.typ === 'notjustme-version/1' && doc.custodians[evidence.payload.person] === signed.account, 'custodian_required', 'The version must be signed by one of its custodians');
+    check(evidence.payload.typ === 'notjustme-version/1' && doc.custodians[evidence.payload.person] === signed.account && !doc.agents?.[evidence.payload.person], 'custodian_required', 'The version must be signed by one of its human custodians');
     const previous = doc.version > 1 ? await this.storage.get(`v:${pad(doc.version - 1)}`) : null;
     // Every version keeps the value, so it keeps the fingerprint fixed when the value was dealt (spec/keys.md §6).
     check(!previous?.doc.fingerprint || previous.doc.fingerprint === doc.fingerprint, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
@@ -68,6 +81,8 @@ export class WitnessRecord {
       const approved = await this.storage.get(`change:${pad(doc.version - 1)}`);
       check(approved === digestOf(doc.procedure), 'changed', 'This witness did not release a change to that procedure');
       check(Object.entries(doc.custodians).every(([p, a]) => previous.doc.custodians[p] === a), 'changed', 'A change may not add or swap custodians');
+      check(Object.entries(doc.agents ?? {}).every(([p, binding]) => sameAgent(previous.doc.agents?.[p], binding)), 'changed', 'A change may not add or swap agent devices');
+      check(Object.entries(previous.doc.agents ?? {}).every(([p, binding]) => !doc.custodians[p] || sameAgent(doc.agents?.[p], binding)), 'changed', 'An agent seat may not become a human seat');
     }
     await this.storage.put(`v:${pad(doc.version)}`, { doc, digest, evidence, accepted_at: new Date(this.context.now()).toISOString() });
     return { accepted: doc.version, digest };
@@ -82,8 +97,9 @@ export class WitnessRecord {
     const request = { ...partial, opened_at: this.nowSeconds() };
     check(request.secret === this.secret, 'wrong_secret', 'The request is for another secret');
     check(!validateRequest(request).length, 'bad_request', 'The request is not valid');
-    await this.version(request.procedure_version);
-    if (request.kind === 'change') check(proposal && digestOf(proposal) === request.proposal, 'bad_proposal', 'Send the procedure the change proposes');
+    const { doc } = await this.version(request.procedure_version);
+    check(!doc.agents?.[request.requester], 'bad_request', 'An agent cannot open a request');
+    if (request.kind === 'change') check(proposal && hasBoundAgents(proposal, doc) && digestOf(proposal) === request.proposal, 'bad_proposal', 'Send the valid procedure the change proposes');
     const digest = requestDigest(request);
     await this.storage.put(`r:${digest}`, { request, proposal: request.kind === 'change' ? proposal : null, statements: [], released_at: null });
     const payload = receiptPayload({ witness: this.context.keys.id, digest, opened_at: request.opened_at });
@@ -94,6 +110,8 @@ export class WitnessRecord {
   async checked(evidence, r, doc, digest) {
     const result = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest });
     if (!result.ok || doc.custodians[evidence.payload.person] !== result.account) return null;
+    const agentDevice = doc.agents?.[evidence.payload.person];
+    if (agentDevice && (!sameAgent(agentDevice, result) || ['notjustme-place/1', 'notjustme-presence/1'].includes(evidence.payload.typ))) return null;
     if (evidence.payload.typ === 'notjustme-answer/1' && result.device === r.request.requester_device) return null;
     return evidence.payload;
   }

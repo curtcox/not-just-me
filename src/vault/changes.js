@@ -7,14 +7,16 @@
  * (a time witness or an anchor takes part) the proposer recovers the value and deals it again.
  */
 import {
-  DAY_SECONDS, checkContribution, combine, contribute, openShare, wrapShare, receiversOf,
+  DAY_SECONDS, checkContribution, combine, contribute, openShare, wrapShare,
   GROUPS, commitmentsFromJson, verifyDealing, verifyShare, changeRules, describeProcedure,
-  effectiveTree, validateProcedure, coefficients, leaves, digestOf,
+  effectiveTree, coefficients, leaves, digestOf,
 } from '../../packages/core/index.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { keyFor } from './vault-key.js';
 import { check } from './errors.js';
 import { HANDOFF_WAITS } from './handoff.js';
+import { checkProcedureFor, expectedShares } from './dealing.js';
+import { approverId } from './visibility.js';
 
 /**
  * Checks a proposed procedure against the current version and returns what is stored with the
@@ -24,18 +26,15 @@ import { HANDOFF_WAITS } from './handoff.js';
  * @param {{meta: any, current: any, proposed: any, witnesses: string[], waits?: any}} input waits: a hand-off's (src/vault/handoff.js)
  */
 export function checkProposal({ meta, current, proposed, witnesses, waits }) {
-  const problems = validateProcedure(proposed);
-  check(!problems.length, 'bad_procedure', 'The proposed procedure is not valid', { problems });
+  checkProcedureFor(meta, proposed);
+  if (proposed.liveness) check(meta.custodians[proposed.liveness.person].role !== 'observer', 'not_custodian', `${proposed.liveness.person} has not joined this secret as an approver`);
   check(digestOf(proposed) !== digestOf(current), 'no_change', 'The proposal is the procedure as it stands');
-  const named = leaves(effectiveTree(proposed)).filter((l) => l.holder.startsWith('person:')).map((l) => l.holder.slice(7));
-  for (const p of [...named, ...(proposed.liveness ? [proposed.liveness.person] : [])]) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 'not_custodian', `${p} has not joined this secret as an approver`);
-  if (proposed.place?.strength === 'witnessed') check(meta.anchors?.[proposed.place.anchor], 'unknown_anchor', `Pair the anchor ${proposed.place.anchor} first`);
   if (proposed.time) check(witnesses.includes(proposed.time.witness), 'unknown_witness', `This vault does not work with a time witness called ${proposed.time.witness}`);
   const rules = changeRules(current, proposed, waits);
   if (rules.removed_people.length && !waits) {
     // The new version is dealt from the current one, so the holders who remain must be able to open it.
     const tree = effectiveTree(current);
-    const remaining = leaves(tree).filter((l) => !rules.removed_people.includes(l.holder.slice(7))).map((l) => l.path);
+    const remaining = leaves(tree).filter((l) => !rules.removed_people.includes(approverId(l.holder))).map((l) => l.path);
     check(coefficients(tree, remaining), 'would_lose_secret', `Without ${rules.removed_people.join(', ')} the current version cannot be opened, so the change could never be applied. Use the break-glass procedure instead.`);
   }
   const { class: kind, wait_seconds, removed_people, strengthens, weakens } = rules;
@@ -100,7 +99,7 @@ export function reshareVersion({ secret, version, next, procedure, contributions
   const own = version.shares.find((s) => s.holder === 'vault');
   const mine = contribute({ secret, version: next, from: own.path, share: openShare(keyFor(vault, own), own, { secret, version: version.version, order: ORDER }), procedure, keys, group });
   const tree = effectiveTree(procedure);
-  const expected = leaves(tree).flatMap((leaf) => receiversOf(leaf, keys).map((k) => `${leaf.path} ${leaf.holder} ${leaf.key} ${k.key_id}`)).sort().join('|');
+  const expected = expectedShares(procedure, keys).sort().join('|');
   for (const c of contributions) check(c.shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`).sort().join('|') === expected, 'conflicting_contribution', `The contribution from ${c.from} is not wrapped to the keys the new procedure needs; it must be sent again`);
   const combined = combine({ before: version.procedure, contributions: [mine, ...contributions], group });
   check(combined, 'shares_missing', 'Not enough holders have contributed yet');

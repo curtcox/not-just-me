@@ -6,7 +6,7 @@
  */
 import { hexToBytes } from '@noble/hashes/utils.js';
 import {
-  effectiveTree, validateProcedure, leaves, unwrapShare, receiversOf, GROUPS,
+  approverHolders, effectiveTree, validateProcedure, leaves, unwrapShare, receiversOf, GROUPS,
   commitmentsFromJson, verifyDealing, verifyShare,
 } from '../../packages/core/index.js';
 import { groupOf } from './util.js';
@@ -21,14 +21,20 @@ const MAX_COMMITMENTS_CHARS = 64 * 1024;
  * paired anchors.
  * @param {any} meta
  * @param {any} procedure
- * @param {(procedure: any) => string[]} people
  */
-export function checkProcedureFor(meta, procedure, people) {
-  const problems = validateProcedure(procedure);
+export function checkProcedureFor(meta, procedure) {
+  const problems = validateProcedure(procedure, { allowAgents: true });
   check(!problems.length, 'bad_procedure', 'The procedure is not valid', { problems });
   if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
-  if (procedure.liveness) check(meta.custodians[procedure.liveness.person]?.account, 'not_custodian', `${procedure.liveness.person} has not joined this secret`);
-  for (const p of people(procedure)) check(meta.custodians[p]?.account && meta.custodians[p].role !== 'observer', 'not_custodian', `${p} has not joined this secret as an approver`);
+  if (procedure.liveness) {
+    const watcher = meta.custodians[procedure.liveness.person];
+    check(watcher?.account && watcher.role !== 'agent', 'not_custodian', `${procedure.liveness.person} has not joined this secret as a person`);
+  }
+  for (const [id, holder] of approverHolders(procedure)) {
+    const entry = meta.custodians[id];
+    const allowed = holder.startsWith('agent:') ? entry?.role === 'agent' && entry.confirmed : entry?.role !== 'agent' && entry?.role !== 'observer';
+    check(entry?.account && allowed, 'not_custodian', `${id} has not joined this secret in the named role`);
+  }
 }
 
 /**
@@ -36,21 +42,28 @@ export function checkProcedureFor(meta, procedure, people) {
  * @param {any} procedure
  * @param {any} keys as for receiversOf
  */
-export const expectedShares = (procedure, keys) => leaves(effectiveTree(procedure)).flatMap((leaf) => receiversOf(leaf, keys).map((k) => `${leaf.path} ${leaf.holder} ${leaf.key} ${k.key_id}`));
+export function expectedShares(procedure, keys) {
+  const recipients = leaves(effectiveTree(procedure)).map((leaf) => ({ leaf, receivers: receiversOf(leaf, keys) }));
+  for (const { leaf, receivers } of recipients.filter(({ leaf }) => leaf.holder.startsWith('agent:'))) {
+    check(receivers.length === 1, 'bad_key', `No confirmed receiving key for ${leaf.holder}`);
+    const reused = recipients.some((other) => other.leaf.holder !== leaf.holder && other.receivers.some((key) => key.public_key === receivers[0].public_key));
+    check(!reused, 'bad_key', `The receiving key for ${leaf.holder} already belongs to another holder`);
+  }
+  return recipients.flatMap(({ leaf, receivers }) => receivers.map((k) => `${leaf.path} ${leaf.holder} ${leaf.key} ${k.key_id}`));
+}
 
 /**
  * Checks a dealing and returns the shares to store.
- * @param {{rotation?: boolean, meta: any, version: number, dealing: {procedure: any, ciphertext: any, shares: any[], commitments: any, fingerprint: string}, keys: {vault: {key_id: string, public_key: string, secretKey: Uint8Array}, people: Record<string, any[]>, witnesses: Record<string, any>, anchors: Record<string, any>}, previous: any, people: (procedure: any) => string[]}} input
+ * @param {{rotation?: boolean, meta: any, version: number, dealing: {procedure: any, ciphertext: any, shares: any[], commitments: any, fingerprint: string}, keys: {vault: {key_id: string, public_key: string, secretKey: Uint8Array}, people: Record<string, any[]>, witnesses: Record<string, any>, anchors: Record<string, any>}, previous: any}} input
  *   keys: the receiving keys, with the vault's own secret key; previous: the version before, if any;
  *   rotation: a new value, so a new fingerprint (R1.6)
  */
-export function checkDealing({ meta, version, dealing: { procedure, ciphertext, shares, commitments, fingerprint }, keys, previous, people, rotation = false }) {
-  checkProcedureFor(meta, procedure, people);
+export function checkDealing({ meta, version, dealing: { procedure, ciphertext, shares, commitments, fingerprint }, keys, previous, rotation = false }) {
+  checkProcedureFor(meta, procedure);
   check(ciphertext && /^[0-9a-f]{24}$/.test(ciphertext.iv) && HEX.test(ciphertext.ct) && ciphertext.ct.length <= MAX_VALUE_HEX, 'bad_ciphertext', 'ciphertext must be {iv, ct} in hex, at most 8 KiB');
   check(Array.isArray(shares), 'bad_shares', 'shares must be a list');
   const tree = effectiveTree(procedure);
-  const expected = [];
-  for (const leaf of leaves(tree)) for (const r of receiversOf(leaf, keys)) expected.push(`${leaf.path} ${leaf.holder} ${leaf.key} ${r.key_id}`);
+  const expected = expectedShares(procedure, keys);
   const given = shares.map((s) => `${s.path} ${s.holder} ${s.key} ${s.key_id}`);
   check(expected.length === given.length && expected.every((e) => given.includes(e)), 'bad_shares', 'shares must hold one wrapped share for each receiving key of each leaf', { expected });
   check(shares.every((s) => typeof s.wrapped === 'string' && HEX.test(s.wrapped) && s.wrapped.length < 512), 'bad_shares', 'wrapped shares must be hex');

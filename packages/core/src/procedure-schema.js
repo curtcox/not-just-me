@@ -3,6 +3,7 @@ import { YEAR_SECONDS } from './durations.js';
 import { MAX_CELLS, MAX_RADIUS_M, MIN_RADIUS_M, isWeakPlace } from './place.js';
 
 export const FORMAT = 'notjustme-procedure/1';
+export const AGENT_FORMAT = 'notjustme-procedure/2';
 export const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const MAX_CHILDREN = 16;
 export const MAX_DEPTH = 8;
@@ -27,25 +28,25 @@ function validZone(tz) {
 }
 
 /**
- * Checks a node of `require` (or of a person's `factors`). `leafKind` is 'person' or 'authenticator'.
+ * Checks a node of `require` or of a person's `factors`.
  * @param {any} node
  * @param {string} path
  * @param {number} depth
- * @param {'person'|'authenticator'} leafKind
+ * @param {string[]} leafKinds
  * @param {Problem[]} problems
  */
-function checkNode(node, path, depth, leafKind, problems) {
+function checkNode(node, path, depth, leafKinds, problems) {
   const fail = (code, message, at = path) => problems.push({ path: at, code, message });
   if (depth > MAX_DEPTH) return fail('too_deep', `nesting is deeper than ${MAX_DEPTH}`);
   if (!isObject(node)) return fail('invalid_node', 'a node must be an object');
   const keys = Object.keys(node);
-  const kind = ['all', 'any', 'threshold', leafKind].find((k) => k in node);
-  if (!kind) return fail('invalid_node', `a node must be all, any, threshold or ${leafKind}`);
-  const allowed = { all: ['all'], any: ['any'], threshold: ['threshold', 'of'], person: ['person', 'factors'], authenticator: ['authenticator'] }[kind];
+  const kind = ['all', 'any', 'threshold', ...leafKinds].find((k) => k in node);
+  if (!kind) return fail('invalid_node', `a node must be all, any, threshold or ${leafKinds.join(' or ')}`);
+  const allowed = { all: ['all'], any: ['any'], threshold: ['threshold', 'of'], person: ['person', 'factors'], agent: ['agent'], authenticator: ['authenticator'] }[kind];
   for (const key of keys) if (!allowed.includes(key)) fail('unknown_member', `${key} is not allowed in a ${kind} node`, `${path}.${key}`);
-  if (kind === leafKind) {
+  if (leafKinds.includes(kind)) {
     if (!ID.test(node[kind] ?? '')) fail('invalid_id', `${kind} must be an id`, `${path}.${kind}`);
-    if (kind === 'person' && node.factors !== undefined) checkNode(node.factors, `${path}.factors`, depth + 1, 'authenticator', problems);
+    if (kind === 'person' && node.factors !== undefined) checkNode(node.factors, `${path}.factors`, depth + 1, ['authenticator'], problems);
     return;
   }
   const children = kind === 'threshold' ? node.of : node[kind];
@@ -54,7 +55,7 @@ function checkNode(node, path, depth, leafKind, problems) {
   if (kind === 'threshold' && !(Number.isInteger(node.threshold) && node.threshold >= 1 && node.threshold <= children.length)) {
     fail('invalid_threshold', `threshold must be an integer from 1 to ${children.length}`, `${path}.threshold`);
   }
-  children.forEach((child, i) => checkNode(child, `${listPath}[${i}]`, depth + 1, leafKind, problems));
+  children.forEach((child, i) => checkNode(child, `${listPath}[${i}]`, depth + 1, leafKinds, problems));
 }
 
 function checkTime(time, problems) {
@@ -169,7 +170,9 @@ const livenessShape = `{ person: id, after_days: ${rangeText(DAY_RANGE)} }`;
 export const PROCEDURE_SCHEMA = Object.freeze({
   format: {
     required: true,
-    check: invalidUnless('format', 'invalid_format', `format must be ${FORMAT}`, (value) => value === FORMAT),
+    check: (value, problems, agents) => {
+      if (value !== FORMAT && !(agents && value === AGENT_FORMAT)) problems.push({ path: 'format', code: 'invalid_format', message: `format must be ${FORMAT}` });
+    },
   },
   id: {
     required: true,
@@ -181,7 +184,7 @@ export const PROCEDURE_SCHEMA = Object.freeze({
   },
   require: {
     required: true,
-    check: (value, problems) => checkNode(value, 'require', 1, 'person', problems),
+    check: (value, problems, agents) => checkNode(value, 'require', 1, agents ? ['person', 'agent'] : ['person'], problems),
   },
   time: { members: TIME, check: checkTime },
   place: { members: PLACE, check: checkPlace },

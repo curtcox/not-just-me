@@ -10,6 +10,7 @@ import { evidenceForWitness, versionEvidence } from './witnessing.js';
 import { groupOf, people } from './util.js';
 import { checkFinalLoss, receivingKeys } from './bindings.js';
 import { placeAfter } from './places.js';
+import { holderOf } from './visibility.js';
 
 const REKEY_WINDOW_MS = HOUR_MS;
 /** How long records are kept after a secret is destroyed (P8). */
@@ -54,9 +55,9 @@ export async function reshare(record, account, digest, peopleKeys, body = {}, au
   check(r.request.procedure_version === meta.version, 'stale', 'The secret has changed since this proposal');
   const { procedure } = r.proposal;
   const anchor = version.procedure.place?.anchor;
-  const counts = [...approved, me].map((p) => `person:${p}`).concat(anchor ? [`place:${anchor}`] : []);
+  const counts = [...approved, me].map((p) => holderOf(meta, p)).concat(anchor ? [`place:${anchor}`] : []);
   const contributions = (await record.store.contributions(digest)).filter((c) => counts.includes(c.holder)).map((c) => c.contribution);
-  const receiving = receivingKeys(peopleKeys, version, record.context.now(), meta.key_announced);
+  const receiving = receivingKeys(peopleKeys, version, record.context.now(), meta.key_announced, meta.custodians);
   checkFinalLoss(meta, procedure, receiving);
   const witness = procedure.time?.witness;
   const keys = { vault: record.context.vault, people: receiving, witnesses: witness ? { [witness]: await record.context.witness.keys(witness) } : {}, anchors: await record.anchorKeys(meta.owner) };

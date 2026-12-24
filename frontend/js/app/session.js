@@ -170,7 +170,7 @@ export async function signVersion({ secret, version, procedure, fingerprint, per
   const { digestOf, versionDocument } = await import('/lib/packages/core/witness-protocol.js');
   const cfg = await getConfig();
   const d = await getDevice();
-  const named = custodians || (await api('GET', `/secrets/${secret}/keys`)).custodians;
-  const doc = versionDocument({ secret, version, procedure, custodians: named, fingerprint });
+  const named = custodians ? { custodians } : await api('GET', `/secrets/${secret}/keys`);
+  const doc = versionDocument({ secret, version, procedure, custodians: named.custodians, agents: named.agents, fingerprint });
   return d.sign({ typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / SECOND_MS), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person });
 }
