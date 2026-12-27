@@ -343,7 +343,7 @@ export class SecretRecord {
   markDuress(meta, r, me) { return markDuress(this, meta, r, me); }
 
   // Requests.
-  open(account, device, input) { return open(this, account, device, input); }
+  open(account, device, input, attribution) { return open(this, account, device, input, attribution); }
   loadRequest(digest) { return loadRequest(this, digest); }
   stateOf(meta, r) { return stateOf(this, meta, r); }
   listRequests(account) { return listRequests(this, account); }

@@ -221,6 +221,20 @@ async function reveal(secret, view, out, me) {
   );
 }
 
+/** The request details people see before deciding how to answer. */
+function requestContext(view, label, requester) {
+  const when = new Date(view.request.opened_at * SECOND_MS).toLocaleString();
+  const kind = { drill: 'Drill: nothing is revealed', change: 'Change what it takes', rotate: 'Replace the value', destroy: 'Destroy it for good', decrypt: 'Open a document', sign: 'Sign a message' }[view.request.kind] || 'Reveal';
+  return h('dl.context', null,
+    h('dt', null, 'Secret'), h('dd', null, label),
+    h('dt', null, 'Asked by'), h('dd', null, requester),
+    view.requested_by ? [h('dt', null, 'Requesting app origin'), h('dd.request-origin', null, h('code', null, view.requested_by))] : null,
+    h('dt', null, 'For'), h('dd', null, view.request.purpose),
+    h('dt', null, 'When'), h('dd', null, when),
+    h('dt', null, 'Kind'), h('dd', null, kind),
+    view.witness ? [h('dt', null, 'Time kept by'), h('dd', null, `${view.witness.id}, an independent witness`)] : null);
+}
+
 /** @param {string} secret @param {string} digest @param {any} me */
 export async function requestView(secret, digest, me) {
   clearTimeout(timer);
@@ -232,16 +246,9 @@ export async function requestView(secret, digest, me) {
   const answered = view.answers.filter((a) => a.typ === 'notjustme-answer/1').map((a) => a.person);
   const out = h('div#result');
   const pinInput = h('input#pin', { type: 'password', inputmode: 'numeric', autocomplete: 'off', pattern: '[0-9]{4,8}', maxlength: 8 });
-  const when = new Date(view.request.opened_at * SECOND_MS).toLocaleString();
   show(
     h('h1', { tabindex: -1 }, mine ? (change ? 'Your proposed change' : 'Your request') : change ? `${names[view.request.requester]} proposes a change to ${info.label}` : `${names[view.request.requester]} asks to use ${info.label}`),
-    h('dl.context', null,
-      h('dt', null, 'Secret'), h('dd', null, info.label),
-      h('dt', null, 'Asked by'), h('dd', null, names[view.request.requester]),
-      h('dt', null, 'For'), h('dd', null, view.request.purpose),
-      h('dt', null, 'When'), h('dd', null, when),
-      h('dt', null, 'Kind'), h('dd', null, { drill: 'Drill: nothing is revealed', change: 'Change what it takes', rotate: 'Replace the value', destroy: 'Destroy it for good', decrypt: 'Open a document', sign: 'Sign a message' }[view.request.kind] || 'Reveal'),
-      view.witness ? [h('dt', null, 'Time kept by'), h('dd', null, `${view.witness.id}, an independent witness`)] : null),
+    requestContext(view, info.label, names[view.request.requester]),
     h('p.matching', null, mine ? 'Read this number to the people approving: ' : `Check that ${names[view.request.requester]} sees the same number: `, h('strong#matching', null, view.matching_number)),
     change && view.proposal ? proposalBlock(view.proposal, names) : null,
     keyRequestBlock(secret, view, me, names, out),

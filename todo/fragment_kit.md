@@ -2,7 +2,7 @@
 
 Requested 2026-12-06 by the Fragment Kit (`Tools-for-pages-with-state-in-URL-fragments`:
 `todo/p2pmfa_notjustme_plan.md`, asks V-1…V-5; contract draft in its `docs/contracts.md`,
-"Services, Slice C"). **K1 and K3 are built (2026-12-06), not deployed; see TASKS.md.** K2 waits on DBA (FK5), K4 on DBA B20 FK3, K5 on an owner decision. The kit's owner accepted its decisions N1–N5 on
+"Services, Slice C"). **K1–K3 are implemented. See TASKS.md for deployment status.** K4 remains open after DBA delivered FK3. The owner cancelled K5. The kit's owner accepted its decisions N1–N5 on
 2026-12-06. These requests fit D1–D4 and change none of them; anything that would is called
 out. Written to be picked up cold.
 
@@ -76,11 +76,10 @@ into another origin fit D2/T-items, and with what extra warnings?
   at DBA consent. **Closed on the kit side (2026-12-06):** the kit now requires each app to list its secrets
   and always asks for `secret:<id>` resources. Any other DBA client that asks for `notjustme:request` without
   resources is still treated as the person's own device.
-- K2: DBA puts no app origin in a plain-grants credential (`requested_by` stays on the enrollment record),
-  and the device name is self-asserted. Asked of DBA as B20 FK5: carry `requested_by` as a signed claim.
+- K2: the vault reads the signed `requested_by` origin from the verified opening credential (DBA B20 FK5).
+  It records the origin in the request view and `request.opened` audit event. The approver screen shows it
+  as text beside the requester and purpose.
 
 ## Order
 
-K1 and K3 first (small; needed for anything), then K2, then K4 (needs DBA B20 FK3), then K5
-(needs an owner decision here). All after F4/F5, since nothing works until the audience is
-registered and staging is deployed.
+K4 follows K1–K3. Live acceptance waits for F4/F5, which deploy the vault and register its DBA audience.

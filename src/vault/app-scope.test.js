@@ -5,7 +5,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { fakeDba } from '../../test-utils/fake-dba.js';
 import { vaultClient } from '../../test-utils/vault-client.js';
 import { localWitness } from '../../test-utils/witness.js';
-import { generateKeyPair } from '../../packages/core/index.js';
+import { generateKeyPair, requestDigest } from '../../packages/core/index.js';
 import { verifierFor } from '../auth.js';
 import { CORS_HEADERS, handle } from '../router.js';
 import { MemoryStorage } from './memory-storage.js';
@@ -35,9 +35,9 @@ async function world() {
   const b = await client.createSecret(me, { wife, brother }, { procedure, value: '1234', label: 'Other' });
   const app = async (options) => {
     const device = await dba.device('acct_me', options);
-    return (method, path, body) => client.call(device, method, path, body === undefined ? {} : { body });
+    return (method, path, body, headers) => client.call(device, method, path, { body, headers });
   };
-  return { a: a.id, b: b.id, me, app };
+  return { a: a.id, b: b.id, wife, app };
 }
 const drill = (kind = 'drill') => ({ kind, purpose: 'Quarterly drill', ephemeral_key: bytesToHex(generateKeyPair().publicKey) });
 
@@ -69,6 +69,39 @@ describe('app credentials scoped to secrets (K3)', () => {
     expect((await pattern('POST', `/api/v1/secrets/${w.b}/requests`, drill())).status).toBe(200);
     expect((await pattern('GET', '/api/v1/me')).body.code).toBe('resource_not_granted');
   });
+});
+
+describe('verified app origin (K2)', () => {
+  it('shows the opening credential origin to another custodian and records it in the audit chain', async () => {
+    const w = await world();
+    const requestedBy = 'https://pages.hashbin.page';
+    const call = await w.app({ actions: ['notjustme:request'], resources: [`secret:${w.a}`], requestedBy });
+    const secret = `/api/v1/secrets/${w.a}`;
+    const opened = await call('POST', `${secret}/requests`, { ...drill(), requested_by: 'https://body.example' }, { Origin: 'https://header.example' });
+    expect(opened).toMatchObject({ status: 200, body: { requested_by: requestedBy } });
+    const { digest } = opened.body;
+    const view = await w.wife.call('GET', `${secret}/requests/${digest}`);
+    expect(view).toMatchObject({ status: 200, body: { requested_by: requestedBy, me: 'wife' } });
+    expect(view.body.request).not.toHaveProperty('requested_by');
+    expect(requestDigest(view.body.request)).toBe(digest);
+    const audit = await w.wife.call('GET', `${secret}/audit`);
+    expect(audit.body.entries).toContainEqual(expect.objectContaining({ kind: 'request.opened', body: expect.objectContaining({ digest, requester: 'me', purpose: 'Quarterly drill', requested_by: requestedBy }) }));
+  });
+
+  it.each([undefined, 'https://pages.hashbin.page/path', 'http://pages.hashbin.page', 'null'])(
+    'omits attribution without a valid signed origin (%s)', async (requestedBy) => {
+      const w = await world();
+      const call = await w.app({ actions: ['notjustme:request'], resources: [`secret:${w.a}`], requestedBy });
+      const secret = `/api/v1/secrets/${w.a}`;
+      const opened = await call('POST', `${secret}/requests`, { ...drill(), requested_by: 'https://body.example' }, { Origin: 'https://header.example' });
+      expect(opened.status).toBe(200);
+      const view = await w.wife.call('GET', `${secret}/requests/${opened.body.digest}`);
+      expect(view.status).toBe(200);
+      expect(view.body).not.toHaveProperty('requested_by');
+      const audit = await w.wife.call('GET', `${secret}/audit`);
+      expect(audit.body.entries.find((entry) => entry.kind === 'request.opened').body).not.toHaveProperty('requested_by');
+    },
+  );
 });
 
 describe('CORS preflight (K1)', () => {

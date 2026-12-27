@@ -3,7 +3,7 @@
     "frontend/js/app/anchor-view.js | complexity | const tick = async () =>": 23,
     "frontend/js/app/anchor-view.js | max-statements | const tick = async () =>": 52,
     "frontend/js/app/main.js | complexity | Async function 'showRoute'": 21,
-    "frontend/js/app/request-view.js | complexity | Async function 'requestView'": 54,
+    "frontend/js/app/request-view.js | complexity | Async function 'requestView'": 52,
     "packages/core/src/evaluate.js | complexity | Function 'evaluateRequest'": 43,
     "packages/core/src/evaluate.js | max-statements | Function 'evaluateRequest'": 58,
     "packages/core/src/procedure-schema.js | complexity | Function 'checkTime'": 25,

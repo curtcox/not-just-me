@@ -74,6 +74,29 @@ test('three people create, approve and reveal a secret', async ({ browser }) => 
   for (const p of [me, wife, brother]) await p.context.close();
 });
 
+test('an approver sees the verified requesting app origin on a drill (K2)', async ({ browser }) => {
+  const origin = `https://${'a'.repeat(60)}.${'b'.repeat(60)}.example`;
+  const me = await person(browser, 'acct_k2me', 'Ann', {}, { requestedBy: origin });
+  const wife = await person(browser, 'acct_k2wife', 'Beth', { viewport: { width: 390, height: 844 } });
+  await createAndInvite(me, 'Spare key', [['wife', wife, 'Beth']]);
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel(/The secret/).fill('0123');
+  await me.page.getByRole('button', { name: 'Lock it' }).click();
+  await me.page.getByLabel(/Drill only/).check();
+  await me.page.getByLabel(/What for/).fill('Quarterly drill');
+  await me.page.getByRole('button', { name: 'Ask' }).click();
+  await expect(me.page.locator('#matching')).toBeVisible();
+  await wife.page.evaluate((hash) => { location.hash = hash; }, new URL(me.page.url()).hash);
+  const context = wife.page.locator('dl.context');
+  await expect(context.locator('code')).toHaveText(origin);
+  await expect(context).toContainText('Requesting app origin');
+  await expect(context).toContainText('Quarterly drill');
+  await expect(context.getByRole('link')).toHaveCount(0);
+  expect(await context.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await context.evaluate((element) => element.clientWidth));
+  await expect(wife.page.getByRole('button', { name: 'Approve' })).toBeVisible();
+  for (const person of [me, wife]) await person.context.close();
+});
+
 test('a secret kept by the time witness, with a wait anyone can stop (W1)', async ({ browser }) => {
   test.setTimeout(90000);
   const me = await person(browser, 'acct_tme', 'Dana');

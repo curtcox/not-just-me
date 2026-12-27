@@ -25,8 +25,9 @@ export const MAX_OPEN_REQUESTS = 2;
  * @param {string} account
  * @param {string} device the requesting DBA device
  * @param {{kind: string, purpose: string, ephemeral_key: string, proposal?: any}} input proposal: the procedure a change proposes
+ * @param {{requested_by?: string}} [attribution] the origin from the verified opening credential (K2)
  */
-export async function open(record, account, device, input) {
+export async function open(record, account, device, input, attribution) {
   const { kind, purpose, ephemeral_key, proposal } = input;
   const meta = await record.meta();
   const me = actorOf(record, meta, account);
@@ -72,8 +73,9 @@ export async function open(record, account, device, input) {
     request = applyReceipt(request, receipt, time.witness, (await record.context.witness.keys(time.witness)).sign_key);
   }
   const digest = requestDigest(request);
-  await record.store.saveRequest(digest, { request, digest, receipt, proposal: proposed, statements: [], releases: {}, released_at: null, cancelled_at: null });
-  await record.log(meta, 'request.opened', { digest, requester: me, kind, purpose: request.purpose, version: meta.version, ...(proposed ? { proposal: request.proposal, class: proposed.class, wait_seconds: proposed.wait_seconds, removed: proposed.removed_people } : {}) });
+  // Vault attribution stays beside the protocol request and is recorded in its audit entry.
+  await record.store.saveRequest(digest, { ...attribution, request, digest, receipt, proposal: proposed, statements: [], releases: {}, released_at: null, cancelled_at: null });
+  await record.log(meta, 'request.opened', { ...attribution, digest, requester: me, kind, purpose: request.purpose, version: meta.version, ...(proposed ? { proposal: request.proposal, class: proposed.class, wait_seconds: proposed.wait_seconds, removed: proposed.removed_people } : {}) });
   await record.store.saveMeta(meta);
   return record.requestView(account, digest);
 }
@@ -122,6 +124,7 @@ export async function requestView(record, account, digest, auth) {
   const own = visibleHolder(meta, me, auth);
   return {
     request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
+    ...(r.requested_by ? { requested_by: r.requested_by } : {}),
     failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
     answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, via: s.payload.via || 'typed', jti: s.payload.jti } : {}) })),
     released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),

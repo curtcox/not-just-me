@@ -158,8 +158,9 @@ Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). K1 an
 - [x] DBA ships Fragment Kit Slice C's `webhook` gates (DBA B20, FK3) ^dba-b20 who:dba #external done:2026-12-27
   DBA B20 records the FK3 webhook gate deployment on 2026-12-13. Verified against DBA main b792efa on 2026-12-27. FK4 manifest support remains separate and open.
 - [ ] DBA supports check-ins with no person present and a native sign-in path (spec/native.md §4) ^dba-native who:dba #external
-- [/] Approvers see the requesting app's origin (`requested_by`) ^K2 after:dba-fk5 who:claude
+- [x] Approvers see the requesting app's origin (`requested_by`) ^K2 after:dba-fk5 who:claude done:2026-12-27
   Use the `requested_by` origin on the DBA frame credential in the approver view. K3 continues to limit app credentials to drills.
+  The vault records the verified opening DBA credential’s requested_by origin in the request view and audit entry. Approvers see it as text, including on narrow screens. Tests cover spoofed body and header values, missing or malformed claims, and unchanged request digests. All 470 unit/integration tests, 11 Chromium app tests, lint and the protocol-vector check passed locally.
 - [ ] Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest ^K4 after:dba-b20
 
 ## Proof of person and place for other services

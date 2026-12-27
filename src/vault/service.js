@@ -243,12 +243,12 @@ export const VAULT_HANDLERS = {
 
   'request-list': async ({ auth, params, deps }) => ({ requests: await deps.secret(secretId(params)).listRequests(auth.account) }),
   'request-open': async ({ auth, params, body, deps, env, defer }) => {
-    // An app (secret-scoped credential) may open drills only: nothing is released to it, and approvers cannot
-    // yet see which app asks (task K2) or approve a reveal into another origin (K5).
+    // An app with a secret-scoped credential may open drills only. A drill releases no secret.
     check(!auth.scoped || body?.kind === 'drill', 'app_drill_only', 'An app may only ask for a drill');
     // Past what the year covers, the owner's balance pays for more use, or no new request opens (P15).
     check(await ensureUse(env, deps, secretId(params), auth.account, Date.now()), 'use_unpaid', 'This secret was used more than its year covers, and its owner\'s balance does not cover more. Open requests still work. New ones can be made once the owner adds to their balance, or once any custodian pays for more use.');
-    const view = await deps.secret(secretId(params)).open(auth.account, auth.device, body || {});
+    const attribution = auth.requestedBy ? { requested_by: auth.requestedBy } : {};
+    const view = await deps.secret(secretId(params)).open(auth.account, auth.device, body || {}, attribution);
     defer(notify(env, deps, params.id, view.digest, 'opened'));
     return view;
   },

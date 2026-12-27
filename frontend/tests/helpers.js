@@ -89,14 +89,14 @@ function fakeNativeShell({ platform, hardware }) {
  * belong to the test that names them, so two tests can use the same short name. `prepare` may change
  * the context before the app loads.
  */
-export async function person(browser, account, name, options = {}, { existing = false, native, prepare } = {}) {
+export async function person(browser, account, name, options = {}, { existing = false, native, prepare, requestedBy } = {}) {
   const context = await browser.newContext(options);
   await prepare?.(context);
   if (native) await context.addInitScript(fakeNativeShell, native);
   const page = await context.newPage();
   page.on('pageerror', (error) => console.error(`[${name}] ${error.message}`));
   await page.exposeFunction('njmDevEnroll', async (acct, jwk) => {
-    const response = await fetch(`${DBA}/test/enroll`, { method: 'POST', body: JSON.stringify({ account: acct, jwk }) });
+    const response = await fetch(`${DBA}/test/enroll`, { method: 'POST', body: JSON.stringify({ account: acct, jwk, requestedBy }) });
     return (await response.json()).credential;
   });
   await page.goto('/app/');

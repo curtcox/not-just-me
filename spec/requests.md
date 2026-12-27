@@ -49,6 +49,11 @@ its own share.
 a shorter one. Answers carry the request digest, so an approval cannot outlive its request (R3.7,
 R2.9).
 
+When the opening DBA device credential carries a valid signed `requested_by` origin, the vault
+records that origin on the request view and its `request.opened` audit entry. Approvers see it
+beside the requester and purpose. This metadata sits outside the protocol request and its digest.
+It grants no authority. Requests without that claim omit the field.
+
 ## 3. Answers
 
 - Each person's **latest** answer counts, ordered by `iat`. A withdrawal removes that person's answer.

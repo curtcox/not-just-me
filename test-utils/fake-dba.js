@@ -37,9 +37,9 @@ export async function fakeDba({ issuer = ISSUER, audience = 'notjustme.us', name
      * Signs a credential for a device key that already exists (a browser's, in end-to-end tests).
      * @param {string} account
      * @param {JsonWebKey} publicJwk
-     * @param {{actions?: string[], resources?: string[]}} [options] defaults to every notjustme action on every resource
+     * @param {{actions?: string[], resources?: string[], requestedBy?: string}} [options] defaults to every notjustme action on every resource
      */
-    async enrollKey(account, publicJwk, { actions = ['request', 'approve', 'manage'].map((a) => `${namespace}:${a}`), resources } = {}) {
+    async enrollKey(account, publicJwk, { actions = ['request', 'approve', 'manage'].map((a) => `${namespace}:${a}`), resources, requestedBy } = {}) {
       const idx = next++;
       const id = `dev_${account.replace(/[^A-Za-z0-9]/g, '')}${String(idx).padStart(8, '0')}`;
       const t = now();
@@ -47,13 +47,14 @@ export async function fakeDba({ issuer = ISSUER, audience = 'notjustme.us', name
         iss: issuer, sub: id, acct: account, aud: [audience], cid: `crd_${String(idx).padStart(10, '0')}`, jti: `crd_${idx}.1`,
         iat: t, nbf: t, exp: t + DAY_SECONDS, cnf: { jkt: await jwkThumbprint(publicJwk) }, grants: [{ actions, ...(resources ? { resources } : {}) }],
         status: { status_list: { idx, uri: LIST } }, ver: 1,
+        ...(requestedBy !== undefined ? { requested_by: requestedBy } : {}),
       }, signer);
       return { id, idx, credential };
     },
     /**
      * Enrols a new device for an account and returns what the browser SDK would hold.
      * @param {string} account
-     * @param {{actions?: string[], resources?: string[]}} [options]
+     * @param {{actions?: string[], resources?: string[], requestedBy?: string}} [options]
      */
     async device(account, options) {
       const devicePair = await generateKeyPair(false);

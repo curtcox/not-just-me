@@ -29,7 +29,7 @@ export async function startFakeDba({ port = 8791, audience = 'localhost', namesp
         let text = '';
         for await (const chunk of req) text += chunk;
         const body = JSON.parse(text || '{}');
-        if (req.url === '/test/enroll') return send(200, await dba.enrollKey(String(body.account), body.jwk));
+        if (req.url === '/test/enroll') return send(200, await dba.enrollKey(String(body.account), body.jwk, { requestedBy: body.requestedBy }));
         if (req.url === '/test/revoke') return send(200, { ok: true, revoked: dba.revoke(Number(body.idx)) ?? body.idx });
         return send(404, { error: 'not found' });
       }

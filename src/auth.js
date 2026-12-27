@@ -60,6 +60,14 @@ export function verifierFor(env, options = {}) {
   return verifiers.get(key);
 }
 
+/** The DBA frame signs an exact HTTPS or loopback HTTP origin as `requested_by`. */
+function requestingOrigin(value) {
+  if (typeof value !== 'string' || value.length > 300 || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  const web = url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
+  return web && url.origin === value ? value : null;
+}
+
 /**
  * Authenticates a request and checks its access level.
  * @param {Request} request
@@ -68,7 +76,7 @@ export function verifierFor(env, options = {}) {
  * @param {ReturnType<typeof createVerifier>} verifier
  * @param {{secret?: string, app?: boolean}} [scope] the route's secret id, when it names one; `app` when a
  *   secret-scoped (app) credential may use the route at all
- * @returns {Promise<{ok: true, account: string, device: string, proof: any, credential: string, statement: string | null} | {ok: false, status: number, code: string, message?: string}>}
+ * @returns {Promise<{ok: true, account: string, device: string, requestedBy: string | null, proof: any, credential: string, statement: string | null} | {ok: false, status: number, code: string, message?: string}>}
  */
 export async function authorize(request, env, access, verifier, { secret, app = false } = {}) {
   const auth = await verifier.authenticateRequest(request);
@@ -91,7 +99,7 @@ export async function authorize(request, env, access, verifier, { secret, app = 
       return { ok: false, status: decision.status || fallback.status, code: decision.code || fallback.code, message: `This device may not ${access}`, reasons: decision.reasons };
     }
   }
-  return { ok: true, scoped: Boolean(scoped), account: auth.payload.acct, device: auth.payload.sub, deviceKey: auth.payload.cnf?.jkt, proof: auth.proof, credential: auth.credential, statement: request.headers.get(STATEMENT_HEADER) };
+  return { ok: true, scoped: Boolean(scoped), account: auth.payload.acct, device: auth.payload.sub, deviceKey: auth.payload.cnf?.jkt, requestedBy: requestingOrigin(auth.payload.requested_by), proof: auth.proof, credential: auth.credential, statement: request.headers.get(STATEMENT_HEADER) };
 }
 
 /** The header a device statement travels in, beside the call's own credential and DPoP proof. */
