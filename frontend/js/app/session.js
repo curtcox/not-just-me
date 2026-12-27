@@ -162,15 +162,15 @@ export async function commitVersion(path, { secret, version, procedure, value, p
 
 /**
  * Signs a version document on this device (spec/witness.md §1): what a time witness holds.
- * @param {{secret: string, version: number, procedure: any, fingerprint: string, person: string, custodians?: Record<string, string>}} input
+ * @param {{secret: string, version: number, procedure: any, fingerprint?: string, gate?: string, person: string, custodians?: Record<string, string>}} input
  *   custodians: person id -> account, read from the secret's keys when not given
  * @returns {Promise<{payload: any, jws: string}>}
  */
-export async function signVersion({ secret, version, procedure, fingerprint, person, custodians }) {
+export async function signVersion({ secret, version, procedure, fingerprint, gate, person, custodians }) {
   const { digestOf, versionDocument } = await import('/lib/packages/core/witness-protocol.js');
   const cfg = await getConfig();
   const d = await getDevice();
   const named = custodians ? { custodians } : await api('GET', `/secrets/${secret}/keys`);
-  const doc = versionDocument({ secret, version, procedure, custodians: named.custodians, agents: named.agents, fingerprint });
+  const doc = versionDocument({ secret, version, procedure, custodians: named.custodians, agents: named.agents, fingerprint, gate });
   return d.sign({ typ: 'notjustme-version/1', aud: cfg.audience, request: digestOf(doc), iat: Math.floor(Date.now() / SECOND_MS), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, person });
 }

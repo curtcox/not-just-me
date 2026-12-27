@@ -9,6 +9,7 @@ import {
   releaseKey, requestDigest, validateRequest, requestState, changeRules, digestOf,
   receiptPayload, witnessReleasePayload, witnessSign,
 } from '../../packages/core/index.js';
+import { GATE_ID, GATE_REQUEST } from '../../packages/core/index.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { check } from '../../src/vault/errors.js';
 import { verifyEvidence } from '../../src/evidence.js';
@@ -65,6 +66,7 @@ export class WitnessRecord {
   async acceptVersion({ doc, evidence }) {
     check(doc?.secret === this.secret, 'wrong_secret', 'The version is for another secret');
     check(doc?.format === 'notjustme-version/1' && Number.isSafeInteger(doc.version) && doc.version >= 1, 'bad_version', 'Not a version document');
+    check(doc.gate === undefined || (typeof doc.gate === 'string' && GATE_ID.test(doc.gate) && !doc.fingerprint), 'bad_version', 'A procedure-only version must name its gate and carry no value fingerprint');
     check(hasBoundAgents(doc.procedure, doc), 'bad_procedure', 'The procedure is invalid or an agent is missing its confirmed device');
     check(doc.procedure.time?.witness === this.context.keys.id, 'not_mine', 'The procedure does not name this witness');
     check(!(await this.storage.get(`v:${pad(doc.version)}`)), 'exists', 'That version is already accepted');
@@ -77,6 +79,7 @@ export class WitnessRecord {
     check(!previous?.doc.fingerprint || previous.doc.fingerprint === doc.fingerprint, 'fingerprint_changed', 'A new version keeps the value, so it keeps its fingerprint');
     // A procedure change must be one this witness released a change request for (spec/witness.md §4).
     // A witness new to the secret (a time condition just added, a strengthening) has nothing to compare.
+    check(!previous || previous.doc.gate === doc.gate, 'changed', 'A version keeps its gate binding');
     if (previous && !sameDoc(previous.doc, doc)) {
       const approved = await this.storage.get(`change:${pad(doc.version - 1)}`);
       check(approved === digestOf(doc.procedure), 'changed', 'This witness did not release a change to that procedure');
@@ -98,6 +101,7 @@ export class WitnessRecord {
     check(request.secret === this.secret, 'wrong_secret', 'The request is for another secret');
     check(!validateRequest(request).length, 'bad_request', 'The request is not valid');
     const { doc } = await this.version(request.procedure_version);
+    check(doc.gate ? [GATE_REQUEST, 'change'].includes(request.kind) : request.kind !== GATE_REQUEST, 'bad_request', 'The request kind must match the version');
     check(!doc.agents?.[request.requester], 'bad_request', 'An agent cannot open a request');
     if (request.kind === 'change') check(proposal && hasBoundAgents(proposal, doc) && digestOf(proposal) === request.proposal, 'bad_proposal', 'Send the valid procedure the change proposes');
     const digest = requestDigest(request);
@@ -195,12 +199,14 @@ export class WitnessRecord {
     check(r, 'unknown_request', 'This witness has no receipt for that request');
     // Releasing again returns the same answer: it opens only with the requester's ephemeral key.
     if (r.released) return r.released;
-    // A change is re-shared (spec/sharing.md §6): nobody sees the value, so nothing is released.
-    check(r.request.kind !== 'change', 'reshare_instead', 'A change is applied by re-sharing; ask this witness to contribute');
+    // A value's change is re-shared. A procedure-only change needs a signed decision instead.
+    const change = r.request.kind === 'change';
+    const procedureOnly = Boolean((await this.version(r.request.procedure_version)).doc.gate);
+    check(!change || procedureOnly, 'reshare_instead', 'A change is applied by re-sharing; ask this witness to contribute');
     const { doc, leaf, uses } = await this.judge(r, digest, statements);
     let out = null;
     // A drill is checked the same way, and releases nothing (R2.12).
-    if (r.request.kind !== 'drill') {
+    if (r.request.kind !== 'drill' && !procedureOnly) {
       const value = this.openMine(share || { wrapped }, doc, leaf);
       out = bytesToHex(wrapShare(hexToBytes(r.request.ephemeral_key), value, { secret: doc.secret, version: doc.version, path: leaf.path, key: releaseKey(digest) }));
     }
@@ -208,7 +214,8 @@ export class WitnessRecord {
     const payload = witnessReleasePayload({ witness: this.context.keys.id, digest, path: leaf.path, wrapped: out });
     r.released = { ...payload, signature: witnessSign(payload, this.context.keys.signSecret) };
     await this.storage.put(`r:${digest}`, r);
-    if (r.request.kind !== 'drill') await this.storage.put('uses', [...uses, r.released_at]);
+    if (change) await this.storage.put(`change:${pad(doc.version)}`, r.request.proposal);
+    else if (r.request.kind !== 'drill') await this.storage.put('uses', [...uses, r.released_at]);
     return r.released;
   }
 
@@ -227,6 +234,7 @@ export class WitnessRecord {
     // Asking again returns the same contribution: the vault may have failed after the first.
     if (r.contribution) return r.contribution;
     const { doc, leaf } = await this.judge(r, digest, statements);
+    check(!doc.gate, 'not_reshared', 'A procedure-only change has no share to contribute');
     check(keys && typeof keys === 'object', 'bad_keys', 'Send the keys the new procedure is dealt to');
     const value = this.openMine(share, doc, leaf);
     let contribution;

@@ -4,7 +4,7 @@
  * reads. Devices make real DPoP proofs, so tests exercise the same checks as production.
  */
 import { DAY_SECONDS } from '../packages/core/src/durations.js';
-import { createProof, createStatement, exportPublicJwk, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, signCredential, signStatusList } from '../vendor/dba-verify/src/index.js';
+import { createProof, createStatement, exportPublicJwk, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, signCredential, signJws, signStatusList } from '../vendor/dba-verify/src/index.js';
 
 export const ISSUER = 'https://dba.test';
 
@@ -21,6 +21,7 @@ export async function fakeDba({ issuer = ISSUER, audience = 'notjustme.us', name
 
   return {
     issuer,
+    gateEvent: (payload) => signJws({ typ: 'dba-gate+jwt', kid: key.kid }, { iss: issuer, ...payload }, signer.key),
     /** Serves the issuer's JWKS and status list. */
     async fetch(input) {
       const url = typeof input === 'string' ? input : input.url;

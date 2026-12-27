@@ -9,6 +9,7 @@ import { openShare } from '/lib/packages/core/keys.js';
 import { generatePart } from '/lib/packages/core/reshare.js';
 import { encryptTo, thresholdDecrypt, unwrapPartial, wrapPartial } from '/lib/packages/core/threshold-decrypt.js';
 import { roundOne, roundTwo } from '/lib/packages/core/threshold-sign.js';
+import { PROCEDURE_ONLY } from '/lib/packages/core/gates.js';
 import { GROUPS } from '/lib/packages/core/vss.js';
 import { h } from './dom.js';
 import { api, sendStatement } from './session.js';
@@ -26,7 +27,7 @@ const b64 = (bytes) => {
 };
 
 /** What each type is called. */
-export const TYPE_NAMES = { value: 'A secret value', 'decryption-key': 'A document safe', 'signing-key': 'A signing key' };
+export const TYPE_NAMES = { value: 'A secret value', 'decryption-key': 'A document safe', 'signing-key': 'A signing key', [PROCEDURE_ONLY]: 'An approval gate' };
 
 // ---- making the key -------------------------------------------------------------------------
 

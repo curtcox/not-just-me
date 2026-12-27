@@ -72,11 +72,11 @@ export function message(event, { label, requester, kind }, url, { watched = fals
   const what = noticeText(label, 48);
   const who = noticeText(requester, 40);
   const texts = {
-    opened: kind === 'change' ? `${who} proposes a change to ${what}` : kind === 'destroy' ? `${who} proposes to destroy ${what}. Open this to stop it.` : kind === 'rotate' ? `${who} asks to replace ${what} with a new value` : kind === 'drill' ? `${who} started a drill for ${what}` : watched ? `${who} asks to use ${what}. If you are well, open this to check in and stop it.` : `${who} asks to use ${what}`,
+    opened: kind === 'gate' ? `${who} asks to allow an action through ${what}` : kind === 'change' ? `${who} proposes a change to ${what}` : kind === 'destroy' ? `${who} proposes to destroy ${what}. Open this to stop it.` : kind === 'rotate' ? `${who} asks to replace ${what} with a new value` : kind === 'drill' ? `${who} started a drill for ${what}` : watched ? `${who} asks to use ${what}. If you are well, open this to check in and stop it.` : `${who} asks to use ${what}`,
     duress: `${who} approved a request for ${what} under duress. Open this to stop it.`,
     ready: `Approved: you can ${kind === 'drill' ? 'finish the drill for' : 'reveal'} ${what}`,
     closed: `Your request for ${what} has ended`,
-    released: `${who} used ${what}`,
+    released: kind === 'gate' ? `${who} released an approval through ${what}` : `${who} used ${what}`,
   };
   return { title: 'Not Just Me', body: texts[event], url, tag: `${event}:${url}` };
 }

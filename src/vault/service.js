@@ -162,6 +162,7 @@ export const VAULT_HANDLERS = {
     await deps.person(auth.account).addSecret(auth.account, id);
     return view;
   },
+  'secret-gate': async ({ auth, params, deps }) => deps.secret(secretId(params)).gateSetup(auth.account),
   'secret-get': async ({ auth, params, deps }) => deps.secret(secretId(params)).view(auth.account, { device: auth.device, deviceKey: auth.deviceKey }),
   'secret-invite': async ({ auth, params, body, deps }) => deps.secret(secretId(params)).invite(auth.account, body || {}),
   'invite-accept': async ({ auth, body, deps }) => {

@@ -16,6 +16,7 @@ import { actorOf, holderOf } from './visibility.js';
 import { receivingKeys } from './bindings.js';
 import { groupOf, people } from './util.js';
 import { keyFor } from './vault-key.js';
+import { PROCEDURE_ONLY } from '../../packages/core/index.js';
 import { checkSeals, needsSeals, placeAfter } from './places.js';
 
 /** The requests each type of secret allows. A key used in place is never revealed or rotated. */
@@ -23,10 +24,11 @@ export const KINDS_BY_TYPE = {
   value: ['reveal', 'drill', 'change', 'rotate', 'destroy'],
   'decryption-key': ['decrypt', 'drill', 'change', 'destroy'],
   'signing-key': ['sign', 'drill', 'change', 'destroy'],
+  [PROCEDURE_ONLY]: ['change', 'destroy'],
 };
 
 /** Whether a secret is a key used in place. */
-export const inPlace = (meta) => (meta.type || 'value') !== 'value';
+export const inPlace = (meta) => ['decryption-key', 'signing-key'].includes(meta.type);
 /** Whether a procedure needs the time witness or an anchor, which do not take part in keys yet. */
 export const keptByWitness = (procedure) => !!(procedure.time || procedure.place?.strength === 'witnessed');
 

@@ -9,6 +9,7 @@
  * launch the owner pays the infrastructure directly (P7). Secrets created while billing was off carry
  * no paid-until date and stay funded.
  */
+import { PROCEDURE_ONLY } from '../../packages/core/index.js';
 import { DAY_MS, MINUTE_MS, YEAR_MS } from '../../packages/core/index.js';
 import { PRICE_TABLE } from '../../pricing/generated/prices.js';
 import { apiError, check } from './errors.js';
@@ -266,13 +267,18 @@ export async function funded(record, paidUntil, document) {
 /** Wakes this object when the next year ends or more use is due, or in a week for what is unpaid. */
 export async function planRenewal(record) {
   const meta = await record.meta();
-  if (ended(meta)) return;
-  const documents = (await record.store.documents()).filter((d) => !d.deleted_at);
   const now = record.context.now();
+  const gates = meta.type === PROCEDURE_ONLY ? [...(await record.store.gateAlarms()).values()].map((at) => Math.max(now, at)) : [];
+  if (ended(meta)) {
+    if (gates.length) await record.store.setRenewalAlarm(Math.min(...gates));
+    return;
+  }
+  const documents = (await record.store.documents()).filter((d) => !d.deleted_at);
   const due = [meta, ...documents].filter((x) => x.paid_until).map((x) => Date.parse(x.paid_until));
   const use = useDue(meta, now);
   if (use !== null) due.push(use);
-  if (due.length) await record.store.setRenewalAlarm(Math.min(...due.map((at) => (at > now ? at : now + RENEW_RETRY_MS))));
+  const alarms = [...gates, ...due.map((at) => (at > now ? at : now + RENEW_RETRY_MS))];
+  if (alarms.length) await record.store.setRenewalAlarm(Math.min(...alarms));
 }
 
 /** Pays for one year that is over, or one more block of use, from its payer's balance; false when the balance is too low. */

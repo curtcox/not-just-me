@@ -19,12 +19,12 @@ export const agentDevices = (meta) => Object.fromEntries(Object.entries(meta.cus
  * The version document for a new version, and the evidence that the committing custodian's device
  * signed it (on this very call: the router checked the proof's nonce). Returns null when the
  * procedure needs no witness and no statement was sent.
- * @param {{meta: any, version: number, procedure: any, fingerprint?: string, statement: any, by: string, auth: {device: string, credential: string, statement: string}, audience: string, now: number}} input now in seconds
+ * @param {{meta: any, version: number, procedure: any, fingerprint?: string, gate?: string, statement: any, by: string, auth: {device: string, credential: string, statement: string}, audience: string, now: number}} input now in seconds
  */
-export function versionEvidence({ meta, version, procedure, fingerprint, statement, by, auth, audience, now }) {
+export function versionEvidence({ meta, version, procedure, fingerprint, gate, statement, by, auth, audience, now }) {
   if (!statement && !procedure.time) return null;
   check(statement, 'version_not_signed', 'A procedure with a time witness needs a signed version statement (spec/witness.md §1)');
-  const doc = versionDocument({ secret: meta.id, version, procedure, custodians: custodianAccounts(meta), fingerprint, agents: agentDevices(meta) });
+  const doc = versionDocument({ secret: meta.id, version, procedure, custodians: custodianAccounts(meta), fingerprint, gate, agents: agentDevices(meta) });
   const ok = checkStatement(statement, { digest: digestOf(doc), audience, now });
   check(ok.ok && statement.typ === 'notjustme-version/1', 'bad_statement', `The version statement does not check out: ${ok.reason || 'wrong type'}`);
   check(statement.person === by && statement.device === auth?.device, 'not_you', 'The version statement must be your own, from this device');

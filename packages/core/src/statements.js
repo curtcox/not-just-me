@@ -9,11 +9,12 @@ import { HOUR_SECONDS } from './durations.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalJson } from './audit.js';
+import { ACTION_DIGEST, GATE_REQUEST } from './gates.js';
 
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 
 export const REQUEST_FORMAT = 'notjustme-request/1';
-export const KINDS = ['reveal', 'decrypt', 'sign', 'document', 'drill', 'change', 'rotate', 'destroy'];
+export const KINDS = ['reveal', 'decrypt', 'sign', 'document', 'drill', 'change', 'rotate', 'destroy', GATE_REQUEST];
 /** Statement types and the members each must have, besides typ, aud, request, iat, jti, device. */
 export const STATEMENT_TYPES = {
   'notjustme-answer/1': ['person', 'answer'],
@@ -43,6 +44,35 @@ export const DEFAULT_REQUEST_TTL_S = 72 * HOUR_SECONDS;
 
 const REQUEST_MEMBERS = ['format', 'secret', 'procedure_version', 'kind', 'purpose', 'requester', 'requester_device', 'ephemeral_key', 'opened_at', 'nonce'];
 
+function checkRequestMembers(request, problems) {
+  // A change request names the procedure it proposes by digest (spec/changes.md §2); decrypt and sign
+  // name what they decrypt or sign (spec/inplace.md §1), so approvers approve exactly that.
+  const extra = { change: ['proposal', 'handoff'], decrypt: ['target', 'document'], sign: ['target'], [GATE_REQUEST]: ['target', 'gate_expires_at'] }[request.kind] || [];
+  for (const key of Object.keys(request)) if (!REQUEST_MEMBERS.includes(key) && !extra.includes(key)) problems.push(`unknown member ${key}`);
+  checkRequestTarget(request, problems);
+  for (const key of REQUEST_MEMBERS) if (!(key in request) && !(request.kind === GATE_REQUEST && key === 'ephemeral_key')) problems.push(`missing ${key}`);
+}
+
+function validGateBinding(request) {
+  return typeof request.target === 'string' && ACTION_DIGEST.test(request.target)
+    && Number.isSafeInteger(request.gate_expires_at) && request.gate_expires_at > request.opened_at;
+}
+
+/** The people and deadline of a role hand-off (spec/changes.md §5). */
+function validHandoff(handoff) {
+  return handoff && typeof handoff.from === 'string' && typeof handoff.to === 'string'
+    && Number.isSafeInteger(handoff.until) && Object.keys(handoff).length === 3;
+}
+
+function checkRequestTarget(request, problems) {
+  if (request.kind === 'decrypt' && !(typeof request.target === 'string' && /^0[23][0-9a-f]{64}$/.test(request.target))) problems.push('target');
+  if (request.kind === 'sign' && !(typeof request.target === 'string' && /^([0-9a-f]{2}){1,4096}$/.test(request.target))) problems.push('target');
+  if (request.kind === GATE_REQUEST && !validGateBinding(request)) problems.push('gate binding');
+  if ('document' in request && !(typeof request.document === 'string' && /^doc_[0-9a-f]{16}$/.test(request.document))) problems.push('document');
+  if (request.kind === 'change' && !(typeof request.proposal === 'string' && /^[A-Za-z0-9_-]{43}$/.test(request.proposal))) problems.push('proposal');
+  if ('handoff' in request && !validHandoff(request.handoff)) problems.push('handoff');
+}
+
 /**
  * Checks a request document. Returns the problems found; an empty list means valid.
  * @param {any} request
@@ -51,22 +81,12 @@ const REQUEST_MEMBERS = ['format', 'secret', 'procedure_version', 'kind', 'purpo
 export function validateRequest(request) {
   const problems = [];
   if (!request || typeof request !== 'object') return ['not an object'];
-  // A change request names the procedure it proposes by digest (spec/changes.md §2); decrypt and sign
-  // name what they decrypt or sign (spec/inplace.md §1), so approvers approve exactly that.
-  const extra = { change: ['proposal', 'handoff'], decrypt: ['target', 'document'], sign: ['target'] }[request.kind] || [];
-  for (const key of Object.keys(request)) if (!REQUEST_MEMBERS.includes(key) && !extra.includes(key)) problems.push(`unknown member ${key}`);
-  if (request.kind === 'decrypt' && !(typeof request.target === 'string' && /^0[23][0-9a-f]{64}$/.test(request.target))) problems.push('target');
-  if (request.kind === 'sign' && !(typeof request.target === 'string' && /^([0-9a-f]{2}){1,4096}$/.test(request.target))) problems.push('target');
-  if ('document' in request && !(typeof request.document === 'string' && /^doc_[0-9a-f]{16}$/.test(request.document))) problems.push('document');
-  if (request.kind === 'change' && !(typeof request.proposal === 'string' && /^[A-Za-z0-9_-]{43}$/.test(request.proposal))) problems.push('proposal');
-  // A role hand-off (spec/changes.md §5): who hands their role to whom, until when (seconds).
-  if ('handoff' in request && !(request.handoff && typeof request.handoff.from === 'string' && typeof request.handoff.to === 'string' && Number.isSafeInteger(request.handoff.until) && Object.keys(request.handoff).length === 3)) problems.push('handoff');
-  for (const key of REQUEST_MEMBERS) if (!(key in request)) problems.push(`missing ${key}`);
+  checkRequestMembers(request, problems);
   if (request.format !== REQUEST_FORMAT) problems.push('format');
   if (!KINDS.includes(request.kind)) problems.push('kind');
   if (!Number.isSafeInteger(request.procedure_version) || request.procedure_version < 1) problems.push('procedure_version');
   if (!Number.isSafeInteger(request.opened_at)) problems.push('opened_at');
-  if (typeof request.ephemeral_key !== 'string' || !/^04[0-9a-f]{128}$/.test(request.ephemeral_key)) problems.push('ephemeral_key');
+  if (request.kind === GATE_REQUEST ? 'ephemeral_key' in request : typeof request.ephemeral_key !== 'string' || !/^04[0-9a-f]{128}$/.test(request.ephemeral_key)) problems.push('ephemeral_key');
   if (typeof request.purpose !== 'string' || request.purpose.length > 500) problems.push('purpose');
   return problems;
 }

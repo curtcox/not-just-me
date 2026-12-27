@@ -5,6 +5,9 @@
  * wrapped to the vault's key (D2); `release` unwraps it for a request that is ready, and wraps it
  * again to the requester's ephemeral key.
  */
+import { PROCEDURE_ONLY } from '../../packages/core/index.js';
+import { gateSetup, newGateKey, commitGateFirst } from './gate-procedure.js';
+import { matchesGate, openGate } from './gate-requests.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { SECOND_MS, appendEntry, describeProcedure } from '../../packages/core/index.js';
 import { rekey, reshare, witnessContribution, rotate, destroy, purge } from './applying.js';
@@ -123,6 +126,7 @@ export class SecretRecord {
     check(typeof label === 'string' && label.trim() && label.length <= 120, 'bad_label', 'A label is 1–120 characters');
     check(TYPES.includes(type), 'bad_type', `type is one of ${TYPES.join(', ')}`);
     const meta = draftMeta({ id, label: label.trim(), type, account, person, name, now: this.context.now() });
+    if (type === PROCEDURE_ONLY) await this.store.saveGateKey(await newGateKey());
     await this.log(meta, 'secret.created', { label: meta.label, owner: person, type });
     await this.store.saveMeta(meta);
     return this.view(account);
@@ -267,6 +271,7 @@ export class SecretRecord {
     const meta = await this.meta();
     check(meta.owner === account, 'owner_only', 'Only the owner sets the first version');
     check(meta.status === 'draft', 'not_draft', 'Procedure changes arrive in phase 4');
+    if (meta.type === PROCEDURE_ONLY) return commitGateFirst(this, meta, account, dealing, auth);
     return this.commit(meta, 1, dealing, peopleKeys, account, 'first', auth);
   }
 
@@ -343,6 +348,9 @@ export class SecretRecord {
   markDuress(meta, r, me) { return markDuress(this, meta, r, me); }
 
   // Requests.
+  async gateSetup(account) { return gateSetup(this, await this.meta(), account); }
+  async matchesGate(event) { return matchesGate(await this.meta(), event); }
+  openGate(event) { return openGate(this, event); }
   open(account, device, input, attribution) { return open(this, account, device, input, attribution); }
   loadRequest(digest) { return loadRequest(this, digest); }
   stateOf(meta, r) { return stateOf(this, meta, r); }

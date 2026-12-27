@@ -21,7 +21,10 @@ A request asks to use one secret once (R2.9).
 | `opened_at` | Seconds since the epoch, from the time witness's receipt when the procedure has one (spec/witness.md), else from the vault |
 | `purpose` | At most 500 characters. Shown to every approver (R3.5). |
 
-All members are required, and unknown members are an error.
+All members are required, and unknown members are an error. A procedure-only `gate` request
+replaces `ephemeral_key` with `target` (the protected action binding digest) and `gate_expires_at`
+(the signed DBA entry deadline in epoch seconds). Both fields are included in the request digest.
+See [Procedure-only DBA gates](requests.md#9-procedure-only-dba-gates-k4).
 
 **Digest.** `request digest = base64url(SHA-256(canonical JSON of the request))`, with no padding.
 Canonical JSON is defined in `packages/core/src/audit.js`: sorted keys, no whitespace, integers only.

@@ -2,6 +2,8 @@
  * One secret: custodians and invitations while it is being set up, the procedure builder with its
  * plain-language preview (R2.7), and once active, what it takes to use it and its requests.
  */
+import { gateBuilder } from './gate-view.js';
+import { PROCEDURE_ONLY } from '/lib/packages/core/gates.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateKeyPair } from '/lib/packages/core/hpke.js';
 import { custodianName, h, show } from './dom.js';
@@ -159,6 +161,25 @@ function askForm(secret) {
   h('button.primary', { type: 'submit' }, 'Ask'));
 }
 
+async function setupForms(secret) {
+  if (!['value', PROCEDURE_ONLY].includes(secret.type)) return [inviteForm(secret), keyBuilder(secret, procedureForm(secret, null))];
+  const witness = (await getConfig()).witnesses?.[0]?.id;
+  const labels = await keyLabels(secret.id).catch(() => ({}));
+  if (secret.type === PROCEDURE_ONLY) return [inviteForm(secret), await gateBuilder(secret, witness, labels)];
+  return [inviteForm(secret), pairForm(secret), builder(secret, witness, labels)];
+}
+
+function useForms(secret, names) {
+  if (secret.type !== PROCEDURE_ONLY) return [healthBlock(secret, names), askForm(secret)];
+  if (!secret.owner || secret.procedure.time) return null;
+  return h('button.danger', { onclick: async () => {
+    if (!confirm('Start the wait to destroy this approval gate?')) return;
+    const eph = generateKeyPair();
+    const view = await act('Requesting destruction', () => api('POST', `/secrets/${secret.id}/requests`, { body: { kind: 'destroy', purpose: 'Destroy this approval gate', ephemeral_key: bytesToHex(eph.publicKey) } }));
+    location.hash = `#/s/${secret.id}/r/${view.digest}`;
+  } }, 'Request destruction');
+}
+
 /** @param {string} id @param {any} me */
 export async function secretView(id, me) {
   const secret = await api('GET', `/secrets/${id}`);
@@ -174,9 +195,7 @@ export async function secretView(id, me) {
     return show(h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Destroyed'), h('p', null, 'This secret was destroyed. Nobody can use it again. Its records are deleted two years after it was destroyed.'));
   }
   if (secret.status === 'draft') {
-    const key = secret.type !== 'value';
-    // A key used in place cannot be kept by the time witness or an anchor yet (spec/inplace.md §1).
-    const setup = key ? [inviteForm(secret), keyBuilder(secret, procedureForm(secret, null))] : [inviteForm(secret), pairForm(secret), builder(secret, (await getConfig()).witnesses?.[0]?.id, await keyLabels(secret.id).catch(() => ({})))];
+    const setup = secret.owner && !secret.generating ? await setupForms(secret) : null;
     return show(
       h('h1', { tabindex: -1 }, secret.label), h('p.badge', null, 'Setting up'),
       h('h2', null, 'Custodians'), people, consentBlock(secret),
@@ -193,14 +212,13 @@ export async function secretView(id, me) {
     h('h2', null, 'Custodians'), people, consentBlock(secret),
     secret.use?.used > secret.use?.included / 2 ? h('p.small#use', null, `This secret has used ${Math.round((100 * secret.use.used) / secret.use.included)}% of what its year covers. Past that, your balance pays for more.`) : null,
     secret.owner ? h('details', null, h('summary', null, 'Let someone see activity'), inviteForm(secret, { observer: true })) : null,
-    secret.type !== 'value' ? await keySections(secret) : null,
+    !['value', PROCEDURE_ONLY].includes(secret.type) ? await keySections(secret) : null,
     checkInBlock(secret),
     moreUseBlock(secret),
-    healthBlock(secret, names),
-    askForm(secret),
+    useForms(secret, names),
     handoffBlock(secret, requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state))),
     duressChooser(secret),
-    secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, secret.type === 'value' ? (await getConfig()).witnesses?.[0]?.id : null, me, await keyLabels(secret.id).catch(() => ({}))) : null,
+    secret.custodians.some((c) => c.id === secret.me) && !requests.some((r) => r.kind === 'change' && ['open', 'ready'].includes(r.state)) ? changeForm(secret, ['value', PROCEDURE_ONLY].includes(secret.type) ? (await getConfig()).witnesses?.[0]?.id : null, me, await keyLabels(secret.id).catch(() => ({}))) : null,
     h('h2', null, 'Requests'),
     requests.length
       ? h('ul.cards', null, requests.map((r) => h('li', null,

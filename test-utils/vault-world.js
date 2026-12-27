@@ -48,7 +48,7 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
   const extraEnv = {};
   const transport = async (request) => {
     traffic.push(await request.clone().text());
-    const response = await handle(request, { ...env, ...extraEnv }, { verifier, deps });
+    const response = await handle(request, { ...env, ...extraEnv }, { verifier, deps, now: () => clock });
     traffic.push(await response.clone().text());
     return response;
   };
@@ -71,5 +71,5 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
     vault = vaultKey({ ...env, ...keys });
     deps.vault = vault;
   };
-  return { ...c, p, id, later, view, veto, stores, deps, tally, traffic, setVaultKeys, env: extraEnv };
+  return { ...c, p, id, later, view, veto, stores, deps, tally, traffic, setVaultKeys, env: extraEnv, transport, witness, dba, now: seconds };
 }

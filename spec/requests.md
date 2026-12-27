@@ -162,3 +162,36 @@ the procedure allows vetoes. If nobody stops it, the request continues as usual 
 which custodian stopped it. The app does not explain the hold. A coercer who knows the procedure well
 may suspect it; they cannot tell it apart from the hold an operator might add, and they cannot get
 the secret any sooner.
+
+## 9. Procedure-only DBA gates (K4)
+
+Create a `procedure-only` secret, invite its custodians, and read its webhook URL and public
+P-256 JWK from the draft screen. The API returns the JWK to the owner through
+`GET /api/v1/secrets/:id/gate`. Register the exact URL and JWK as a webhook gate in the owner's
+DBA account. Use `on_timeout: deny` on its grant and have the protected service supply the method,
+URL and `body_sha256` to DBA's online authorization API. The setup screen locks the chosen
+procedure and registered gate ID with a signed version statement. The private callback key stays
+in the vault. The version holds neither a value nor any shares.
+
+DBA posts its signed `gate.request` to `POST /api/v1/secrets/:id/gate/events`. The vault checks
+the issuer, audience, deadline, owner, gate ID, fail-closed timeout policy, and callback origin.
+It requires the signed HTTP action binding. The request's `target` hashes the canonical event
+binding (issuer, webhook audience, account, gate ID, request ID, entry, deadline, device ID,
+action, service audience, resource, method, URL and body SHA-256). Approvals sign the request
+digest that includes this target. The approval screen shows the DBA matching number and the
+action fingerprint. The full protected URL is used for hashing and stays out of the stored
+request. A repeated delivery can reopen no request and cannot change the action it names.
+
+Custodians answer with their own signed statements through the regular request flow. A time
+witness, when configured, independently timestamps and judges the same request digest. It signs
+a release with no wrapped share. When a request is ready, the requester can release the approval
+for that action. The vault queues a signed `allow` callback only after recording the release.
+Denial, veto, cancellation and vault expiry queue `deny`. At the DBA deadline, any unsent answer
+is dropped and the DBA grant's `deny` timeout applies. The vault retries transient delivery
+failures with bounded backoff and sends its decision only to the signed callback on the DBA issuer.
+The protected service still has to obtain DBA's approval for that exact action.
+
+Procedure changes use the existing strengthening and weakening classifier, waits, and vetoes.
+The gate ID and secret kind are fixed for the lifetime of the secret. A different gate requires
+its own new procedure-only secret and DBA registration. Time witnesses and weak places work
+without shares. Witnessed places whose anchors hold a share are unavailable on this kind.

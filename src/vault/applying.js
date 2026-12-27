@@ -3,6 +3,7 @@
  * a reveal, a change re-shared without anyone seeing the value, and a rotation.
  */
 import { HOUR_MS, SECOND_MS, YEAR_MS, digestOf, effectiveTree, leaves } from '../../packages/core/index.js';
+import { applyGateChange } from './gate-procedure.js';
 import { trackHandoff } from './handoff.js';
 import { check } from './errors.js';
 import { checkContributions, reshareVersion } from './changes.js';
@@ -53,6 +54,11 @@ export async function reshare(record, account, digest, peopleKeys, body = {}, au
   const { state, failures, approved, version } = await record.stateOf(meta, r);
   check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
   check(r.request.procedure_version === meta.version, 'stale', 'The secret has changed since this proposal');
+  return version.gate ? applyGateChange(record, meta, account, version, r, body, auth)
+    : applySharedChange(record, { meta, r, approved, version, account, me, digest, peopleKeys, body, auth });
+}
+
+async function applySharedChange(record, { meta, r, approved, version, account, me, digest, peopleKeys, body, auth }) {
   const { procedure } = r.proposal;
   const anchor = version.procedure.place?.anchor;
   const counts = [...approved, me].map((p) => holderOf(meta, p)).concat(anchor ? [`place:${anchor}`] : []);

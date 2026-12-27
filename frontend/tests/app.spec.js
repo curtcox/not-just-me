@@ -97,6 +97,23 @@ test('an approver sees the verified requesting app origin on a drill (K2)', asyn
   for (const person of [me, wife]) await person.context.close();
 });
 
+test('creates a procedure-only gate from the normal secret setup (K4)', async ({ browser }) => {
+  const me = await person(browser, 'acct_k4me', 'Ann');
+  const wife = await person(browser, 'acct_k4wife', 'Beth');
+  await createAndInvite(me, 'Deploy widget', [['wife', wife, 'Beth']], { kind: 'An approval gate' });
+  const url = await me.page.getByLabel('Webhook URL').inputValue();
+  expect(new URL(url).pathname).toMatch(/^\/api\/v1\/secrets\/sec_[0-9a-f]{20}\/gate\/events$/);
+  const key = JSON.parse(await me.page.getByLabel('Webhook public key').inputValue());
+  expect(key).toMatchObject({ kty: 'EC', crv: 'P-256' });
+  expect(key).not.toHaveProperty('d');
+  await me.page.getByLabel('How many of them').selectOption('any');
+  await me.page.getByLabel('Registered DBA gate ID').fill('gate_ABCDEFGHIJKLMNOP');
+  await me.page.getByRole('button', { name: 'Lock the procedure' }).click();
+  await expect(me.page.getByRole('heading', { name: 'What it takes to use it' })).toBeVisible();
+  await expect(me.page.getByRole('button', { name: 'Ask', exact: true })).toHaveCount(0);
+  for (const p of [me, wife]) await p.context.close();
+});
+
 test('a secret kept by the time witness, with a wait anyone can stop (W1)', async ({ browser }) => {
   test.setTimeout(90000);
   const me = await person(browser, 'acct_tme', 'Dana');

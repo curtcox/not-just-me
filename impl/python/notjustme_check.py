@@ -231,6 +231,7 @@ def evaluate(procedure: dict, evidence: dict) -> dict:
 def request_state(procedure: dict, request: dict, statements: list[dict], now: int, released: bool = False, cancelled: bool = False) -> dict:
     """A request's state from its statements and the time (seconds): {state, expires_at, failures}."""
     expires_at = request["opened_at"] + (procedure.get("wait") or {}).get("min_seconds", 0) + DEFAULT_REQUEST_TTL_S
+    expires_at = min(expires_at, request.get("gate_expires_at", expires_at))
     latest: dict[str, dict] = {}
     vetoes = []
     for s in sorted(statements, key=lambda s: s["iat"]):

@@ -7,6 +7,8 @@ const CONTRIBUTION = 'c:';
 const DOCUMENT = 'd:';
 const GENERATION = 'g:';
 const DURESS = 'duress:';
+const GATE_KEY = 'gate-key';
+const GATE_ALARM = 'gate-alarm:';
 
 const pad = (number, width) => String(number).padStart(width, '0');
 const versionKey = (number) => VERSION + pad(number, 6);
@@ -24,7 +26,7 @@ const contributionPrefix = (digest) => `${CONTRIBUTION}${digest}:`;
  *   place?: {digest: string, seals: Record<string, string>}, health?: Record<string, string>,
  *   handoff?: {from: string, to: string, until: number, digest: string},
  *   generating?: {procedure: any, keys: any, people: string[], contributed: string[], started_at: string, place_seals?: Record<string, string>},
- *   use?: {block: number, units: number, since: number, paid_at?: number}}} SecretMeta
+ *   gate?: string, use?: {block: number, units: number, since: number, paid_at?: number}}} SecretMeta
  * @typedef {{id: string, status: 'purged', head: AuditHead | null, destroyed_at?: string, purged_at: string}} PurgedMeta
  * @typedef {{get: Function, put: Function, list: Function, delete: Function, getAlarm: Function, setAlarm: Function}} Storage
  */
@@ -88,6 +90,12 @@ export class SecretStore {
 
   appendAudit(entry) { return this.#storage.put(AUDIT + pad(entry.seq, 9), entry); }
 
+  gateKey() { return this.#storage.get(GATE_KEY); }
+  saveGateKey(key) { return this.#storage.put(GATE_KEY, key); }
+  saveGateAlarm(digest, at) { return this.#storage.put(GATE_ALARM + digest, at); }
+  clearGateAlarm(digest) { return this.#storage.delete(GATE_ALARM + digest); }
+  async gateAlarms() { return new Map([...(await this.#storage.list({ prefix: GATE_ALARM }))].map(([key, at]) => [key.slice(GATE_ALARM.length), at])); }
+
   renewalAlarm() { return this.#storage.getAlarm(); }
   setRenewalAlarm(at) { return this.#storage.setAlarm(at); }
 
@@ -114,10 +122,11 @@ export class SecretStore {
 
   /** After retention, removes the remaining records and keeps only audit digests and a tombstone. */
   async purge(meta, now) {
-    for (const prefix of [REQUEST, VERSION, CONTRIBUTION, DOCUMENT, GENERATION]) await this.#deletePrefix(prefix);
+    for (const prefix of [REQUEST, VERSION, CONTRIBUTION, DOCUMENT, GENERATION, GATE_ALARM]) await this.#deletePrefix(prefix);
     for (const [key, entry] of await this.#storage.list({ prefix: AUDIT })) {
       await this.#storage.put(key, { seq: entry.seq, prev: entry.prev, hash: entry.hash });
     }
+    await this.#storage.delete(GATE_KEY);
     const tombstone = { id: meta.id, status: 'purged', head: meta.head, destroyed_at: meta.destroyed_at, purged_at: new Date(now()).toISOString() };
     await this.#storage.put(META, tombstone);
   }

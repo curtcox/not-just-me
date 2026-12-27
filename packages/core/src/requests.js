@@ -21,7 +21,7 @@ const iso = (seconds) => new Date(seconds * SECOND_MS).toISOString();
  * @param {{ttl_seconds?: number}} [options]
  */
 export function expiresAt(procedure, request, { ttl_seconds = DEFAULT_REQUEST_TTL_S } = {}) {
-  return request.opened_at + (procedure.wait?.min_seconds || 0) + ttl_seconds;
+  return Math.min(request.opened_at + (procedure.wait?.min_seconds || 0) + ttl_seconds, request.gate_expires_at ?? Infinity);
 }
 
 /**

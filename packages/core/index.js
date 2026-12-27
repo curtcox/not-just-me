@@ -9,7 +9,7 @@ export { cellAt, openPlace, placeDefinition, placeDigest, sealPlace, weakPlace }
 export { proveShare, verifyPossession } from './src/possession.js';
 export { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from './src/presence.js';
 export { approverHolders, approversOf, describeProcedure, effectiveTree, replacePerson, validateProcedure } from './src/procedure.js';
-export { FINAL, requestState } from './src/requests.js';
+export { expiresAt, FINAL, requestState } from './src/requests.js';
 export { checkContribution, checkGenerated, combine, combineGenerated, contribute, generatePart } from './src/reshare.js';
 export { coefficients, leaves, reconstruct } from './src/sharing.js';
 export { checkStatement, matchingNumber, requestDigest, statementBytes, validateRequest } from './src/statements.js';
@@ -35,3 +35,4 @@ export {
   witnessSign,
   witnessVerify,
 } from './src/witness-protocol.js';
+export { ACTION_DIGEST, GATE_ID, GATE_REQUEST, PROCEDURE_ONLY } from './src/gates.js';

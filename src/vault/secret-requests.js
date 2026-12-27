@@ -14,6 +14,7 @@ import { actorOf, holderOf, visibleHolder } from './visibility.js';
 import { groupOf } from './util.js';
 import { checkPossession } from './health.js';
 import { applyReceipt } from './witnessing.js';
+import { gateView, scheduleGate } from './gate-requests.js';
 
 const HEX = /^[0-9a-f]+$/;
 /** Open requests one person may have on one secret at a time (prompt fatigue, R3.10). */
@@ -124,12 +125,12 @@ export async function requestView(record, account, digest, auth) {
   const own = visibleHolder(meta, me, auth);
   return {
     request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
-    ...(r.requested_by ? { requested_by: r.requested_by } : {}),
+    ...(r.requested_by ? { requested_by: r.requested_by } : {}), ...gateView(r.gate),
     failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
     answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, via: s.payload.via || 'typed', jti: s.payload.jti } : {}) })),
     released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
     description: describeProcedure(version.procedure, names),
-    proposal: proposalView(r.proposal, names),
+    proposal: proposalView(r.proposal, names), ...(version.gate ? { procedure_gate: version.gate } : {}),
     commitments: version.commitments || null, fingerprint: version.fingerprint || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
     signing: signingView(r, own), duress: duressView(r, me), me, my_shares: version.shares.filter((s) => (s.holder === own || (s.holder.startsWith('place:') && meta.anchors?.[s.holder.slice(6)]?.account === account)) && !meta.disabled_keys?.includes(s.key_id)),
   };
@@ -192,10 +193,15 @@ export async function statement(record, account, auth, digest, payload, { duress
   if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, statement: auth.statement });
   // Once approvals and nonce commitments allow it, the vault fixes the signing session (spec/inplace.md §3).
   if (r.request.kind === 'sign') await record.advanceSigning(meta, r, digest);
+  await finishStatement(record, { meta, r, digest, payload, me, holder, auth });
+  return record.requestView(account, digest, auth);
+}
+
+async function finishStatement(record, { meta, r, digest, payload, me, holder, auth }) {
   await record.store.saveRequest(digest, r);
+  if (r.gate) await scheduleGate(record, digest);
   await record.log(meta, 'statement.accepted', { digest, typ: payload.typ, person: me, ...(holder.startsWith('agent:') ? { role: 'agent' } : {}), answer: payload.answer ?? null, device: auth.device, jti: payload.jti });
   await record.store.saveMeta(meta);
-  return record.requestView(account, digest, auth);
 }
 
 /**
@@ -239,6 +245,7 @@ export async function cancel(record, account, digest) {
   check(!FINAL.includes(state), 'request_closed', `The request is ${state}`);
   r.cancelled_at = new Date(record.context.now()).toISOString();
   await record.store.saveRequest(digest, r);
+  if (r.gate) await scheduleGate(record, digest);
   await record.log(meta, 'request.cancelled', { digest });
   await record.store.saveMeta(meta);
   return record.requestView(account, digest);

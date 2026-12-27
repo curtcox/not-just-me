@@ -2,7 +2,7 @@
 
 Requested 2026-12-06 by the Fragment Kit (`Tools-for-pages-with-state-in-URL-fragments`:
 `todo/p2pmfa_notjustme_plan.md`, asks V-1…V-5; contract draft in its `docs/contracts.md`,
-"Services, Slice C"). **K1–K3 are implemented. See TASKS.md for deployment status.** K4 remains open after DBA delivered FK3. The owner cancelled K5. The kit's owner accepted its decisions N1–N5 on
+"Services, Slice C"). **K1–K4 are implemented. See TASKS.md for deployment status.** The owner cancelled K5. The kit's owner accepted its decisions N1–N5 on
 2026-12-06. These requests fit D1–D4 and change none of them; anything that would is called
 out. Written to be picked up cold.
 
@@ -63,7 +63,7 @@ This is the only place a value leaves notjustme.us for another origin; the kit s
 storing, logging or putting it in URLs. Owner decision here before building: does revealing
 into another origin fit D2/T-items, and with what extra warnings?
 
-## As built (K1, K3) and what remains
+## As built
 
 - K1: `preflight()` in `src/router.js`. Responses already send `access-control-allow-origin: *` and the vault
   uses no cookies, so authority still comes only from the DBA credential and DPoP proof.
@@ -80,6 +80,8 @@ into another origin fit D2/T-items, and with what extra warnings?
   It records the origin in the request view and `request.opened` audit event. The approver screen shows it
   as text beside the requester and purpose.
 
-## Order
+- K4: procedure-only secrets accept signed, request-bound DBA webhook events and return signed
+  terminal decisions. Custodian approvals bind the action digest, and any configured time witness
+  checks the same approval evidence independently. See [the setup and protocol](../spec/requests.md#9-procedure-only-dba-gates-k4).
 
-K4 follows K1–K3. Live acceptance waits for F4/F5, which deploy the vault and register its DBA audience.
+Live acceptance waits for F4/F5, which deploy the vault and register its DBA audience.

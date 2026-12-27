@@ -7,6 +7,10 @@
  */
 import { ACCESS, authorize, verifierFor } from './auth.js';
 import { apiError, respondError, VaultError } from './vault/errors.js';
+import { notify } from './vault/notices.js';
+import { ensureUse } from './vault/billing.js';
+import { GATE_BODY_LIMIT, readGateEvent } from './vault/gate-webhook.js';
+import { SECOND_MS } from '../packages/core/index.js';
 import { VAULT_HANDLERS } from './vault/service.js';
 import { stubs } from './vault/stubs.js';
 import { syncReminder } from './vault/reminders.js';
@@ -46,6 +50,8 @@ export const ROUTES = [
   { method: 'POST', path: `${V1}/secrets`, access: ACCESS.MANAGE, handler: 'secret-create' },
   { method: 'POST', path: `${V1}/invites/accept`, access: ACCESS.PERSON, handler: 'invite-accept' },
   { method: 'GET', path: S, access: ACCESS.PERSON, handler: 'secret-get' },
+  { method: 'GET', path: `${S}/gate`, access: ACCESS.MANAGE, handler: 'secret-gate' },
+  { method: 'POST', path: `${S}/gate/events`, access: PUBLIC, handler: 'gate-event', max_body: GATE_BODY_LIMIT },
   { method: 'POST', path: `${S}/invites`, access: ACCESS.MANAGE, handler: 'secret-invite' },
   { method: 'GET', path: `${S}/keys`, access: ACCESS.PERSON, handler: 'secret-keys' },
   { method: 'POST', path: `${S}/versions`, access: ACCESS.MANAGE, handler: 'secret-version' },
@@ -103,6 +109,7 @@ export function json(body, status = 200) {
 }
 
 const HANDLERS = {
+  'gate-event': gateWebhook,
   health: (env) => json({ ok: true, service: SERVICE, environment: env.ENVIRONMENT || 'unknown' }),
   version: (env) => json({ service: SERVICE, environment: env.ENVIRONMENT || 'unknown', git_sha: env.GIT_SHA || null }),
   // DBA proves that whoever registers the notjustme.us audience controls the domain by reading
@@ -158,8 +165,8 @@ export function findRoute(method, pathname) {
   return null;
 }
 
-/** Reads a JSON body of at most `max` bytes. */
-export async function readBody(request, max = MAX_BODY) {
+/** Reads a text body of at most `max` bytes. */
+async function readTextBody(request, max) {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   if (Number(request.headers.get('content-length') || 0) > max) throw apiError('too_large', 'The body is too large');
   // Counted in bytes as they arrive, so a body with no content-length cannot run past the limit.
@@ -179,8 +186,15 @@ export async function readBody(request, max = MAX_BODY) {
     bytes.set(chunk, at);
     at += chunk.byteLength;
   }
+  return new TextDecoder().decode(bytes);
+}
+
+/** Reads a JSON body of at most `max` bytes. */
+export async function readBody(request, max = MAX_BODY) {
+  const text = await readTextBody(request, max);
+  if (text === undefined) return undefined;
   try {
-    return JSON.parse(new TextDecoder().decode(bytes));
+    return JSON.parse(text);
   } catch {
     throw apiError('bad_json', 'The body is not JSON');
   }
@@ -211,11 +225,32 @@ export function preflight(pathname) {
   });
 }
 
+/** The public gate endpoint accepts only a DBA-signed request for this exact URL and owner. */
+async function gateWebhook(env, request, { params: { id }, route: { max_body: max }, overrides }) {
+  const now = overrides.now?.() ?? Date.now();
+  const verifier = overrides.verifier || verifierFor(env);
+  const jws = await readTextBody(request, max);
+  const event = await readGateEvent(jws, { verifier, url: request.url, now: Math.floor(now / SECOND_MS) });
+  const deps = overrides.deps || stubs(env);
+  if (!event.usable || !/^sec_[0-9a-f]{20}$/.test(id)) return json({ decision: 'deny' });
+  const record = deps.secret(id);
+  const matches = await record.matchesGate(event).catch((error) => {
+    if (error.code === 'not_found') return false;
+    throw error;
+  });
+  if (!matches) return json({ decision: 'deny' });
+  if (event.type === 'gate.test') return json({ decision: 'allow' });
+  if (!await ensureUse(env, deps, id, event.account, now)) return json({ decision: 'deny' });
+  const { decision, opened } = await record.openGate(event);
+  if (opened && overrides.ctx) overrides.ctx.waitUntil(notify(env, deps, id, opened, 'opened'));
+  return decision ? json({ decision }) : json({ pending: true }, 202);
+}
+
 /**
  * Handles a request that no static asset matched.
  * @param {Request} request
  * @param {Record<string, any>} env
- * @param {{verifier?: any, deps?: import('./vault/service.js').Deps, ctx?: {waitUntil: (p: Promise<unknown>) => void}}} [overrides]
+ * @param {{now?: () => number, verifier?: any, deps?: import('./vault/service.js').Deps, ctx?: {waitUntil: (p: Promise<unknown>) => void}}} [overrides]
  *   the Worker passes ctx; tests pass the rest
  * @returns {Promise<Response>}
  */
@@ -228,8 +263,8 @@ export async function handle(request, env, overrides = {}) {
     return respondError(json, 'not_found', 'Not found');
   }
   const { route, params } = found;
-  if (HANDLERS[route.handler]) return HANDLERS[route.handler](env, request);
   try {
+    if (HANDLERS[route.handler]) return await HANDLERS[route.handler](env, request, { route, params, overrides });
     let auth = null;
     if (route.access !== PUBLIC) {
       auth = await authorize(request, env, route.access, overrides.verifier || verifierFor(env), { ...(route.path.includes('/:id') ? { secret: params.id } : {}), app: APP_HANDLERS.has(route.handler) });

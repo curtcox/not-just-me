@@ -12,6 +12,8 @@ import {
 import { groupOf } from './util.js';
 import { apiError, check } from './errors.js';
 
+import { PROCEDURE_ONLY } from '../../packages/core/index.js';
+
 const HEX = /^[0-9a-f]+$/;
 const MAX_VALUE_HEX = 2 * 8192;
 const MAX_COMMITMENTS_CHARS = 64 * 1024;
@@ -25,6 +27,7 @@ const MAX_COMMITMENTS_CHARS = 64 * 1024;
 export function checkProcedureFor(meta, procedure) {
   const problems = validateProcedure(procedure, { allowAgents: true });
   check(!problems.length, 'bad_procedure', 'The procedure is not valid', { problems });
+  if (procedure.place?.strength === 'witnessed') check(meta.type !== PROCEDURE_ONLY, 'bad_procedure', 'Procedure-only gates cannot use anchors that hold a share');
   if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
   if (procedure.liveness) {
     const watcher = meta.custodians[procedure.liveness.person];

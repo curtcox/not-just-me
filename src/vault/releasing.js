@@ -15,6 +15,7 @@ import { checkWitnessRelease, evidenceForWitness } from './witnessing.js';
 import { groupOf } from './util.js';
 import { keyFor } from './vault-key.js';
 import { approverId } from './visibility.js';
+import { releaseGate } from './gate-requests.js';
 
 /** Methods of SecretRecord for releasing requests. */
 /**
@@ -53,6 +54,10 @@ export async function release(record, account, digest) {
   check(state === 'ready', 'not_ready', `The request is ${state}`, { failures });
   check(!['rotate', 'destroy', 'sign'].includes(r.request.kind), 'not_a_use', `A ${r.request.kind} request is applied with its own call, not released`);
   check(r.request.kind !== 'change', 'reshare_instead', 'A change is applied by re-sharing, so nobody needs to see the value');
+  return r.gate ? releaseGate(record, meta, version, r) : releaseShares(record, { meta, version, r, digest, approved });
+}
+
+async function releaseShares(record, { meta, version, r, digest, approved }) {
   const tree = effectiveTree(version.procedure);
   const vaultLeaf = leaves(tree).find((l) => l.holder === 'vault');
   // A decrypt request's requester may add their own partials: asking is their consent.

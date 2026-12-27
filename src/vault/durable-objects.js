@@ -6,6 +6,8 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { dbaSettings } from '../auth.js';
+import { PROCEDURE_ONLY } from '../../packages/core/index.js';
+import { deliverGateAnswers } from './gate-requests.js';
 import { renewAll } from './billing.js';
 import { errorCode } from './error-codes.js';
 import { PersonRecord } from './person.js';
@@ -32,17 +34,25 @@ export class SecretDO extends DurableObject {
   /** @param {string} method @param {unknown[]} args */
   async call(method, args) {
     const record = this.record();
-    const invoke = () => envelope(record, method, args);
-    // Keep the one-use invitation and its confirmation atomic relative to other object calls.
-    const result = ['accept', 'confirmAgent'].includes(method) ? await this.ctx.blockConcurrencyWhile(invoke) : await invoke();
-    if (result.ok) await countCall(record, method, result.value);
-    return result;
+    const invoke = async () => {
+      const result = await envelope(record, method, args);
+      if (result.ok) await countCall(record, method, result.value);
+      return result;
+    };
+    // Serialize gate transitions and the one-use invitation steps against other calls.
+    const procedureOnly = (await record.store.readMeta())?.type === PROCEDURE_ONLY;
+    return procedureOnly || ['accept', 'confirmAgent'].includes(method) ? this.ctx.blockConcurrencyWhile(invoke) : invoke();
   }
 
   /** Renews the secret's and its documents' paid years when they end (src/vault/billing.js, P13). */
   async alarm() {
     const record = this.record();
-    await renewAll(this.env, { ...stubs(this.env), secret: () => record }, '', Date.now());
+    const renew = () => renewAll(this.env, { ...stubs(this.env), secret: () => record }, '', Date.now());
+    if ((await record.store.readMeta())?.type !== PROCEDURE_ONLY) return renew();
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await deliverGateAnswers(record, { issuer: dbaSettings(this.env).issuer });
+      await renew();
+    });
   }
 }
 

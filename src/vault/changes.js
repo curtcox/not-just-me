@@ -15,6 +15,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { keyFor } from './vault-key.js';
 import { check } from './errors.js';
 import { HANDOFF_WAITS } from './handoff.js';
+import { PROCEDURE_ONLY } from '../../packages/core/index.js';
 import { checkProcedureFor, expectedShares } from './dealing.js';
 import { approverId } from './visibility.js';
 
@@ -31,7 +32,7 @@ export function checkProposal({ meta, current, proposed, witnesses, waits }) {
   check(digestOf(proposed) !== digestOf(current), 'no_change', 'The proposal is the procedure as it stands');
   if (proposed.time) check(witnesses.includes(proposed.time.witness), 'unknown_witness', `This vault does not work with a time witness called ${proposed.time.witness}`);
   const rules = changeRules(current, proposed, waits);
-  if (rules.removed_people.length && !waits) {
+  if (rules.removed_people.length && !waits && meta.type !== PROCEDURE_ONLY) {
     // The new version is dealt from the current one, so the holders who remain must be able to open it.
     const tree = effectiveTree(current);
     const remaining = leaves(tree).filter((l) => !rules.removed_people.includes(approverId(l.holder))).map((l) => l.path);
@@ -70,7 +71,7 @@ export function proposalView(proposal, names) {
 export const DESTROY_WAIT_SECONDS = 7 * DAY_SECONDS;
 
 /** Whether a request is a change, which is always re-shared (spec/sharing.md §6). */
-export const reshares = (_version, r) => r.request.kind === 'change';
+export const reshares = (version, r) => r.request.kind === 'change' && !version.gate;
 
 /**
  * Checks a holder's contributions to a re-shared change and returns them (spec/sharing.md §6).

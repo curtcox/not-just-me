@@ -14,6 +14,7 @@ import { forget, unlockLeafKey } from './leaf.js';
 import { deleteRequestKey, loadRequestKey } from './store.js';
 import { act, route } from './main.js';
 import { commitMine, keyRequestBlock, partialsMine } from './key-view.js';
+import { gateDetails } from './gate-view.js';
 import { duressBlock } from './roles-view.js';
 import { NEARBY_LINK, NEARBY_SERVICE } from '/lib/packages/core/presence.js';
 import { appHash, canReadNearby, readNearby } from './native.js';
@@ -159,7 +160,7 @@ async function applyChange(secret, view, me) {
     const mine = view.my_shares.filter((s) => s.holder === `person:${view.me}`);
     if (!mine.every((s) => view.contributed_by.includes(s.path))) await contributeMine(secret, view, me);
     const { procedure } = view.proposal;
-    const signed = procedure.time ? await signVersion({ secret, version: view.request.procedure_version + 1, procedure, fingerprint: view.fingerprint, person: view.me }) : null;
+    const signed = procedure.time || view.procedure_gate ? await signVersion({ secret, version: view.request.procedure_version + 1, procedure, fingerprint: view.fingerprint, gate: view.procedure_gate, person: view.me }) : null;
     const apply = () => api('POST', `/secrets/${secret}/requests/${view.digest}/reshare`, signed ? { body: { statement: signed.payload }, statement: signed.jws } : {});
     await withConsent(await api('GET', `/secrets/${secret}`), procedure, apply);
   });
@@ -221,6 +222,15 @@ async function reveal(secret, view, out, me) {
   );
 }
 
+function matchingLine(view, mine, requester) {
+  const label = view.gate ? 'Match this number with the DBA request: ' : mine ? 'Read this number to the people approving: ' : `Check that ${requester} sees the same number: `;
+  return h('p.matching', null, label, h('strong#matching', null, view.gate?.number ?? view.matching_number));
+}
+
+function canAnswer(mine, view, info) {
+  return !mine || Boolean(view.gate && info.procedure?.self_approval);
+}
+
 /** The request details people see before deciding how to answer. */
 function requestContext(view, label, requester) {
   const when = new Date(view.request.opened_at * SECOND_MS).toLocaleString();
@@ -249,7 +259,8 @@ export async function requestView(secret, digest, me) {
   show(
     h('h1', { tabindex: -1 }, mine ? (change ? 'Your proposed change' : 'Your request') : change ? `${names[view.request.requester]} proposes a change to ${info.label}` : `${names[view.request.requester]} asks to use ${info.label}`),
     requestContext(view, info.label, names[view.request.requester]),
-    h('p.matching', null, mine ? 'Read this number to the people approving: ' : `Check that ${names[view.request.requester]} sees the same number: `, h('strong#matching', null, view.matching_number)),
+    gateDetails(secret, view, mine),
+    matchingLine(view, mine, names[view.request.requester]),
     change && view.proposal ? proposalBlock(view.proposal, names) : null,
     keyRequestBlock(secret, view, me, names, out),
     view.drill ? drillBlock(view.drill, names) : null,
@@ -262,7 +273,7 @@ export async function requestView(secret, digest, me) {
     view.failures.length && view.state === 'open' ? h('ul.small', null, view.failures.map((f) => h('li', null, f.message))) : null,
     observer ? h('p.small', null, 'You can see this request, but not answer it.') : null,
     duressBlock(secret, view, names),
-    !observer && !mine && view.state === 'open' && !answered.includes(view.me) ? h('div.answer', null,
+    !observer && canAnswer(mine, view, info) && view.state === 'open' && !answered.includes(view.me) ? h('div.answer', null,
       me.pins_set ? [h('label', { for: 'pin' }, 'Your approval PIN'), pinInput] : null,
       h('button.primary.big#approve', { onclick: () => approve(secret, view, me, me.pins_set ? pinInput : null) }, 'Approve'),
       h('button.big.danger#deny', { onclick: async () => { await act('Denying', () => sendStatement(secret, digest, { typ: 'notjustme-answer/1', person: view.me, answer: 'deny' })); route(); } }, 'Deny')) : null,

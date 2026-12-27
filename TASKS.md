@@ -161,7 +161,8 @@ Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). K1 an
 - [x] Approvers see the requesting app's origin (`requested_by`) ^K2 after:dba-fk5 who:claude done:2026-12-27
   Use the `requested_by` origin on the DBA frame credential in the approver view. K3 continues to limit app credentials to drills.
   The vault records the verified opening DBA credential’s requested_by origin in the request view and audit entry. Approvers see it as text, including on narrow screens. Tests cover spoofed body and header values, missing or malformed claims, and unchanged request digests. All 470 unit/integration tests, 11 Chromium app tests, lint and the protocol-vector check passed locally.
-- [/] Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest ^K4 after:dba-b20 who:claude
+- [x] Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest ^K4 after:dba-b20 who:claude done:2026-12-27
+  Implemented procedure-only secrets, verified DBA webhook events, digest-bound custodian approvals, optional independent witness decisions and durable signed callbacks. The requester explicitly releases the approved action. Local verification passed 479 unit and integration tests, 12 Chromium tests, lint, file sizes, protocol vectors and the Python reference tests. Live acceptance still depends on vault deployment and DBA registration (F4/F5).
 
 ## Proof of person and place for other services
 
