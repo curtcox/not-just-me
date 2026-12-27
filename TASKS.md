@@ -151,16 +151,16 @@ terms and privacy pages, the external security review
 
 ## Requests from other apps: Fragment Kit
 
-Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). K1 and K3 built 2026-12-06 (not deployed); K2 waits on DBA; K4 on DBA B20; K5 on an owner decision.
+Requested 2026-12-06; plan [`todo/fragment_kit.md`](todo/fragment_kit.md). K1 and K3 were built on 2026-12-06 and await deployment. DBA deployed the prerequisites for K2 and K4 on 2026-12-13. Vault implementation remains open for both. The owner cancelled K5 on 2026-12-16.
 
-- [ ] DBA carries `requested_by` on frame credentials (DBA task B20, FK5) ^dba-fk5 who:dba #external
-- [ ] DBA ships Fragment Kit Slice C's `webhook` gates (DBA task B20) ^dba-b20 who:dba #external
+- [x] DBA carries `requested_by` on frame credentials (DBA task B20, FK5) ^dba-fk5 who:dba #external done:2026-12-27
+  DBA B20 records FK5 deployed on 2026-12-13. Verified against DBA main b792efa on 2026-12-27, when the production v1.4 and v1.5 frames both returned HTTP 200.
+- [x] DBA ships Fragment Kit Slice C's `webhook` gates (DBA B20, FK3) ^dba-b20 who:dba #external done:2026-12-27
+  DBA B20 records the FK3 webhook gate deployment on 2026-12-13. Verified against DBA main b792efa on 2026-12-27. FK4 manifest support remains separate and open.
 - [ ] DBA supports check-ins with no person present and a native sign-in path (spec/native.md §4) ^dba-native who:dba #external
 - [ ] Approvers see the requesting app's origin (`requested_by`) ^K2 after:dba-fk5
-  **Blocked on DBA:** a plain-grants frame credential does not carry `requested_by` (DBA records it on the enrollment only), and the device name is self-asserted, so the vault has nothing trustworthy to show.
-  Asked as DBA B20 FK5.
-  Until then apps may open drills only (K3)
-- [ ] Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest (needs DBA B20) ^K4 after:dba-b20
+  Use the `requested_by` origin on the DBA frame credential in the approver view. K3 continues to limit app credentials to drills.
+- [ ] Procedure-only secrets answering a DBA `webhook` gate, bound to the action's digest ^K4 after:dba-b20
 
 ## Proof of person and place for other services
 
