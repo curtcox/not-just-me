@@ -28,8 +28,10 @@ GitHub environment secrets or your own shell.
    - `DBA_ACCOUNT`: your devicebasedauth.org account id. It is public, and is served at
      `/.well-known/devicebasedauth.json` so that DBA can verify the domain;
    - `FOUNDERS`: your DBA account id (and any others, comma-separated) who may create secrets
-     without an invitation. The family launch is invite-only (runbooks §7);
-   - `NJM_STAGING_DEPLOY_ENABLED`: `true`, once the steps above are done.
+     without an invitation. The family launch is invite-only (runbooks §7).
+
+   Leave the repository variable `NJM_STAGING_DEPLOY_ENABLED` unset during setup. Pushes to
+   `main` skip the staging deploy until this variable is exactly `true`.
 5. Give each Worker its **vault key**: the private key that the vault's one share of every secret
    is wrapped to (D2). Make a separate key for each environment, and keep no copy anywhere else. If
    it is lost, every secret needs a new version dealt by its owner.
@@ -93,14 +95,17 @@ GitHub environment secrets or your own shell.
    npx wrangler r2 bucket create notjustme-documents
    ```
 
-8. Run **Deploy staging** (Actions → Deploy staging → Run workflow). It deploys
-   `staging.notjustme.us` as a Workers custom domain, so Cloudflare creates the DNS record, and checks
-   that the site serves the commit.
+8. Run **Deploy staging** manually on `main` (Actions → Deploy staging → Run workflow).
+   Manual runs on `main` work with the flag unset. The workflow deploys `staging.notjustme.us`
+   as a Workers custom domain and verifies that `/health` and `/version` report staging at that
+   commit. After the first successful staging run, set the repository Actions variable
+   `NJM_STAGING_DEPLOY_ENABLED=true` to enable staging deploys on future pushes to `main`.
 9. Run **Deploy production** on `main` and approve it. It refuses unless staging already serves the
    same commit. The holding page is then live at https://notjustme.us.
 
 10. **The time witness** (task W1) runs in account B on `workers.dev`:
-   - In GitHub, create environments `witness-staging` and `witness-production` (the latter with
+   - Enable a `workers.dev` subdomain for account B. In GitHub, create environments
+     `witness-staging` and `witness-production` (the latter with
      **required reviewers: you**), each with secret `CLOUDFLARE_WITNESS_API_TOKEN` (the account B
      token). Set the variable `CLOUDFLARE_WITNESS_ACCOUNT_ID` to the account B id.
    - Give each witness its key, logged in to account B (`npx wrangler login`), a different key for
@@ -117,24 +122,27 @@ GitHub environment secrets or your own shell.
    - Run **Deploy time witness** for staging, then production. Note each `workers.dev` URL.
    - Tell each vault where its witness is: set the variable `WITNESSES` under the GitHub environments
      `staging` and `production` to `[{"id":"clock","url":"https://<the witness URL>"}]`, then deploy
-     the vault again. Check that `/api/v1/config` lists the witness.
+     the vault again. Check that each vault's `/api/v1/config` lists its witness and that
+     the witness's `/health` responds.
 
 ## 3. devicebasedauth.org audience (F5)
 
 1. In the DBA dashboard, create an API key with the `audiences:write` scope, and make sure your
    balance covers two audience registrations.
-2. Once production and staging serve `/.well-known/devicebasedauth.json` with your account id:
+2. Preview both audience requests locally. These commands require no API key and make no request.
 
    ```bash
+   node scripts/register-audience.mjs --env staging --dry-run
    node scripts/register-audience.mjs --env production --dry-run
    ```
 
-   ```bash
-   DBA_API_KEY=dbak_… node scripts/register-audience.mjs --env production
-   ```
+   Once each vault serves `/.well-known/devicebasedauth.json` with your account id, supply your
+   scoped `DBA_API_KEY` in the shell environment and register that audience. Confirm each
+   registration in the DBA dashboard.
 
    ```bash
-   DBA_API_KEY=dbak_… node scripts/register-audience.mjs --env staging
+   node scripts/register-audience.mjs --env staging
+   node scripts/register-audience.mjs --env production
    ```
 
 3. ~~File the G6 request in device-based-auth's backlog.~~ Done 2026-12-15: DBA built it (device

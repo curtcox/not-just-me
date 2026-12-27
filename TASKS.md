@@ -25,11 +25,13 @@ terms and privacy pages, the external security review
 - [/] Cloudflare accounts A (vault) and B (witness); holding page on notjustme.us; staging subdomain ^F4 needs:ops who:curt
   Worker, holding page, `/health`, `/version`, staging and production deploy workflows built.
   **Left (owner)**: accounts, token, GitHub environments and variables, first deploys (setup §2)
+  Staging [run 52125414240](https://github.com/curtcox/not-just-me/actions/runs/52125414240) on main at db9984f skipped the deploy job before any steps. The push gate requires the repository Actions variable NJM_STAGING_DEPLOY_ENABLED=true. GitHub currently has no such variable and lists only the github-pages environment. Neither vault hostname resolved during verification. Vault and witness Wrangler dry runs passed for staging and production. **Left (owner)**: configure separate Cloudflare accounts and scoped tokens, vault R2 buckets, required Worker keys, and all four GitHub deployment environments with their variables, secrets and production approvals. Deploy and verify the witness and vault in each environment, wire the witness URLs into the vaults, then verify health. First run staging manually on main and enable the repository flag after it succeeds. Approve production once staging serves the same commit. See [setup §2](docs/ops/setup.md#2-cloudflare-f4).
 - [/] Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) ^F5 needs:ops who:curt
   Audience definitions, a validated registration script and the G6 request text are ready.
   **Left (owner)**: API key, register both audiences, file G6 in DBA (setup §3)
   2026-12-15: G6 filed in DBA as ^g6-statements (todo/g6_device_statements.md). Left (owner): Cloudflare first deploys (F4; notjustme.us does not answer yet), API key, register both audiences
   2026-12-15: DBA built G6 (device statements; deployed with DBA 456b347, SDK v1.8.0); moving approvals to them is ^g6-adopt
+  Both DBA registration dry runs validated the expected audience and namespace (staging.notjustme.us → notjustme-staging, notjustme.us → notjustme), with no API calls. G6 is already deployed. **Left (owner)**: after F4, verify both vaults serve the correct DBA account at /.well-known/devicebasedauth.json, create an audiences:write key and check the balance covers two registrations, run the registration for each environment, and confirm both audiences in DBA. See [setup §3](docs/ops/setup.md#3-devicebasedauthorg-audience-f5).
 
 ## Phase 1: spec, threat model, crypto core, spikes
 
