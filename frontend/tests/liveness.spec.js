@@ -34,11 +34,15 @@ test("the app reminds and checks in for a dead man's switch, and opens app links
 
   // With the setting on, opening the app checks in.
   await me.page.evaluate(() => { location.hash = '#/'; });
-  await me.page.getByLabel(/Check in for me whenever I open this app/).check();
-  await expect.poll(async () => {
-    await me.page.evaluate((hash) => { location.hash = hash; }, secretHash);
-    return me.page.locator('.checkin').textContent();
-  }).toContain('You last checked in');
+  const checkInPath = `/api/v1${secretHash.replace('#/s/', '/secrets/')}/checkin`;
+  const [checkIn] = await Promise.all([
+    me.page.waitForResponse((response) => response.request().method() === 'POST'
+      && new URL(response.url()).pathname === checkInPath),
+    me.page.getByLabel(/Check in for me whenever I open this app/).check(),
+  ]);
+  expect(checkIn.status()).toBe(200);
+  await me.page.evaluate((hash) => { location.hash = hash; }, secretHash);
+  await expect(me.page.locator('.checkin')).toContainText('You last checked in');
 
   // An App Link opens the screen it names, and only links to the vault's own /app/ count.
   await me.page.evaluate(() => { location.hash = '#/'; });
