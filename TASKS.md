@@ -1,6 +1,6 @@
 # Not Just Me: work
 
-The active work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/155fd140095286e1449c6c540c756ec7cb3953a2c71e76383761b6376a044c03/docs/formats/tasklines.md).
+The active work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/82743030a7407ae35a89abcde853a261e8251a09134b2a2c74a07f55ff42eede/docs/formats/tasklines.md).
 See [completed tasks](TASKS-done.md) for the archive. The plan is [`todo/master_plan.md`](todo/master_plan.md),
 and decisions are in [`status/decisions.md`](status/decisions.md). Agents: see "Work tracking" in
 [AGENTS.md](AGENTS.md). The status site reads the `## Phase N:` sections in both files.
