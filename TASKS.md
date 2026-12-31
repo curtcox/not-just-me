@@ -129,11 +129,12 @@ terms and privacy pages, the external security review
   **Left (owner)**: accept P10, set up Stripe (setup §4)
   Since 2026-12-15 money is in tally, not Stripe (^tally-balances); the owner's setup is ^tally-setup
   Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
-- [ ] Terms, privacy, user docs, published change classification ^PL2 needs:docs who:claude
+- [x] Terms, privacy, user docs, published change classification ^PL2 needs:docs who:claude done:2026-12-31
   notjustme.us/pricing, /limits (who can defeat what, and the honest limits of the threat model), /changes (the published change classification, R7.6), /help (user guide), /privacy and /terms, linked from the home page.
   `scripts/public-pages.test.js` checks the pages against the prices, top-up limits, change waits and duress hold the vault applies; `frontend/tests/holding-page.spec.js` loads each one.
   **Left (owner)**: legal review of terms and privacy, which are marked as drafts
   Owner 2026-12-31 (asked in session): use the terms approved for devicebasedauth.org on 2026-12-30 (its frontend/terms.html and privacy.html) for the entity, address, contact, age, venue, liability cap and refunds; where a draft leaves a choice open, say what the code does today; no lawyer. Do not publish: the owner reads each page first (^legal-approve).
+  Terms and privacy take effect 2026-12-31; scripts/public-pages.test.js requires a real date. notjustme.us does not resolve yet, so nobody sees the pages until production is set up.
 - [ ] External security review; findings closed ^PL5 needs:review who:curt start:2027-03-27
   [docs/security/external-review.md](docs/security/external-review.md): scope, packet, questions (N1 first) and how to record findings.
   **Left (owner)**: engage the reviewer, and close every high and critical finding
@@ -155,7 +156,8 @@ terms and privacy pages, the external security review
   The status site's web gate checks every item of master plan §9: features live, phases 0–7 done (PL8 itself aside), 14 days of green production checks, PL5 closed, the family drill and a `### Public drill on` entry in docs/ops/family-drill.md, and the owner's sign-off line in status/decisions.md (`scripts/status-data.test.js`).
   **Left (owner)**: everything it checks
   Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
-- [ ] Read the finished Terms and Privacy pages and approve publishing them ^legal-approve needs:legal who:curt after:PL2
+- [x] Read the finished Terms and Privacy pages and approve publishing them ^legal-approve needs:legal who:curt after:PL2 done:2026-12-31
+  Owner 2026-12-31 (asked in session): "Approved, publish", after a reading copy of all eight pages.
 
 ## Phase 8: iOS and Android apps
 
