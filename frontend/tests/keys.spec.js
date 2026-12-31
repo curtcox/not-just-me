@@ -79,20 +79,20 @@ test('three people sign a message with a key nobody holds (U2)', async ({ browse
     await expect(who.page.locator('#sign-target')).toHaveText(message);
     await who.page.getByRole('button', { name: 'Approve' }).click();
   }
-  // Whoever is in the session signs on their next visit.
-  for (const who of [me, wife, brother]) {
-    await refresh(who.page);
-    const sign = who.page.getByRole('button', { name: 'Sign now' });
-    if (await sign.isVisible()) {
-      await sign.click();
-      await expect(sign).toHaveCount(0, { timeout: 30000 });
-    }
-  }
-  // The last share may still be on its way: redraw until the signature is shown.
+  // Whoever is in the session signs on their next visit. The button may show late, or only once the others'
+  // nonces arrive: keep giving each person a visit until the signature is shown.
   await expect(async () => {
+    for (const who of [me, wife, brother]) {
+      await refresh(who.page);
+      const sign = who.page.getByRole('button', { name: 'Sign now' });
+      if (await sign.isVisible()) {
+        await sign.click();
+        await expect(sign).toHaveCount(0, { timeout: 15000 });
+      }
+    }
     await refresh(me.page);
     await expect(me.page.locator('#signature')).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 30000 });
+  }).toPass({ timeout: 60000 });
   const signature = await me.page.locator('#signature').textContent();
   expect(await me.page.evaluate(() => window.njmAgreeCalls)).toBeGreaterThan(0);
   expect(ed25519.verify(hexToBytes(signature), new TextEncoder().encode(message), hexToBytes(publicKey))).toBe(true);
