@@ -28,42 +28,49 @@ terms and privacy pages, the external security review
   Worker, holding page, `/health`, `/version`, staging and production deploy workflows built.
   **Left (owner)**: accounts, token, GitHub environments and variables, first deploys (setup §2)
   Staging [run 52125414240](https://github.com/curtcox/not-just-me/actions/runs/52125414240) on main at db9984f skipped the deploy job before any steps. The push gate requires the repository Actions variable NJM_STAGING_DEPLOY_ENABLED=true. GitHub currently has no such variable and lists only the github-pages environment. Neither vault hostname resolved during verification. Vault and witness Wrangler dry runs passed for staging and production. **Left (owner)**: configure separate Cloudflare accounts and scoped tokens, vault R2 buckets, required Worker keys, and all four GitHub deployment environments with their variables, secrets and production approvals. Deploy and verify the witness and vault in each environment, wire the witness URLs into the vaults, then verify health. First run staging manually on main and enable the repository flag after it succeeds. Approve production once staging serves the same commit. See [setup §2](docs/ops/setup.md#2-cloudflare-f4).
-- [ ] Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) ^F5 needs:ops who:curt
+  Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01. This is the one setup sitting, all of docs/ops/setup.md section 2: accounts A and B, tokens, environments, VAULT_HPKE_SECRET and PUSH_VAPID_KEY, buckets, staging, production and the witness. It covers what ^V1, ^W1 and ^FL1 left to the owner.
+- [ ] Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) ^F5 who:claude after:F4
   Audience definitions, a validated registration script and the G6 request text are ready.
   **Left (owner)**: API key, register both audiences, file G6 in DBA (setup §3)
   2026-12-15: G6 filed in DBA as ^g6-statements (todo/g6_device_statements.md). Left (owner): Cloudflare first deploys (F4; notjustme.us does not answer yet), API key, register both audiences
   2026-12-15: DBA built G6 (device statements; deployed with DBA 456b347, SDK v1.8.0); moving approvals to them is ^g6-adopt
   Both DBA registration dry runs validated the expected audience and namespace (staging.notjustme.us → notjustme-staging, notjustme.us → notjustme), with no API calls. G6 is already deployed. **Left (owner)**: after F4, verify both vaults serve the correct DBA account at /.well-known/devicebasedauth.json, create an audiences:write key and check the balance covers two registrations, run the registration for each environment, and confirm both audiences in DBA. See [setup §3](docs/ops/setup.md#3-devicebasedauthorg-audience-f5).
+  Owner 2026-12-31 (asked in session): agents do this after ^F4, with a short-lived key the owner approves; the two registrations are paid from credit already there. State the price first.
 
 ## Phase 1: spec, threat model, crypto core, spikes
 
-- [ ] Spike: WebAuthn PRF and backup flags across browsers and security keys ^S1 needs:ops who:curt
+- [x] Spike: WebAuthn PRF and backup flags across browsers and security keys ^S1 needs:ops who:curt done:2026-12-31
   GO in Chromium (CI regression test); **Left**: real-device matrix ([write-up](done/spike-s1-webauthn-prf.md))
+  Owner 2026-12-31 (asked in session): accept the specs and the threat model as drafted for the family launch, without a separate read; read the public limits page during the family drill; do the phone tests in the staging trial; start with no critical secret in it. The spike's answer is GO in Chromium; the real-device passkey matrix was not run and moved to ^W4.
 - [/] `spec/`: procedure language, compiler, statements, request lifecycle, audit chain, change classes, witness protocol ^S6
   All seven drafted: procedure.md, sharing.md (compiler), statements.md, requests.md (lifecycle), audit chain (audit.js), changes.md, witness.md.
   Statements and lifecycle are implemented with vectors.
   **Left**: owner review; the anchor protocol goes into a spec in phase 3
-  - [ ] Owner review of the drafted specs ^specs-review needs:review who:curt
+  - [x] Owner review of the drafted specs ^specs-review needs:review who:curt done:2026-12-31
+    Owner 2026-12-31 (asked in session): accept the specs and the threat model as drafted for the family launch, without a separate read; read the public limits page during the family drill; do the phone tests in the staging trial; start with no critical secret in it. Accepted as drafted, not read through by the owner; the outside review before public sign-up still stands.
   - [x] The anchor protocol spec, in phase 3 done:2026-12-15
     spec/anchors.md: pairing, codes, nearby links, release, and contributions to re-shared changes
-- [ ] `docs/threat-model.md` ^S7 needs:review who:curt
+- [x] `docs/threat-model.md` ^S7 needs:review who:curt done:2026-12-31
   Written.
   **Left (owner)**: review
+  Owner 2026-12-31 (asked in session): accept the specs and the threat model as drafted for the family launch, without a separate read; read the public limits page during the family drill; do the phone tests in the staging trial; start with no critical secret in it. Accepted as drafted, not read through by the owner.
 
 ## Phase 2: vault MVP (reveal short values)
 
-- [/] Vault Worker, Durable Objects, `API_ROUTES`, policy share ^V1 needs:ops who:curt
+- [x] Vault Worker, Durable Objects, `API_ROUTES`, policy share ^V1 needs:ops who:curt done:2026-12-31
   Reveal and drill flow works end to end with DBA credentials, in Vitest (`src/vault/flow.test.js`) and in workerd (`npm run smoke:local`).
   Routes are in `src/router.js`, the records in `src/vault/`.
   Approvals are DBA device statements (DBA-Statement header, spec/statements.md §2).
   **Left (owner)**: `VAULT_HPKE_SECRET` per environment ([setup §2.5](docs/ops/setup.md))
   - [x] Sign approvals as DBA device statements (dba-statement+jwt, DBA ^g6-statements, SDK v1.8.0) instead of the DPoP-nonce fallback; re-vendor dba-verify ^g6-adopt who:claude done:2026-12-15
     Statements are DBA device statements in the DBA-Statement header (signed payload = body, key of the call's credential); evidence {payload, credential, statement}, checked again by the witness; vendor at DBA 456b347; web app on SDK v1.8.0. vitest 356, e2e 25, smoke:local pass
+  Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01. Built. The step left, VAULT_HPKE_SECRET for each environment (setup 2.5), is now part of ^F4.
 - [/] Web app: sign-in, authenticators, secrets, invitations, procedure builder, request, approve, reveal, re-key ^V2
   At `/app/`, with no framework: DBA sign-in (browser SDK, or a test device locally), WebAuthn PRF leaf keys, invitations by link, an all / at-least-N / any-one builder with a live plain-language preview, requests with matching numbers, one-screen approval, reveal with immediate re-key, drills.
   **Left**: try it with the real DBA SDK once F5 is done; usability pass on phones
   - [ ] Try it with the real DBA SDK ^real-dba-sdk after:F5
-  - [ ] Usability pass on phones ^phone-usability needs:review who:curt
+  - [-] Usability pass on phones ^phone-usability needs:review who:curt
+    Owner 2026-12-31 (asked in session): accept the specs and the threat model as drafted for the family launch, without a separate read; read the public limits page during the family drill; do the phone tests in the staging trial; start with no critical secret in it. Moved to ^W4.
 - [/] Notices by email and Web Push, with delivery failures shown ^V3
   Web Push works (ported from DBA, encrypted to the browser): custodians hear of new requests and of each use, and the requester hears when the request is approved or ends.
   Every result, failures included, is in the audit chain.
@@ -73,40 +80,46 @@ terms and privacy pages, the external security review
     Owner 2026-12-16 (asked in session): Amazon SES, as DBA uses
   - [x] Email notices after:V3-provider done:2026-12-17
     src/vault/email.js (SES v2, SigV4, ported from DBA e0bb061); an address per person confirmed by a code (person-email.js, POST/DELETE /api/v1/me/email); every request notice also by email, priced as email_notice ($0.000219); form under Notices. vitest 409, e2e 30. Sends once ^V3-ses is done
-  - [ ] Verify notjustme.us in Amazon SES and store its sending key ^V3-ses needs:ops,secrets who:curt
+  - [ ] Verify notjustme.us in Amazon SES and store its sending key ^V3-ses needs:ops,secrets who:curt start:2027-07-01
+    Owner 2026-12-31 (asked in session): set up Amazon SES for devicebasedauth.org only for now; the other sites wait until 2027-07-01.
 - [ ] Three-party e2e test against a local DBA; staging deploy ^V4 after:F4,F5
   `frontend/tests/app.spec.js` passes with three browser contexts against a fake DBA issuer (`scripts/fake-dba-server.mjs`).
   **Left**: the same against a real local DBA, and on staging (F4, F5)
 
 ## Phase 3: witnesses, time and place
 
-- [ ] Time witness Worker (account B): windows, exceptions, validity, waits, vetoes, rate limits ^W1 needs:ops who:curt
+- [ ] Time witness Worker (account B): windows, exceptions, validity, waits, vetoes, rate limits ^W1 who:claude after:F4
   `witness/` is its own Worker ([spec/witness.md](spec/witness.md)).
   The owner's device signs each version document; the witness timestamps requests, checks every statement's DBA evidence itself, takes vetoes straight from custodians, and releases its share only when its own clock agrees.
   Tests cover a DST change, exceptions, the vault's clock disagreeing, vetoes, rate limits and failing closed (`src/vault/witness-flow.test.js`), the smoke run uses both Workers, and the app has day-and-hour and wait controls and a Stop button.
   **Left (owner)**: account B, `WITNESS_SECRET` and `WITNESSES` ([setup §2.9](docs/ops/setup.md)); countersigned heads (spec §5)
+  Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01. Account B, WITNESS_SECRET and WITNESSES (setup 2.9 and 2.10) are now part of ^F4. Left here for an agent: countersigned heads (spec section 5).
 - [ ] The owner's example procedure end-to-end on staging ^W4 needs:ops after:F4,F5 who:curt
   Passes locally: any two of three, weekdays 9–5 in Chicago kept by the witness, and the parents' house by anchor, with refusals naming time, people and place before it reveals (`src/vault/owner-example.test.js`).
   **Left (owner)**: staging and the witness deployed (F4, F5, [setup §2.9](docs/ops/setup.md)), then the same run there
+  Owner 2026-12-31 (asked in session): accept the specs and the threat model as drafted for the family launch, without a separate read; read the public limits page during the family drill; do the phone tests in the staging trial; start with no critical secret in it. So this trial also covers, on the family's real phones: passkey behavior on each device (from ^S1, done/spike-s1-webauthn-prf.md) and a usability pass (from ^phone-usability).
 
 ## Phase 6: family launch on notjustme.us
 
-- [ ] Production deploy workflow with environment approval; witness production deploy ^FL1 needs:ops who:curt
+- [x] Production deploy workflow with environment approval; witness production deploy ^FL1 needs:ops who:curt done:2026-12-31
   Deploy production and Deploy time witness are manual, need the owner's approval, and refuse unless staging serves the commit.
   Invite-only signup (D5, P7): `SIGNUP=invite` lets `FOUNDERS` and invited people create secrets; `closed` stops new secrets in an incident.
   **Left (owner)**: setup §2, then the first production deploys
-- [ ] Runbooks, internal security review log, production live checks ^FL2 needs:ops after:FL1 who:curt
+  Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01. Built. The steps left, setup section 2 and the first production deploys, are now part of ^F4.
+- [ ] Runbooks, internal security review log, production live checks ^FL2 after:F4 who:claude
   [docs/ops/runbooks.md](docs/ops/runbooks.md): deploy, rollback, witness outage, key rotation (both keys keep a previous key while secrets move), incident, live checks, invitations.
   [docs/security/review-log.md](docs/security/review-log.md): 13 items, none high open; fixes for opaque decrypt targets, non-text messages to sign, an unseen audit chain (the app's Activity section) and byte-counted body limits.
   Live checks now check config, the witness, the app's CSP and the DBA domain file (`ok` vs `up`).
   **Left (owner)**: 14 days of green production checks
-- [ ] Family drill recorded ^FL3 needs:ops after:FL1 who:curt
+  Owner 2026-12-31 (asked in session): agents watch for the 14 days of passing production checks once the site is up.
+- [ ] Family drill recorded ^FL3 needs:ops after:F4 who:curt
   Guide and record template in [docs/ops/family-drill.md](docs/ops/family-drill.md).
   **Left (owner)**: run it in production
+  Owner 2026-12-31 (asked in session): accept the specs and the threat model as drafted for the family launch, without a separate read; read the public limits page during the family drill; do the phone tests in the staging trial; start with no critical secret in it. The drill includes reading notjustme.us/limits and saying whether anything there is a surprise.
 
 ## Phase 7: public web launch
 
-- [ ] Stripe prepaid balance, pricing, price-floor tests ^PL1 needs:decide,ops who:curt
+- [ ] Stripe prepaid balance, pricing, price-floor tests ^PL1 needs:decide,ops who:curt start:2027-07-01
   src/vault/billing.js: balances in integer micro-dollars per account; a secret's first year is charged when it is created and renewed when next used, notices and documents are charged as used, and refused actions are refunded.
   A lack of balance refuses only what costs money: notices are recorded as undelivered (`unfunded`), and requests, approvals and secrets are untouched (P7).
   Stripe Checkout top-ups, credited once by a signed webhook from Stripe's own total.
@@ -115,10 +128,12 @@ terms and privacy pages, the external security review
   Prices are proposal P10.
   **Left (owner)**: accept P10, set up Stripe (setup §4)
   Since 2026-12-15 money is in tally, not Stripe (^tally-balances); the owner's setup is ^tally-setup
-- [ ] Terms, privacy, user docs, published change classification ^PL2 needs:legal who:curt
+  Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
+- [ ] Terms, privacy, user docs, published change classification ^PL2 needs:docs who:claude
   notjustme.us/pricing, /limits (who can defeat what, and the honest limits of the threat model), /changes (the published change classification, R7.6), /help (user guide), /privacy and /terms, linked from the home page.
   `scripts/public-pages.test.js` checks the pages against the prices, top-up limits, change waits and duress hold the vault applies; `frontend/tests/holding-page.spec.js` loads each one.
   **Left (owner)**: legal review of terms and privacy, which are marked as drafts
+  Owner 2026-12-31 (asked in session): use the terms approved for devicebasedauth.org on 2026-12-30 (its frontend/terms.html and privacy.html) for the entity, address, contact, age, venue, liability cap and refunds; where a draft leaves a choice open, say what the code does today; no lawyer. Do not publish: the owner reads each page first (^legal-approve).
 - [ ] External security review; findings closed ^PL5 needs:review who:curt start:2027-03-27
   [docs/security/external-review.md](docs/security/external-review.md): scope, packet, questions (N1 first) and how to record findings.
   **Left (owner)**: engage the reviewer, and close every high and critical finding
@@ -128,31 +143,39 @@ terms and privacy pages, the external security review
   `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` are served from the GitHub variables `APPLE_APP_IDS`, `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256`, and return 404 until they are set (`src/router.test.js`).
   [docs/ops/store-review.md](docs/ops/store-review.md) sets up the demo account.
   **Left**: app ids (M1), and how a reviewer signs in to DBA
-- [/] Open signup ^PL7 needs:ops after:PL1,PL2,PL5 who:curt
+- [ ] Open signup ^PL7 needs:ops after:PL1,PL2,PL5,legal-approve who:curt start:2027-07-01
   `SIGNUP=open` lets anyone create secrets, but only while `BILLING=on`, so an open service never spends the owner's money (`src/vault/signup.test.js`).
   Runbooks §8 lists when and how to open it.
   **Left (owner)**: open it after PL1, PL2 and PL5
-  - [ ] Loss budget, provider caps or alerts, reserve target, published books and review log, before `BILLING=on` and open sign-up ^loss-budget needs:decide,ops who:curt
+  - [ ] Loss budget, provider caps or alerts, reserve target, published books and review log, before `BILLING=on` and open sign-up ^loss-budget needs:decide,ops who:curt start:2027-07-01
     Owner 2026-12-16 (asked in session): $300 a year, and DBA's reserve model. Provider caps, published books and the review log are still to do
-- [ ] **Web gate** passes (master plan §9) ^PL8 needs:ops after:PL7 who:curt
+    Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
+  Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
+- [ ] **Web gate** passes (master plan §9) ^PL8 needs:ops after:PL7 who:curt start:2027-07-01
   The status site's web gate checks every item of master plan §9: features live, phases 0–7 done (PL8 itself aside), 14 days of green production checks, PL5 closed, the family drill and a `### Public drill on` entry in docs/ops/family-drill.md, and the owner's sign-off line in status/decisions.md (`scripts/status-data.test.js`).
   **Left (owner)**: everything it checks
+  Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
+- [ ] Read the finished Terms and Privacy pages and approve publishing them ^legal-approve needs:legal who:curt after:PL2
 
 ## Phase 8: iOS and Android apps
 
 - [/] Capacitor shells and native plugins ^M1
   Full row: [todo/status_notes.md](todo/status_notes.md).
-  - [ ] Run the plugins on real devices ^plugin-devices needs:ops who:curt
+  - [ ] Run the plugins on real devices ^plugin-devices needs:ops who:curt start:2027-07-01
     Apple's App Attest root was added on 2026-12-12 (docs/ops/setup.md §6).
+    Owner 2026-12-31 (asked in session): no native store apps in the first half of 2027; put this off until 2027-07-01. Building the ports can go on.
   - [ ] Check-ins with no person present and a native sign-in path, waiting on DBA (spec/native.md §4) ^native-checkins after:dba-native
-- [ ] Store accounts, privacy forms, account deletion, export compliance, screenshots ^M2 needs:ops who:curt
+- [ ] Store accounts, privacy forms, account deletion, export compliance, screenshots ^M2 needs:ops who:curt start:2027-07-01
   **Account deletion** on the web and in the apps (`DELETE /api/v1/me`, home screen): it waits until the person has left or destroyed every live secret, so nobody loses one, and asks before giving up a balance (`src/vault/account-delete.test.js`, `frontend/tests/account.spec.js`).
   [docs/ops/store-forms.md](docs/ops/store-forms.md): privacy labels and Data safety answers from the code, the encryption facts for export compliance, and content rating.
   `npm run screenshots` makes store screenshots at App Store and Play sizes from the real app.
   The apps show the balance but never sell it or point to where it is sold.
   **Left (owner)**: Apple Developer and Play Console accounts, the export classification, and filling in the forms
-- [ ] TestFlight external testing and Play closed testing (after PL8) ^M3 needs:ops,release after:PL8 who:curt #external
-- [ ] App Store and Play Store release ^M4 needs:release after:M3 who:curt #external
+  Owner 2026-12-31 (asked in session): no native store apps in the first half of 2027; put this off until 2027-07-01. Building the ports can go on.
+- [ ] TestFlight external testing and Play closed testing (after PL8) ^M3 needs:ops,release after:PL8 who:curt #external start:2027-07-01
+  Owner 2026-12-31 (asked in session): no native store apps in the first half of 2027; put this off until 2027-07-01. Building the ports can go on.
+- [ ] App Store and Play Store release ^M4 needs:release after:M3 who:curt #external start:2027-07-01
+  Owner 2026-12-31 (asked in session): no native store apps in the first half of 2027; put this off until 2027-07-01. Building the ports can go on.
 
 ## Requests from other apps: Fragment Kit
 
@@ -200,7 +223,8 @@ notjustme.us is deployed (F4).
 - [x] DBA webhook gate carries signed evidence to the relying service ^dba-mp-gate-evidence who:dba #external done:2026-12-27
   DBA ^mp-gate-evidence is open and depends on ^mp-plan. The planned payload carries the signed anchor statement through to the relying service.
   Finished in device-based-auth as ^mp-gate-evidence on 2026-12-27 (tasklines audit --fix)
-- [ ] Decide whether to allow local face and voice recognition at place anchors ^place-person-decide who:curt needs:decide after:place-challenge
+- [ ] Decide whether to allow local face and voice recognition at place anchors ^place-person-decide who:curt needs:decide after:place-challenge start:2027-07-01
+  Owner 2026-12-31 (asked in session): put off to 2027-07-01, since it waits on other work or a public launch. Agents may do the work it waits for before then.
 - [ ] Design and verify opt-in conditions for raised scrutiny ^scrutiny-conditions-build who:claude needs:js,tests,docs after:scrutiny-conditions
   Specify how the independent witness verifies the required scrutiny level and whether every added condition was met. Exercise both missing evidence and a satisfied request. Keep baseline conditions mandatory at every level.
 
@@ -215,7 +239,8 @@ One task per declared deviation's plan (AGENTS.md, "Deviations"). When a task is
 its deviation from AGENTS.md in the same commit. Plans that finish an existing task are its
 parts: `^loss-budget` (PL7).
 
-- [ ] Register notjustme in tally, set TALLY_KEY and check a charge on staging (docs/ops/setup.md §4) ^tally-setup who:curt needs:ops
+- [ ] Register notjustme in tally, set TALLY_KEY and check a charge on staging (docs/ops/setup.md §4) ^tally-setup who:curt needs:ops start:2027-07-01
+  Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
 
 ## Architecture
 
