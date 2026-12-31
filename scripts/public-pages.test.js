@@ -51,7 +51,11 @@ describe('public pages', () => {
     expect(page('help')).toContain('held for a day');
   });
 
-  it('terms and privacy are marked as drafts until legal review', () => {
-    for (const name of ['terms', 'privacy']) expect(page(name)).toContain('class="draft"');
+  it('terms and privacy name the operator, how to reach it and when they took effect', () => {
+    for (const name of ['terms', 'privacy']) {
+      expect(page(name)).toContain('CONCURRENT VIRTUAL ENTERPRISES LLC');
+      expect(page(name)).toContain('mailto:');
+      expect(page(name)).toMatch(/Effective date: \w+ \d{1,2}, \d{4}/);
+    }
   });
 });
