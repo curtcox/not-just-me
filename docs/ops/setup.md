@@ -19,7 +19,8 @@ GitHub environment secrets or your own shell.
    *Workers Scripts: Edit*, *Workers Routes: Edit* and *Zone: Read* on `notjustme.us`.
 2. **Account B (witness)** is a separate Cloudflare account for the time witness (P5). It needs no
    zone. Create an API token with *Workers Scripts: Edit* in account B only; step 10 sets it up.
-3. In GitHub, **Settings → Environments**, create:
+3. In GitHub, **Settings → Environments** (the four environments of this section, limited to `main`,
+   with your review for both production ones, were created on 2026-12-31; only the secrets are left):
    - `staging`, with secret `CLOUDFLARE_API_TOKEN` (account A token);
    - `production`, with the same secret, **required reviewers: you**, and deployment branches limited
      to `main`.
@@ -32,6 +33,13 @@ GitHub environment secrets or your own shell.
 
    Leave the repository variable `NJM_STAGING_DEPLOY_ENABLED` unset during setup. Pushes to
    `main` skip the staging deploy until this variable is exactly `true`.
+   **Steps 5 to 7 in one command** (not email, which waits). It makes only the keys and buckets that
+   are missing, for staging and production, and never replaces a key. Without `--run` it changes nothing:
+
+   ```bash
+   node scripts/make-worker-keys.mjs vault --run
+   ```
+
 5. Give each Worker its **vault key**: the private key that the vault's one share of every secret
    is wrapped to (D2). Make a separate key for each environment, and keep no copy anywhere else. If
    it is lost, every secret needs a new version dealt by its owner.
@@ -108,8 +116,14 @@ GitHub environment secrets or your own shell.
      `witness-staging` and `witness-production` (the latter with
      **required reviewers: you**), each with secret `CLOUDFLARE_WITNESS_API_TOKEN` (the account B
      token). Set the variable `CLOUDFLARE_WITNESS_ACCOUNT_ID` to the account B id.
-   - Give each witness its key, logged in to account B (`npx wrangler login`), a different key for
-     each environment:
+   - Give each witness its key, a different one for each environment. In one command, with account B's
+     token and id in this shell only, so Wrangler stays logged in to account A:
+
+     ```bash
+     read -s "CLOUDFLARE_API_TOKEN?Account B token: " && read "CLOUDFLARE_ACCOUNT_ID?Account B id: " && export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID && node scripts/make-worker-keys.mjs witness --run; unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+     ```
+
+     Or by hand, logged in to account B (`npx wrangler login`):
 
      ```bash
      openssl rand -hex 32 | npx wrangler secret put WITNESS_SECRET -c witness/wrangler.toml --env staging

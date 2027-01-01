@@ -1,7 +1,8 @@
 # Camera and microphone checks at a place anchor
 
-Proposed for `^place-senses-plan`. The owner decides the capture and retention policy in
-`^place-senses-decide` before implementation. The trust assumptions are in the
+Curt approved the capture and retention rules for the phone challenge in `^place-senses-decide`.
+On 2026-12-31 he chose to proceed with the phone challenge and leave face and voice recognition
+out (`^place-person-decide`). The trust assumptions are in the
 [threat model](../docs/threat-model.md#8-camera-and-microphone-anchors).
 
 ## What an anchor can attest
@@ -10,7 +11,6 @@ Proposed for `^place-senses-plan`. The owner decides the capture and retention p
 |---|---|
 | `witnessed` | The anchor's recent code reached a signed-in device. See [spec/anchors.md](../spec/anchors.md). |
 | `sensed` | The paired anchor's camera and microphone observed a fresh challenge response from a device authenticated for this request. |
-| Optional local recognition | A consented comparison matched the enrolled subject at a measured operating point. This signal cannot meet a requirement by itself. |
 | Independent person confirmation | An authorized confirmer recognizes the subject using a named method and explicitly confirms their identity for this request. This is a separate condition. |
 
 `sensed` is stronger evidence than `witnessed`. It makes a forwarded code insufficient and still
@@ -36,7 +36,7 @@ prove the physical location of a person. A stronger requirement must reject weak
    Reuse the existing DBA statement mechanism. Specify and test the transport with DBA in
    `^place-proof` once its webhook gate can carry signed evidence.
 
-## Capture and retention for owner review
+## Capture and retention
 
 - Leave the sensors off until a person at the anchor initiates a specific check. Display why they
   will open, what leaves the device and how to stop. A remote request can only show a pending check.
@@ -45,10 +45,7 @@ prove the physical location of a person. A stronger requirement must reject weak
   diagnostics, logs, backups and crash reports. Show the proof fields before the phone agrees to send.
 - Ask people nearby to move out of frame and microphone range before starting. Cancel when a visitor
   or child cannot consent or avoid capture. Offer a non-recording path. Have the owner obtain a
-  jurisdiction-specific review of recording, biometric enrollment, and consent before a pilot.
-- Recognition is a later opt-in. Enroll one named person for a specific anchor with explicit consent,
-  keep their protected template on that anchor, and let them remove it and withdraw consent. No
-  background matching, cross-anchor identity search, remote copy or shared template store.
+  jurisdiction-specific review of recording and consent before a pilot.
 
 ## Failure, recovery and acceptance
 
@@ -60,13 +57,10 @@ prove the physical location of a person. A stronger requirement must reject weak
 - A moved, stolen or compromised anchor can attest from the wrong place. Give the owner a way to
   suspend or unpair it, reject future checks from it, and review recent proof issuance. Re-enrollment
   at a place requires the normal owner-controlled process. Avoid collecting GPS to compensate.
-- Bad light, noise, disability, permission loss, unavailable sensors and recognition mismatches must
+- Bad light, noise, disability, permission loss and unavailable sensors must
   end the check with a clear explanation. Offer retry and any independent route already authorized
   by the procedure or relying service. Never treat cancellation or failure as a weaker success.
 - Before enabling a pilot, verify sensor shutdown and absence of raw media in storage and telemetry.
   Exercise old recordings, session swaps, repeat uses, wrong devices, anchor revocation and truncated
   checks. Measure genuine acceptance, false acceptance and failure to acquire across supported devices
-  and realistic room conditions. A recognition pilot also needs independently measured error rates,
-  evaluation of spoof resistance and owner-approved thresholds. Treat voice recognition as research
-  only for this design because NIST prohibits it for its digital authentication profile.
-  [NIST authenticator guidance](https://pages.nist.gov/800-63-4/sp800-63b/authenticators/)
+  and realistic room conditions.

@@ -225,8 +225,10 @@ Open it only when all of these hold:
 
 - [ ] The external review is done and has no open high or critical finding (PL5,
       [`../security/external-review.md`](../security/external-review.md)).
-- [ ] tally is set up and a real charge worked on staging (setup §4), and P10 (prices) is
-      accepted.
+- [ ] tally is set up and a real charge worked on staging (setup §4), and the updated P10 prices
+      are approved.
+- [ ] Provider alerts are configured, and staging evidence shows that pausing new paid activity
+      leaves existing recovery flows available (`^loss-budget`, `^loss-controls-stage`).
 - [ ] The terms and privacy pages have had legal review, and their "Draft" notes are removed.
 - [ ] Founders and family who should never pay are in `FOUNDERS` or `SPONSORED`.
 

@@ -29,6 +29,7 @@ terms and privacy pages, the external security review
   **Left (owner)**: accounts, token, GitHub environments and variables, first deploys (setup §2)
   Staging [run 52125414240](https://github.com/curtcox/not-just-me/actions/runs/52125414240) on main at db9984f skipped the deploy job before any steps. The push gate requires the repository Actions variable NJM_STAGING_DEPLOY_ENABLED=true. GitHub currently has no such variable and lists only the github-pages environment. Neither vault hostname resolved during verification. Vault and witness Wrangler dry runs passed for staging and production. **Left (owner)**: configure separate Cloudflare accounts and scoped tokens, vault R2 buckets, required Worker keys, and all four GitHub deployment environments with their variables, secrets and production approvals. Deploy and verify the witness and vault in each environment, wire the witness URLs into the vaults, then verify health. First run staging manually on main and enable the repository flag after it succeeds. Approve production once staging serves the same commit. See [setup §2](docs/ops/setup.md#2-cloudflare-f4).
   Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01. This is the one setup sitting, all of docs/ops/setup.md section 2: accounts A and B, tokens, environments, VAULT_HPKE_SECRET and PUSH_VAPID_KEY, buckets, staging, production and the witness. It covers what ^V1, ^W1 and ^FL1 left to the owner.
+  2026-12-31: the four GitHub environments exist (main only; production ones need the owner). scripts/make-worker-keys.mjs makes the keys and buckets; nothing is made yet. Left: two tokens, account B, the variables, then the deploys (docs/ops/setup.md section 2).
 - [ ] Register DBA audience `notjustme.us`; file the DBA backlog item for G6 (device-signed statements) ^F5 who:claude after:F4
   Audience definitions, a validated registration script and the G6 request text are ready.
   **Left (owner)**: API key, register both audiences, file G6 in DBA (setup §3)
@@ -119,16 +120,16 @@ terms and privacy pages, the external security review
 
 ## Phase 7: public web launch
 
-- [ ] Stripe prepaid balance, pricing, price-floor tests ^PL1 needs:decide,ops who:curt start:2027-07-01
+- [ ] Prepaid balance, pricing, price-floor tests ^PL1 needs:decide,ops who:curt start:2027-07-01 after:public-price-review
   src/vault/billing.js: balances in integer micro-dollars per account; a secret's first year is charged when it is created and renewed when next used, notices and documents are charged as used, and refused actions are refunded.
   A lack of balance refuses only what costs money: notices are recorded as undelivered (`unfunded`), and requests, approvals and secrets are untouched (P7).
-  Stripe Checkout top-ups, credited once by a signed webhook from Stripe's own total.
+  Since 2026-12-15 tally manages prepaid balances and top-ups (^tally-balances).
   Price-floor tests check each price is at least twice its modelled cost.
   `BILLING=on` turns it on; founders and `SPONSORED` accounts are never charged.
-  Prices are proposal P10.
-  **Left (owner)**: accept P10, set up Stripe (setup §4)
-  Since 2026-12-15 money is in tally, not Stripe (^tally-balances); the owner's setup is ^tally-setup
+  The cost-based method in P10 is approved. The current rates are provisional.
+  **Left (owner)**: review the updated price table before enabling public billing and complete ^tally-setup.
   Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
+  Owner 2026-12-31 (asked in session): “Approve the cost-based method, keep the current rates provisional, and bring me an updated table before public billing.”
 - [x] Terms, privacy, user docs, published change classification ^PL2 needs:docs who:claude done:2026-12-31
   notjustme.us/pricing, /limits (who can defeat what, and the honest limits of the threat model), /changes (the published change classification, R7.6), /help (user guide), /privacy and /terms, linked from the home page.
   `scripts/public-pages.test.js` checks the pages against the prices, top-up limits, change waits and duress hold the vault applies; `frontend/tests/holding-page.spec.js` loads each one.
@@ -140,17 +141,19 @@ terms and privacy pages, the external security review
   **Left (owner)**: engage the reviewer, and close every high and critical finding
   Owner 2026-12-16 (asked in session): outside security reviews are deferred, so open sign-up waits; the invite-only family launch does not
   Put off by the owner, as noted above. No date was named, so this returns for a look on 2027-03-27
+  Owner 2026-12-31 (asked in session): “Plan all three together with a shared reviewer shortlist and separate scopes. Bring me the plan before any outreach or spending.” Planning is tracked in P2PMFA's ^review-planning.
 - [ ] Universal links and App Links files; demo account for store review ^PL6 after:M1
   `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` are served from the GitHub variables `APPLE_APP_IDS`, `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256`, and return 404 until they are set (`src/router.test.js`).
   [docs/ops/store-review.md](docs/ops/store-review.md) sets up the demo account.
   **Left**: app ids (M1), and how a reviewer signs in to DBA
-- [ ] Open signup ^PL7 needs:ops after:PL1,PL2,PL5,legal-approve who:curt start:2027-07-01
+- [ ] Open signup ^PL7 needs:ops after:PL1,PL2,PL5,legal-approve,loss-controls-stage who:curt start:2027-07-01
   `SIGNUP=open` lets anyone create secrets, but only while `BILLING=on`, so an open service never spends the owner's money (`src/vault/signup.test.js`).
   Runbooks §8 lists when and how to open it.
   **Left (owner)**: open it after PL1, PL2 and PL5
-  - [ ] Loss budget, provider caps or alerts, reserve target, published books and review log, before `BILLING=on` and open sign-up ^loss-budget needs:decide,ops who:curt start:2027-07-01
+  - [ ] Loss budget, provider alerts, reserve target, published books and review log, before `BILLING=on` and open sign-up ^loss-budget needs:decide,ops who:curt start:2027-07-01
     Owner 2026-12-16 (asked in session): $300 a year, and DBA's reserve model. Provider caps, published books and the review log are still to do
     Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
+    Owner 2026-12-31 (asked in session): “Plan provider alerts and verify in staging that we can pause new paid activity while keeping existing recovery flows available.” Staging evidence is tracked in ^loss-controls-stage.
   Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
 - [ ] **Web gate** passes (master plan §9) ^PL8 needs:ops after:PL7 who:curt start:2027-07-01
   The status site's web gate checks every item of master plan §9: features live, phases 0–7 done (PL8 itself aside), 14 days of green production checks, PL5 closed, the family drill and a `### Public drill on` entry in docs/ops/family-drill.md, and the owner's sign-off line in status/decisions.md (`scripts/status-data.test.js`).
@@ -158,6 +161,10 @@ terms and privacy pages, the external security review
   Owner 2026-12-31 (asked in session): aim for the invite-only family launch; public launch work waits until 2027-07-01.
 - [x] Read the finished Terms and Privacy pages and approve publishing them ^legal-approve needs:legal who:curt after:PL2 done:2026-12-31
   Owner 2026-12-31 (asked in session): "Approved, publish", after a reading copy of all eight pages.
+- [ ] Prepare the updated public billing price table ^public-price-review who:claude needs:docs start:2027-07-01
+  Refresh the cost estimates using available measured usage and current provider costs. Generate the proposed price table using P10, verify the price floors, and give Curt the updated table and any evidence gaps before public billing.
+- [ ] Plan provider alerts and verify the paid-activity pause on staging ^loss-controls-stage who:claude needs:js,tests,docs after:F4,tally-setup start:2027-07-01
+  Prepare provider alert thresholds and how Curt will receive and act on them. On staging, check that the spending response pauses new paid activity while existing recovery flows remain available. Record both outcomes before public billing.
 
 ## Phase 8: iOS and Android apps
 
@@ -210,9 +217,11 @@ notjustme.us is deployed (F4).
   Published todo/place_senses.md and linked the threat-model extension. Defined witnessed and sensed claims, capture and retention, consent, relay limits, refusal and fallback, and pilot checks.
 - [ ] A challenge that goes both ways between the phone and the anchor ^place-challenge needs:js,tests,docs after:place-senses-decide
   The phone shows a signed code that the anchor's camera reads, and plays a short random sound that its microphone hears, within seconds, for one request. This adds a fresh device observation without recognizing anyone. A real-time relay remains possible. Build this first.
-- [ ] Recognize the person at the anchor, on the anchor ^place-person needs:js,tests,docs after:place-challenge after:place-person-decide
+  Curt confirmed this is the path to implement in ^place-person-decide. Follow the approved capture and retention rules in todo/place_senses.md.
+- [-] Recognize the person at the anchor, on the anchor ^place-person needs:js,tests,docs after:place-challenge after:place-person-decide
   Face and voice compared on the device with random prompts (turn your head, say these words). A result is a strength with its measured error rates, never a certain yes. One signal among several: it cannot meet a requirement alone.
   Curt reserved biometric enrollment and recognition for a separate decision.
+  Cancelled under Curt's decision in ^place-person-decide. The camera and microphone work is tracked in ^place-challenge.
 - [ ] A signed proof of place that another service can check ^place-proof needs:js,tests,docs after:place-senses-plan,dba-mp-gate-evidence
   A `notjustme-place-proof/1` statement: person, anchor, strength, method, time, and the digest of the request it is for, valid for minutes. Without a secret or a share. Carried as evidence in a DBA webhook gate answer (DBA `^mp-gate-evidence`). The service learns the place's name in its own terms, never coordinates.
 - [ ] A condition that someone else has confirmed who the person is ^identity-condition needs:js,tests,docs after:p2pmfa-identity-receipt
@@ -225,8 +234,9 @@ notjustme.us is deployed (F4).
 - [x] DBA webhook gate carries signed evidence to the relying service ^dba-mp-gate-evidence who:dba #external done:2026-12-27
   DBA ^mp-gate-evidence is open and depends on ^mp-plan. The planned payload carries the signed anchor statement through to the relying service.
   Finished in device-based-auth as ^mp-gate-evidence on 2026-12-27 (tasklines audit --fix)
-- [ ] Decide whether to allow local face and voice recognition at place anchors ^place-person-decide who:curt needs:decide after:place-challenge start:2027-07-01
+- [x] Decide whether to allow local face and voice recognition at place anchors ^place-person-decide who:curt needs:decide done:2026-12-31
   Owner 2026-12-31 (asked in session): put off to 2027-07-01, since it waits on other work or a public launch. Agents may do the work it waits for before then.
+  Owner 2026-12-31 (asked in session): “Leave face and voice recognition out and proceed with the phone challenge. Close the biometric decision.”
 - [ ] Design and verify opt-in conditions for raised scrutiny ^scrutiny-conditions-build who:claude needs:js,tests,docs after:scrutiny-conditions
   Specify how the independent witness verifies the required scrutiny level and whether every added condition was met. Exercise both missing evidence and a satisfied request. Keep baseline conditions mandatory at every level.
 
