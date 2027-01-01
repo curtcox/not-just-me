@@ -6,7 +6,7 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import {
-  openShare, wrapShare, effectiveTree, checkGenerated, combineGenerated, generatePart,
+  anchored, openShare, wrapShare, effectiveTree, checkGenerated, combineGenerated, generatePart,
   aggregate, fixSession, listFromJson, presentCommit, sessionPackage, sessionSecret, signShare,
   verifySigShare, GROUPS, commitmentsFromJson, verifyDealing, verifyShare, FINAL,
 } from '../../packages/core/index.js';
@@ -30,7 +30,7 @@ export const KINDS_BY_TYPE = {
 /** Whether a secret is a key used in place. */
 export const inPlace = (meta) => ['decryption-key', 'signing-key'].includes(meta.type);
 /** Whether a procedure needs the time witness or an anchor, which do not take part in keys yet. */
-export const keptByWitness = (procedure) => !!(procedure.time || procedure.place?.strength === 'witnessed');
+export const keptByWitness = (procedure) => !!(procedure.time || anchored(procedure.place));
 
 const HEX = /^[0-9a-f]+$/;
 const SCALAR = /^[0-9a-f]{64}$/;

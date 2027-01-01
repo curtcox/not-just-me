@@ -22,7 +22,7 @@ const UNEXPECTED = ['TypeError', 'ReferenceError', 'RangeError'];
 const DECLINED = ['AbortError', 'NotAllowedError'];
 
 /** The parts of an app address that are the app's own words; everything after them names a secret or a person. */
-const SCREENS = { new: 'new secret', balance: 'balance', anchor: 'anchor', here: 'nearby', join: 'invitation', s: 'secret' };
+const SCREENS = { new: 'new secret', balance: 'balance', anchor: 'anchor', here: 'nearby', sense: 'anchor check', join: 'invitation', s: 'secret' };
 
 let screen = 'start';
 let offer = () => {};

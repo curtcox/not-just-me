@@ -97,7 +97,8 @@ This is the most important weakness of a web-first design. Mitigations, in order
 
 ## 8. Camera and microphone anchors
 
-Proposed in the [camera and microphone plan](../todo/place_senses.md), pending the owner's decision.
+Built by the rules in the [camera and microphone plan](../todo/place_senses.md), and off everywhere but
+local development until the owner runs a pilot (spec/anchors.md §5).
 The anchor is trusted to use its own sensors, stay installed at its registered place, and limit
 capture to a locally started check. A `sensed` result attests to its observations of a fresh,
 request-bound device response. Human recognition and approval remain independent conditions.

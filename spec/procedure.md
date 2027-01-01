@@ -84,7 +84,7 @@ The conditions table is checked against the procedure schema.
 | `time.exceptions` | Up to 64 of `{ date: "YYYY-MM-DD", closed: true }` | |
 | `time.applies_to` | `approvals_and_release` (default, P2) or `release` | |
 | `time.not_before`, `time.not_after` | ISO 8601 instants (validity period) | |
-| `place.strength` | `witnessed` (adds a `place-anchor` holder named by `place.anchor`) or `weak` | Anchor or vault |
+| `place.strength` | `sensed` (spec/anchors.md §5) or `witnessed` (each adds a `place-anchor` holder named by `place.anchor`), or `weak` | Anchor or vault |
 | `place.who` | `requester`, `each_approver` or `everyone` (co-presence, flagged by T11 warnings) | |
 | `place.weak` | For `weak`: `{ radius_m, cells }`: a radius of 50–5000 m and 1–512 sorted, distinct cell names (§3.1). No coordinates (R5.4). | Vault |
 | `wait.min_seconds` | 0 – 31,536,000 (one year). Measured from the time witness's timestamp of the request when there is one. | Witness, else vault |

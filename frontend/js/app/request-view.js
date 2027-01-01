@@ -134,6 +134,14 @@ function nearbyButton() {
   return button;
 }
 
+/** Where to go to have this person's phone seen and heard, if they must; the check starts there. */
+function senseHow(info, view, mine) {
+  const place = info.procedure?.place;
+  if (!needsPlace(place, view, mine, 'sensed') || view.released_by.includes(`place:${place.anchor}`)) return null;
+  const where = info.anchors.find((a) => a.id === place.anchor)?.name || place.anchor;
+  return h('p.place#sense-how', null, `At ${where}, touch the screen of the device there and choose your name. It will ask for your phone.`);
+}
+
 function presenceForm(secret, view, info) {
   const { anchor } = info.procedure.place;
   const where = info.anchors.find((a) => a.id === anchor)?.name || anchor;
@@ -283,6 +291,7 @@ export async function requestView(secret, digest, me) {
       h('p.small', null, "Weak evidence: your phone reports where it is. It is shown to everyone involved as the phone's own claim.")) : null,
     // Seen at a place by its anchor: type the code the anchor shows.
     needsPlace(info.procedure?.place, view, mine, 'witnessed') && !view.released_by.includes(`place:${info.procedure.place.anchor}`) ? presenceForm(secret, view, info) : null,
+    senseHow(info, view, mine),
     // The person a dead man's switch watches stops it by checking in.
     info.procedure?.liveness?.person === view.me && ['open', 'ready'].includes(view.state) ? h('button.primary.big#check-in', { onclick: async () => {
       await act('Checking in', () => api('POST', `/secrets/${secret}/checkin`));

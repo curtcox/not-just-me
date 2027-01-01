@@ -9,9 +9,9 @@ import { HOUR_SECONDS } from './durations.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalJson } from './audit.js';
+import { b64url } from './base64url.js';
 import { ACTION_DIGEST, GATE_REQUEST } from './gates.js';
-
-const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+import { NONCE, SENSED } from './sense.js';
 
 export const REQUEST_FORMAT = 'notjustme-request/1';
 export const KINDS = ['reveal', 'decrypt', 'sign', 'document', 'drill', 'change', 'rotate', 'destroy', GATE_REQUEST];
@@ -35,7 +35,11 @@ export const STATEMENT_TYPES = {
   'notjustme-place/1': ['person', 'cell', 'accuracy_m'],
   // A code the person read on an anchor's screen (packages/core/src/presence.js).
   'notjustme-presence/1': ['person', 'anchor', 'code'],
+  // A phone's answer to an anchor's challenge, which the anchor then sees and hears (packages/core/src/sense.js).
+  [SENSED]: ['person', 'anchor', 'nonce'],
 };
+/** Statements about where a person is, which only a person can make. */
+export const WHEREABOUTS = ['notjustme-place/1', 'notjustme-presence/1', SENSED];
 export const ANSWERS = ['approve', 'deny'];
 /** How old a statement may be when the vault receives it. */
 export const MAX_STATEMENT_AGE_S = 300;
@@ -109,6 +113,20 @@ export function matchingNumber(digest) {
   return String(((bytes[0] << 8) | bytes[1]) % 100).padStart(2, '0');
 }
 
+/** What is wrong with a statement about where a person is, or null. */
+function whereaboutsProblem(payload) {
+  const named = typeof payload.anchor === 'string' && payload.anchor.length <= 64;
+  if (payload.typ === 'notjustme-place/1') {
+    const { cell, accuracy_m: acc } = payload;
+    return typeof cell === 'string' && /^[0-9a-f]{32}$/.test(cell) && Number.isSafeInteger(acc) && acc >= 0 && acc <= 100000 ? null : 'not a location';
+  }
+  if (payload.typ === 'notjustme-presence/1') {
+    if (!named || typeof payload.code !== 'string' || payload.code.length > 32) return 'not a presence code';
+    return payload.via === undefined || ['typed', 'nfc', 'ble', 'qr'].includes(payload.via) ? null : 'unknown way of reading the code';
+  }
+  return payload.typ === SENSED && !(named && NONCE.test(payload.nonce)) ? 'not an answer to an anchor' : null;
+}
+
 /**
  * Checks a statement's payload against a request: everything except the signature.
  * @param {any} payload
@@ -123,12 +141,8 @@ export function checkStatement(payload, { digest, audience, now, seen }) {
   if (payload.request !== digest) return { ok: false, reason: 'statement is for another request' };
   if (!Number.isSafeInteger(payload.iat) || payload.iat > now + 30 || now - payload.iat > MAX_STATEMENT_AGE_S) return { ok: false, reason: 'statement is stale or from the future' };
   if (payload.typ === 'notjustme-answer/1' && !ANSWERS.includes(payload.answer)) return { ok: false, reason: 'unknown answer' };
-  if (payload.typ === 'notjustme-place/1') {
-    const { cell, accuracy_m: acc } = payload;
-    if (typeof cell !== 'string' || !/^[0-9a-f]{32}$/.test(cell) || !Number.isSafeInteger(acc) || acc < 0 || acc > 100000) return { ok: false, reason: 'not a location' };
-  }
-  if (payload.typ === 'notjustme-presence/1' && !(typeof payload.code === 'string' && payload.code.length <= 32 && typeof payload.anchor === 'string' && payload.anchor.length <= 64)) return { ok: false, reason: 'not a presence code' };
-  if (payload.typ === 'notjustme-presence/1' && payload.via !== undefined && !['typed', 'nfc', 'ble', 'qr'].includes(payload.via)) return { ok: false, reason: 'unknown way of reading the code' };
+  const problem = whereaboutsProblem(payload);
+  if (problem) return { ok: false, reason: problem };
   if (seen?.has(payload.jti)) return { ok: false, reason: 'statement replayed' };
   return { ok: true };
 }

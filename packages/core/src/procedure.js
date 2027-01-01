@@ -4,6 +4,7 @@
  */
 import { DAY_SECONDS, HOUR_SECONDS, MINUTE_SECONDS } from './durations.js';
 import { AGENT_FORMAT, DAYS, MAX_LEAVES, PROCEDURE_SCHEMA, isObject } from './procedure-schema.js';
+import { anchored } from './place.js';
 import { satisfiedBy } from './sharing.js';
 
 export { DAYS, FORMAT, ID, MAX_CHILDREN, MAX_DEPTH, MAX_LEAVES } from './procedure-schema.js';
@@ -69,7 +70,7 @@ function normalize(node, person) {
 export function effectiveTree(procedure) {
   const children = [{ type: 'leaf', holder: 'vault', key: 'vault' }];
   if (procedure.time) children.push({ type: 'leaf', holder: `time:${procedure.time.witness}`, key: `time:${procedure.time.witness}` });
-  if (procedure.place?.strength === 'witnessed') children.push({ type: 'leaf', holder: `place:${procedure.place.anchor}`, key: `place:${procedure.place.anchor}` });
+  if (anchored(procedure.place)) children.push({ type: 'leaf', holder: `place:${procedure.place.anchor}`, key: `place:${procedure.place.anchor}` });
   children.push(normalize(procedure.require));
   return { type: 'threshold', k: children.length, children };
 }
@@ -160,6 +161,13 @@ function describeNode(node, name) {
   return `any ${node.threshold} of ${list(parts, 'and')}`;
 }
 
+function placeSentence(p) {
+  const who = { requester: 'The requester must be', each_approver: 'Each approver must be', everyone: 'Everyone must be together' }[p.who];
+  if (p.strength === 'sensed') return `${who} at ${p.anchor}, with their phone seen and heard by a device kept there.`;
+  if (p.strength === 'witnessed') return `${who} at ${p.anchor}, as witnessed by a device kept there.`;
+  return `${who} within ${p.weak.radius_m} m of the chosen place, by phone location (weak evidence).`;
+}
+
 /**
  * The plain-language summary (spec §5): one sentence per requirement.
  * @param {any} procedure a valid procedure
@@ -189,8 +197,7 @@ export function describeProcedure(procedure, names = {}) {
   }
   const p = procedure.place;
   if (p) {
-    const who = { requester: 'The requester must be', each_approver: 'Each approver must be', everyone: 'Everyone must be together' }[p.who];
-    sentences.push(p.strength === 'witnessed' ? `${who} at ${p.anchor}, as witnessed by a device kept there.` : `${who} within ${p.weak.radius_m} m of the chosen place, by phone location (weak evidence).`);
+    sentences.push(placeSentence(p));
   }
   const wait = procedure.wait;
   if (wait?.min_seconds) {

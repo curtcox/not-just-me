@@ -5,14 +5,15 @@ export { changeRules } from './src/changes.js';
 export { DAY_MS, DAY_SECONDS, HOUR_MS, HOUR_SECONDS, MINUTE_MS, SECOND_MS, YEAR_MS } from './src/durations.js';
 export { generateKeyPair } from './src/hpke.js';
 export { deriveLeafKey, openShare, unwrapShare, wrapShare } from './src/keys.js';
-export { cellAt, openPlace, placeDefinition, placeDigest, sealPlace, weakPlace } from './src/place.js';
+export { anchored, cellAt, openPlace, placeDefinition, placeDigest, sealPlace, weakPlace } from './src/place.js';
 export { proveShare, verifyPossession } from './src/possession.js';
 export { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from './src/presence.js';
 export { approverHolders, approversOf, describeProcedure, effectiveTree, replacePerson, validateProcedure } from './src/procedure.js';
 export { expiresAt, FINAL, requestState } from './src/requests.js';
 export { checkContribution, checkGenerated, combine, combineGenerated, contribute, generatePart } from './src/reshare.js';
+export { SENSED, decideCheck, responseText, soundOf, soundSamples, startCheck } from './src/sense.js';
 export { coefficients, leaves, reconstruct } from './src/sharing.js';
-export { checkStatement, matchingNumber, requestDigest, statementBytes, validateRequest } from './src/statements.js';
+export { checkStatement, matchingNumber, requestDigest, statementBytes, validateRequest, WHEREABOUTS } from './src/statements.js';
 export { wrapPartial } from './src/threshold-decrypt.js';
 export {
   aggregate,

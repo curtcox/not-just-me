@@ -1,6 +1,6 @@
 /** The supported procedure members, constraints and validation messages. */
 import { YEAR_SECONDS } from './durations.js';
-import { MAX_CELLS, MAX_RADIUS_M, MIN_RADIUS_M, isWeakPlace } from './place.js';
+import { MAX_CELLS, MAX_RADIUS_M, MIN_RADIUS_M, anchored, isWeakPlace } from './place.js';
 
 export const FORMAT = 'notjustme-procedure/1';
 export const AGENT_FORMAT = 'notjustme-procedure/2';
@@ -95,13 +95,13 @@ function checkPlace(place, problems) {
   if (!isObject(place)) return fail('', 'invalid_place', 'place must be an object');
   for (const key of Object.keys(place)) if (!Object.hasOwn(PLACE, key)) fail(`.${key}`, 'unknown_member', `${key} is not a place member`);
   if (!PLACE.who.values.includes(place.who)) fail('.who', 'invalid_value', `who must be ${choiceText(PLACE.who.values)}`);
-  if (place.strength === PLACE_STRENGTHS[0]) {
-    if (!ID.test(place.anchor ?? '')) fail('.anchor', 'invalid_id', 'a witnessed place names its anchor');
+  if (anchored(place)) {
+    if (!ID.test(place.anchor ?? '')) fail('.anchor', 'invalid_id', `a ${place.strength} place names its anchor`);
     if (place.weak !== undefined) fail('.weak', 'unknown_member', 'weak applies only to strength weak');
-  } else if (place.strength === PLACE_STRENGTHS[1]) {
-    if (place.anchor !== undefined) fail('.anchor', 'unknown_member', 'anchor applies only to strength witnessed');
+  } else if (place.strength === 'weak') {
+    if (place.anchor !== undefined) fail('.anchor', 'unknown_member', 'anchor applies only to strength sensed or witnessed');
     if (!isWeakPlace(place.weak)) fail('.weak', 'invalid_place', `weak is { radius_m, cells }: a radius of ${MIN_RADIUS_M}–${MAX_RADIUS_M} m and 1–${MAX_CELLS} sorted cell names (packages/core/src/place.js)`);
-  } else fail('.strength', 'invalid_value', `strength must be ${PLACE.strength.values.join(' or ')}`);
+  } else fail('.strength', 'invalid_value', `strength must be ${choiceText(PLACE.strength.values)}`);
 }
 
 const inRange = (value, [min, max]) => Number.isInteger(value) && value >= min && value <= max;
@@ -117,7 +117,7 @@ const WINDOW_MEMBERS = ['days', 'from', 'to'];
 const WINDOW_LENGTH = [1, 14];
 const EXCEPTION_LIMIT = 64;
 const TIME_SCOPES = ['approvals_and_release', 'release'];
-const PLACE_STRENGTHS = ['witnessed', 'weak'];
+const PLACE_STRENGTHS = ['sensed', 'witnessed', 'weak'];
 const PLACE_PEOPLE = ['requester', 'each_approver', 'everyone'];
 const WAIT_SECONDS = [0, YEAR_SECONDS];
 const VETOES = ['any_custodian', 'none'];
@@ -148,7 +148,7 @@ const TIME = {
 const PLACE = {
   strength: {
     values: PLACE_STRENGTHS,
-    doc: describe(code('place.strength'), `${code(PLACE_STRENGTHS[0])} (adds a \`place-anchor\` holder named by \`place.anchor\`) or ${code(PLACE_STRENGTHS[1])}`, 'Anchor or vault'),
+    doc: describe(code('place.strength'), `${code('sensed')} (spec/anchors.md §5) or ${code('witnessed')} (each adds a \`place-anchor\` holder named by \`place.anchor\`), or ${code('weak')}`, 'Anchor or vault'),
   },
   anchor: {},
   who: {

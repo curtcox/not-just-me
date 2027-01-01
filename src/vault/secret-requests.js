@@ -2,7 +2,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   SECOND_MS, describeProcedure, checkStatement, matchingNumber, requestDigest, validateRequest, FINAL,
-  requestState, digestOf,
+  requestState, digestOf, SENSED, WHEREABOUTS,
 } from '../../packages/core/index.js';
 import { check } from './errors.js';
 import { duressView, withDuress } from './duress.js';
@@ -127,7 +127,7 @@ export async function requestView(record, account, digest, auth) {
     request: r.request, digest, matching_number: matchingNumber(digest), state, expires_at, approved, witness: r.receipt ? { id: version.procedure.time.witness, opened_at: r.receipt.opened_at } : null,
     ...(r.requested_by ? { requested_by: r.requested_by } : {}), ...gateView(r.gate),
     failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
-    answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, via: s.payload.via || 'typed', jti: s.payload.jti } : {}) })),
+    answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, via: s.payload.via || 'typed', jti: s.payload.jti } : {}), ...sensedView(meta, account, s) })),
     released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
     description: describeProcedure(version.procedure, names),
     proposal: proposalView(r.proposal, names), ...(version.gate ? { procedure_gate: version.gate } : {}),
@@ -136,9 +136,14 @@ export async function requestView(record, account, digest, auth) {
   };
 }
 
+/** An answer to an anchor's challenge, whole, for the account whose anchor checks it. */
+function sensedView(meta, account, { payload, statement: jws }) {
+  return payload.typ === SENSED && meta.anchors?.[payload.anchor]?.account === account ? { anchor: payload.anchor, nonce: payload.nonce, jws } : {};
+}
+
 function checkAnswer(payload, { me, holder, requestedBy, device }) {
   check(payload.person === me, 'not_you', 'A statement must be in your own name (R3.2)');
-  check(!holder.startsWith('agent:') || !['notjustme-place/1', 'notjustme-presence/1'].includes(payload.typ), 'forbidden', 'Only people can confirm presence');
+  check(!holder.startsWith('agent:') || !WHEREABOUTS.includes(payload.typ), 'forbidden', 'Only people can confirm presence');
   if (payload.typ === 'notjustme-answer/1') check(device !== requestedBy, 'requester_device', "An answer cannot come from the requester's device (R3.4)");
 }
 

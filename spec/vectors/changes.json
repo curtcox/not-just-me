@@ -869,6 +869,138 @@
       "added_people": []
     },
     {
+      "name": "require the anchor to see and hear the phone",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "sensed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "class": "strengthening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "stop requiring the anchor to see and hear the phone",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "sensed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
+      "name": "see and hear at another anchor",
+      "before": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "witnessed",
+          "anchor": "house",
+          "who": "requester"
+        }
+      },
+      "after": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "all": [
+            {
+              "person": "me"
+            },
+            {
+              "person": "wife"
+            }
+          ]
+        },
+        "place": {
+          "strength": "sensed",
+          "anchor": "other-house",
+          "who": "requester"
+        }
+      },
+      "class": "weakening",
+      "removed_people": [],
+      "added_people": []
+    },
+    {
       "name": "accept a less precise phone location",
       "before": {
         "format": "notjustme-procedure/1",

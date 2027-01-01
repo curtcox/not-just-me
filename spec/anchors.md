@@ -1,6 +1,7 @@
 # Anchors: places witnessed by a device kept there
 
-**Draft** (task W2). Built in phase 3; changes re-shared with anchors in task L2.
+**Draft** (task W2). Built in phase 3; changes re-shared with anchors in task L2. Checks by camera and
+microphone (§5) are built and off everywhere but local development (`PLACE_SENSORS`).
 
 An **anchor** is an old phone or tablet that stays at a place, such as the parents' house. A procedure
 with `place: { strength: "witnessed", anchor, who }` gives the anchor one share. It releases that share
@@ -99,3 +100,48 @@ was in the room. Someone there could read the code to them over the phone. The a
   among several.
 - Later work: round-trip timing that bounds distance, and keeping the anchor key behind a platform
   authenticator.
+
+## 5. Seen and heard: the phone challenge
+
+A procedure with `place: { strength: "sensed", anchor, who }` asks for more than a code. The anchor itself
+must see and hear the person's phone answer a challenge made for that moment, person and request. Codes
+and nearby links do not count, and the anchor shows none. `packages/core/src/sense.js` implements the
+check, and the capture rules are in [todo/place_senses.md](../todo/place_senses.md).
+
+**Pairing.** The owner allows it when pairing (`senses: true` in `POST …/anchors`), on a device with a
+camera, a microphone and a browser that reads codes (`BarcodeDetector`). The vault refuses `senses` unless
+it runs with `PLACE_SENSORS = "on"`, and refuses a `sensed` place whose anchor lacks it.
+
+**The check.**
+
+1. Someone at the anchor chooses who to check. The screen says what will be on, for how long and why.
+   Nothing opens until they press "Start the check". A chime then sounds, and a light stays on the screen
+   until both sensors are off.
+2. The anchor shows a QR code of `https://notjustme.us/app/#/sense/<secret>/<anchor>/<request>/<nonce>`.
+   The nonce is 16 random bytes in base64url, for one person, one request and one attempt, and lasts 60
+   seconds by the anchor's monotonic clock.
+3. The person's phone opens the link, names the place and the request, and says what the answer shares.
+   When they press "Show my answer", it signs `notjustme-sensed/1 { person, anchor, nonce }`
+   (spec/statements.md) and sends it to the vault.
+4. The phone shows a QR code of `njm-sensed:` and the base64url SHA-256 of that whole signed statement,
+   and plays a sound, again and again. Its own camera and microphone stay off.
+5. The anchor reads the statement from the vault, which gives the whole signed text only to the
+   anchor's account. It counts the person as there only if, within the 60 seconds, its camera read
+   the code of exactly that statement, the signature holds, the statement names this request, anchor,
+   person and nonce, and its microphone heard the sound. The check is then spent.
+
+**The sound.** Eight tones in a row, each 120 ms with 40 ms of silence after it. Each is one of sixteen
+frequencies, `1800 + 150 n` Hz. The eight values of `n` are the first eight half-bytes, high half first, of
+SHA-256(`notjustme-sound/1|<nonce>|<code text>`). One tone of the eight may be missed.
+
+**Ending.** The sensors close when the check succeeds, is refused, runs out of time or is cancelled, when a
+permission or device is lost, and when the anchor screen is left or hidden. A retry is a new challenge.
+Frames and sound stay in memory, are dropped at the end, and never reach the vault, a log or a problem
+report. Once everyone `who` names has been checked, the anchor releases its share as in §3.
+
+**What it shows.** That a phone which signed for this person was in view and hearing of the anchor during
+that minute. A code read out over the phone, a photo or a recording does not pass. A live relay that carries light
+and sound both ways still does. So does a phone handed to somebody else: nothing here recognizes a person.
+The vault says whose device signed, so a vault working with a requester could misattribute an answer.
+A device that cannot check, or a room too dark or loud, fails the check; it is never counted as a weaker
+success. Give the procedure another way in for that.

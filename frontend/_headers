@@ -10,10 +10,11 @@
 # devicebasedauth.org browser SDK and API. Popups to devicebasedauth.org for sign-in keep working.
 # subetha.us takes problem reports, only when the person presses Send (docs/problem-reports.md).
 # Location is for weak place evidence (task W2), and only when the person presses the button.
+# Camera and microphone are for checks at an anchor (spec/anchors.md §5), only when someone there starts one.
 /app/*
   ! Content-Security-Policy
   ! Cross-Origin-Opener-Policy
   ! Permissions-Policy
-  Permissions-Policy: camera=(), geolocation=(self), microphone=(), usb=()
+  Permissions-Policy: camera=(self), geolocation=(self), microphone=(self), usb=()
   Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-ZrYRXPIvb73sriSo2zKTqg3HSgECgArZ6nhMxYRkinE=' https://devicebasedauth.org; connect-src 'self' https://devicebasedauth.org https://subetha.us; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin-allow-popups

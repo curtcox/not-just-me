@@ -7,6 +7,7 @@ main { padding-top: 1.5rem; }
 footer { max-width: 38rem; margin: 2rem auto; padding: 0 1.25rem; color: var(--muted); }
 h1:focus { outline: none; }
 label { display: block; margin-top: 1rem; font-weight: 600; }
+[hidden] { display: none !important; }
 label.check { font-weight: 400; display: flex; gap: 0.5rem; align-items: center; }
 input:not([type="checkbox"]), select, textarea { display: block; width: 100%; font: inherit; padding: 0.6rem; margin-top: 0.25rem; border: 1px solid var(--muted); border-radius: 0.4rem; background: var(--bg); color: var(--fg); }
 input[type="checkbox"] { width: 1.3rem; height: 1.3rem; }
@@ -32,8 +33,9 @@ input.link { font-size: 0.9rem; }
 
 /* Anchor mode: a code people read from across a room. */
 .code { font: 700 clamp(2.5rem, 12vw, 5rem) / 1.1 ui-monospace, monospace; letter-spacing: 0.08em; margin: 0.2em 0; }
-#anchor-qr { margin: 1rem 0; }
-#anchor-qr svg { display: block; width: min(100%, 22rem); height: auto; shape-rendering: crispEdges; }
+#anchor-qr, #sense-qr, #sense-code { margin: 1rem 0; }
+.capture-light { padding: 0.75rem; background: #b00020; color: #fff; font-weight: 700; text-align: center; }
+:is(#anchor-qr, #sense-qr, #sense-code) svg { display: block; width: min(100%, 22rem); height: auto; shape-rendering: crispEdges; }
 /* Headings name a person and a secret; on a phone they should fit in a line or two (M2). */
 main h1 { font-size: clamp(1.75rem, 7vw, 2.5rem); line-height: 1.2; }
 main h2 { font-size: clamp(1.2rem, 4.5vw, 1.5rem); }

@@ -20,7 +20,7 @@ const contributionPrefix = (digest) => `${CONTRIBUTION}${digest}:`;
  * @typedef {{id: string, label: string, type?: string, owner: string, status: 'draft' | 'active' | 'destroyed',
  *   version: number, head: AuditHead | null, created_at: string, custodians: Record<string, Custodian>,
  *   uses: {at: string, digest: string}[], paid_until?: string, destroyed_at?: string, delete_after?: string,
- *   anchors?: Record<string, {name: string, account: string, device: string, key_id: string, public_key: string}>,
+ *   anchors?: Record<string, {name: string, account: string, device: string, key_id: string, public_key: string, senses?: true}>,
  *   checkins?: Record<string, string>, disabled_keys?: string[], key_announced?: Record<string, number>,
  *   final_loss?: Record<string, Record<string, string>>, final_loss_asked?: Record<string, object>,
  *   place?: {digest: string, seals: Record<string, string>}, health?: Record<string, string>,

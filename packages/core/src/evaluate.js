@@ -6,6 +6,7 @@
  * caller: this function receives evidence already verified.
  */
 import { DAY_MS, SECOND_MS } from './durations.js';
+import { anchored } from './place.js';
 import { approverHolders, effectiveTree } from './procedure.js';
 import { satisfiedBy } from './sharing.js';
 
@@ -47,7 +48,7 @@ export function checkTime(time, iso) {
 }
 
 function checkPlace(place, evidence, humans, name) {
-  if (place?.strength === 'witnessed') {
+  if (anchored(place)) {
     return evidence.place?.anchor === true ? null : `No proof from the device at ${place.anchor}`;
   }
   if (place?.strength !== 'weak') return null;
@@ -125,7 +126,7 @@ export function evaluateRequest(procedure, evidence) {
   const humans = approved.filter((p) => !roster.get(p)?.startsWith('agent:'));
   const placeProblem = checkPlace(place, evidence, humans, name);
   if (placeProblem) fail('place', 'not_at_place', placeProblem);
-  else if (place?.strength === 'witnessed') holders.push(`place:${place.anchor}`);
+  else if (anchored(place)) holders.push(`place:${place.anchor}`);
 
   const tree = effectiveTree(procedure);
   const peopleTree = effectiveTree({ ...procedure, time: undefined, place: undefined });

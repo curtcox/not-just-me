@@ -20,6 +20,8 @@ from zoneinfo import ZoneInfo
 GENESIS = "0" * 64
 DAY_MS = 86_400_000
 DEFAULT_REQUEST_TTL_S = 72 * 3600
+# Places proved by a device kept there, which holds a share.
+ANCHORED = ("witnessed", "sensed")
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
@@ -90,7 +92,7 @@ def tree_of(procedure: dict, with_conditions: bool = True) -> tuple:
     children: list = ["vault"]
     if with_conditions and procedure.get("time"):
         children.append(f"time:{procedure['time']['witness']}")
-    if with_conditions and (procedure.get("place") or {}).get("strength") == "witnessed":
+    if with_conditions and (procedure.get("place") or {}).get("strength") in ANCHORED:
         children.append(f"place:{procedure['place']['anchor']}")
     children.append(holders_needed(procedure["require"]))
     return (len(children), children)
@@ -174,7 +176,7 @@ def evaluate(procedure: dict, evidence: dict) -> dict:
             fail("time", "outside_time")
 
     place = procedure.get("place")
-    if place and place["strength"] == "witnessed":
+    if place and place["strength"] in ANCHORED:
         if (evidence.get("place") or {}).get("anchor") is True:
             holders.append(f"place:{place['anchor']}")
         else:

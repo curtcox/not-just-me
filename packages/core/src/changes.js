@@ -6,6 +6,7 @@
  * the safe direction.
  */
 import { DAY_SECONDS } from './durations.js';
+import { anchored } from './place.js';
 import { approverHolders, effectiveTree, DAYS } from './procedure.js';
 import { satisfiedBy, leaves } from './sharing.js';
 
@@ -152,10 +153,14 @@ const PLACE_RULES = {
     if (b.who === 'everyone') change.strengthen('everyone must now be together at the place');
     else change.weaken(`who must be at the place changes from ${a.who} to ${b.who}`);
   },
-  strength: orderedRule((p) => p.strength === 'witnessed' ? 1 : 0,
-    'the place is no longer witnessed by an anchor', 'the place is now witnessed by an anchor'),
+  strength: (a, b, change) => {
+    orderedRule((p) => anchored(p) ? 1 : 0,
+      'the place is no longer witnessed by an anchor', 'the place is now witnessed by an anchor')(a, b, change);
+    if (anchored(a) && anchored(b)) orderedRule((p) => p.strength === 'sensed' ? 1 : 0,
+      'the anchor no longer has to see and hear the phone', 'the anchor must now see and hear the phone')(a, b, change);
+  },
   anchor: (a, b, change) => {
-    if (a.strength === 'witnessed' && b.strength === 'witnessed' && a.anchor !== b.anchor) {
+    if (anchored(a) && anchored(b) && a.anchor !== b.anchor) {
       change.weaken(`the place anchor changes from ${a.anchor} to ${b.anchor}`);
     }
   },

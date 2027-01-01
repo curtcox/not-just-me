@@ -6,7 +6,7 @@
  */
 import { hexToBytes } from '@noble/hashes/utils.js';
 import {
-  approverHolders, effectiveTree, validateProcedure, leaves, unwrapShare, receiversOf, GROUPS,
+  anchored, approverHolders, effectiveTree, validateProcedure, leaves, unwrapShare, receiversOf, GROUPS,
   commitmentsFromJson, verifyDealing, verifyShare,
 } from '../../packages/core/index.js';
 import { groupOf } from './util.js';
@@ -27,8 +27,12 @@ const MAX_COMMITMENTS_CHARS = 64 * 1024;
 export function checkProcedureFor(meta, procedure) {
   const problems = validateProcedure(procedure, { allowAgents: true });
   check(!problems.length, 'bad_procedure', 'The procedure is not valid', { problems });
-  if (procedure.place?.strength === 'witnessed') check(meta.type !== PROCEDURE_ONLY, 'bad_procedure', 'Procedure-only gates cannot use anchors that hold a share');
-  if (procedure.place?.strength === 'witnessed') check(meta.anchors?.[procedure.place.anchor], 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
+  if (anchored(procedure.place)) {
+    check(meta.type !== PROCEDURE_ONLY, 'bad_procedure', 'Procedure-only gates cannot use anchors that hold a share');
+    const anchor = meta.anchors?.[procedure.place.anchor];
+    check(anchor, 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
+    check(procedure.place.strength !== 'sensed' || anchor.senses, 'bad_procedure', `The anchor ${procedure.place.anchor} was not paired to use its camera and microphone`);
+  }
   if (procedure.liveness) {
     const watcher = meta.custodians[procedure.liveness.person];
     check(watcher?.account && watcher.role !== 'agent', 'not_custodian', `${procedure.liveness.person} has not joined this secret as a person`);

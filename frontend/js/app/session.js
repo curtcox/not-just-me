@@ -137,10 +137,19 @@ export async function api(method, path, { body, statement, headers = {} } = {}) 
  * @param {Record<string, any>} fields typ and its members
  * @param {{pin?: string}} [options] the approval PIN, once the person has set PINs (task PL3)
  */
-export async function sendStatement(secret, digest, fields, { pin } = {}) {
+export async function sendStatement(secret, digest, fields, options) {
+  return sendSigned(secret, digest, await signStatement(digest, fields), options);
+}
+
+/** Signs a statement about a request without sending it. */
+export async function signStatement(digest, fields) {
   const cfg = await getConfig();
   const d = await getDevice();
-  const signed = await d.sign({ aud: cfg.audience, request: digest, iat: Math.floor(Date.now() / SECOND_MS), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, ...fields });
+  return d.sign({ aud: cfg.audience, request: digest, iat: Math.floor(Date.now() / SECOND_MS), jti: b64u(crypto.getRandomValues(new Uint8Array(16))), device: d.id, ...fields });
+}
+
+/** Sends a signed statement about a request. */
+export function sendSigned(secret, digest, signed, { pin } = {}) {
   return api('POST', `/secrets/${secret}/requests/${digest}/statements`, { body: signed.payload, statement: signed.jws, headers: pin ? { 'x-njm-pin': pin } : {} });
 }
 

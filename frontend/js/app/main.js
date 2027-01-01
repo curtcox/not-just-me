@@ -8,9 +8,11 @@
  *   #/s/<secret>/r/<digest>  a request
  *   #/balance                the prepaid balance
  *   #/here/<via>/<secret>/<anchor>/<request>/<code>…  confirm being at an anchor (spec/anchors.md §2)
+ *   #/sense/<secret>/<anchor>/<request>/<nonce>  answer an anchor's check (spec/anchors.md §5)
  */
 import { anchorView } from './anchor-view.js';
 import { nearbyView } from './nearby-view.js';
+import { senseView } from './sense-view.js';
 import { h, notice, show } from './dom.js';
 import { api, getConfig, getDevice, vaultOrigin } from './session.js';
 import { createLeafKey, prfSupported } from './leaf.js';
@@ -164,6 +166,9 @@ export async function route() {
   if (location.hash !== hash) await route();
 }
 
+/** The screens that links shown by an anchor open. */
+const ANCHOR_LINKS = new Map([['here', nearbyView], ['sense', senseView]]);
+
 async function showRoute() {
   try {
     const device = await getDevice();
@@ -176,7 +181,7 @@ async function showRoute() {
     if (parts[0] === 'new') return newView();
     if (parts[0]?.startsWith('balance')) return balanceView();
     if (parts[0] === 'anchor' && parts.length === 3) return anchorView(parts[1], parts[2]);
-    if (parts[0] === 'here') return nearbyView(parts.slice(1));
+    if (ANCHOR_LINKS.has(parts[0])) return ANCHOR_LINKS.get(parts[0])(parts.slice(1));
     if (parts[0] === 'join' && parts.length === 3) return joinView(parts[1], parts[2]);
     if (parts[0] === 's' && parts[2] === 'r' && parts[3]) return requestView(parts[1], parts[3], me);
     if (parts[0] === 's' && parts[1]) return secretView(parts[1], me);

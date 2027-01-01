@@ -207,6 +207,44 @@
       ]
     },
     {
+      "name": "a place seen and heard by its anchor",
+      "procedure": {
+        "format": "notjustme-procedure/1",
+        "id": "p",
+        "require": {
+          "person": "me"
+        },
+        "place": {
+          "strength": "sensed",
+          "anchor": "parents-house",
+          "who": "everyone"
+        }
+      },
+      "problems": [],
+      "effective_leaves": [
+        {
+          "path": "r.0",
+          "holder": "vault",
+          "key": "vault"
+        },
+        {
+          "path": "r.1",
+          "holder": "place:parents-house",
+          "key": "place:parents-house"
+        },
+        {
+          "path": "r.2",
+          "holder": "person:me",
+          "key": "person:me"
+        }
+      ],
+      "description": [
+        "me must approve.",
+        "Everyone must be together at parents-house, with their phone seen and heard by a device kept there.",
+        "A purpose must be given."
+      ]
+    },
+    {
       "name": "bad threshold",
       "procedure": {
         "format": "notjustme-procedure/1",

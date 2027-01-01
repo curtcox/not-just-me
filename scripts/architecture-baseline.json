@@ -1,14 +1,13 @@
 {
   "eslint": {
-    "frontend/js/app/anchor-view.js | complexity | const tick = async () =>": 23,
-    "frontend/js/app/anchor-view.js | max-statements | const tick = async () =>": 52,
+    "frontend/js/app/anchor-view.js | complexity | const tick = async () =>": 22,
+    "frontend/js/app/anchor-view.js | max-statements | const tick = async () =>": 50,
     "frontend/js/app/main.js | complexity | Async function 'showRoute'": 21,
     "frontend/js/app/request-view.js | complexity | Async function 'requestView'": 51,
-    "packages/core/src/evaluate.js | complexity | Function 'evaluateRequest'": 43,
+    "packages/core/src/evaluate.js | complexity | Function 'evaluateRequest'": 42,
     "packages/core/src/evaluate.js | max-statements | Function 'evaluateRequest'": 58,
     "packages/core/src/procedure-schema.js | complexity | Function 'checkTime'": 25,
-    "packages/core/src/procedure.js | complexity | Function 'describeProcedure'": 23,
-    "packages/core/src/statements.js | complexity | Function 'checkStatement'": 28,
+    "packages/core/src/procedure.js | complexity | Function 'describeProcedure'": 22,
     "src/router.js | complexity | Async function 'handle'": 22,
     "src/vault/attestation.js | complexity | Async function 'androidKey'": 29,
     "src/vault/attestation.js | max-statements | Async function 'androidKey'": 34,

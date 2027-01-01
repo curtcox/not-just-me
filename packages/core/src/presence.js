@@ -60,9 +60,14 @@ export function acceptPresence(state, payload, { anchor, now }) {
   if (state.used.has(code)) return { ok: false, reason: 'that code was already used' };
   if (now - shown.shown_at > MAX_AGE_MS) return { ok: false, reason: 'that code is too old' };
   state.used.add(code);
-  if (!state.present.has(payload.request)) state.present.set(payload.request, new Set());
-  state.present.get(payload.request).add(payload.person);
+  markPresent(state, payload);
   return { ok: true };
+}
+
+/** Counts a person as present for a request: their code was good, or the anchor saw and heard their phone. */
+export function markPresent(state, { request, person }) {
+  if (!state.present.has(request)) state.present.set(request, new Set());
+  state.present.get(request).add(person);
 }
 
 /**

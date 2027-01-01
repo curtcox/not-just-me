@@ -13,7 +13,7 @@ const WAITS = [[0, 'No wait'], [HOUR_SECONDS, '1 hour'], [DAY_SECONDS, '1 day'],
 
 /**
  * The procedure a builder form describes.
- * @param {{people: string[], factors?: Record<string, any>, rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, anchor?: string, weak?: {radius_m: number, cells: string[]}} | null, liveness?: {person: string, after_days: number} | null}} form
+ * @param {{people: string[], factors?: Record<string, any>, rule: string, k: number, selfApproval?: boolean, time?: {witness: string, tz: string, days: string[], from: string, to: string} | null, wait?: number, place?: {who: string, anchor?: string, sensed?: boolean, weak?: {radius_m: number, cells: string[]}} | null, liveness?: {person: string, after_days: number} | null}} form
  */
 export function buildProcedure({ people, agents = [], owner, factors = {}, rule, k, selfApproval, time, wait, place, liveness }) {
   const of = people.map((person) => agents.includes(person) ? { agent: person } : { person, ...(factors[person] ? { factors: factors[person] } : {}) });
@@ -22,7 +22,7 @@ export function buildProcedure({ people, agents = [], owner, factors = {}, rule,
     format: of.some((leaf) => 'agent' in leaf) ? 'notjustme-procedure/2' : 'notjustme-procedure/1', id: 'main', label: 'Main', require,
     ...(time ? { time: { witness: time.witness, tz: time.tz, windows: [{ days: time.days, from: time.from, to: time.to }] } } : {}),
     ...(wait ? { wait: { min_seconds: wait, veto: 'any_custodian' } } : {}),
-    ...(place?.anchor ? { place: { strength: 'witnessed', anchor: place.anchor, who: place.who } } : {}),
+    ...(place?.anchor ? { place: { strength: place.sensed ? 'sensed' : 'witnessed', anchor: place.anchor, who: place.who } } : {}),
     ...(place && !place.anchor ? { place: { strength: 'weak', who: place.who, weak: place.weak } } : {}),
     ...(liveness ? { liveness } : {}),
     ...(selfApproval ? { self_approval: true } : {}),
@@ -51,7 +51,7 @@ export function formOf(p) {
     selfApproval: !!p.self_approval,
     time: p.time ? { witness: p.time.witness, tz: p.time.tz, ...p.time.windows[0] } : null,
     wait: p.wait?.min_seconds || 0,
-    place: p.place ? { who: p.place.who, anchor: p.place.anchor, weak: p.place.weak } : null,
+    place: p.place ? { who: p.place.who, anchor: p.place.anchor, weak: p.place.weak, sensed: p.place.strength === 'sensed' } : null,
     liveness: p.liveness || null,
   };
 }
@@ -111,7 +111,8 @@ function factorControl(person, labels, initial) {
  */
 function placeControls(update, anchors, initial, opened) {
   const on = h('input#place-on', { type: 'checkbox', checked: !!initial });
-  const how = h('select#place-how', { 'aria-label': 'How the place is checked' }, anchors.map((a) => h('option', { value: `anchor:${a.id}`, selected: initial?.anchor === a.id }, `Seen by the anchor at ${a.name}`)), h('option', { value: 'weak', selected: !!initial && !initial.anchor }, "By each phone's location (weak)"));
+  const how = h('select#place-how', { 'aria-label': 'How the place is checked' }, anchors.map((a) => h('option', { value: `anchor:${a.id}`, selected: initial?.anchor === a.id && !initial.sensed }, `Seen by the anchor at ${a.name}`)),
+    anchors.filter((a) => a.senses).map((a) => h('option', { value: `sensed:${a.id}`, selected: initial?.anchor === a.id && initial.sensed }, `Phone seen and heard by the anchor at ${a.name}`)), h('option', { value: 'weak', selected: !!initial && !initial.anchor }, "By each phone's location (weak)"));
   const radius = h('select#place-radius', { 'aria-label': 'How near' }, [[100, '100 m'], [250, '250 m'], [1000, '1 km'], [5000, '5 km']].map(([m, label]) => h('option', { value: m, selected: m === (initial?.weak?.radius_m || 250) }, label)));
   const who = h('select#place-who', { 'aria-label': 'Who must be there' }, [['requester', 'The person asking'], ['each_approver', 'Each person approving'], ['everyone', 'Everyone involved']].map(([v, label]) => h('option', { value: v, selected: initial?.who === v }, label)));
   const status = h('span.small', null, initial?.weak ? ' Using the place chosen before.' : '');
@@ -154,6 +155,7 @@ function placeControls(update, anchors, initial, opened) {
     value: () => {
       if (!on.checked) return { place: null };
       if (how.value.startsWith('anchor:')) return { place: { who: who.value, anchor: how.value.slice(7) } };
+      if (how.value.startsWith('sensed:')) return { place: { who: who.value, anchor: how.value.slice(7), sensed: true } };
       const d = definition();
       if (d) return { place: { who: who.value, weak: weakPlace(d), definition: d } };
       // Unchanged, and not opened on this device: the place in force, as it is.

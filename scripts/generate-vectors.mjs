@@ -36,6 +36,7 @@ function procedureVectors() {
     ['owner example', OWNER],
     ['threshold with factors', P({ any: [{ threshold: 2, of: people('a', 'b', 'c') }, { person: 'd', factors: { all: [{ authenticator: 'phone' }, { authenticator: 'key' }] } }] }, { wait: { min_seconds: 259200 }, rate: { max: 2, per_days: 30 } })],
     ['holder counted twice', P({ all: [{ any: people('me', 'wife') }, { any: people('me', 'brother') }] })],
+    ['a place seen and heard by its anchor', P({ person: 'me' }, { place: { strength: 'sensed', anchor: 'parents-house', who: 'everyone' } })],
     ['bad threshold', P({ threshold: 4, of: people('a', 'b', 'c') })],
     ['overnight window', P({ person: 'me' }, { time: { ...WEEKDAYS, windows: [{ days: ['mon'], from: '22:00', to: '02:00' }] } })],
   ];
@@ -146,6 +147,9 @@ function changeVectors() {
     ['require everyone to be present', withPlace(anchored), withPlace({ ...anchored, who: 'everyone' })],
     ['replace the anchor', withPlace(anchored), withPlace({ ...anchored, anchor: 'other-house' })],
     ['replace the anchor with weak location evidence', withPlace(anchored), withPlace(weak)],
+    ['require the anchor to see and hear the phone', withPlace(anchored), withPlace({ ...anchored, strength: 'sensed' })],
+    ['stop requiring the anchor to see and hear the phone', withPlace({ ...anchored, strength: 'sensed' }), withPlace(anchored)],
+    ['see and hear at another anchor', withPlace(anchored), withPlace({ ...anchored, strength: 'sensed', anchor: 'other-house' })],
     ['accept a less precise phone location', withPlace(weak), withPlace({ ...weak, weak: { ...weak.weak, radius_m: 200 } })],
     ['shorten a wait', P(two.require, { wait: { min_seconds: DAY_SECONDS } }), P(two.require, { wait: { min_seconds: HOUR_SECONDS } })],
     ['take away wait vetoes', two, P(two.require, { wait: { veto: 'none' } })],

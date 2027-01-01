@@ -90,7 +90,7 @@ export class SecretRecord {
       id: meta.id, label: meta.label, type: meta.type || 'value', public_key: meta.type && meta.type !== 'value' ? current?.commitments?.r?.[0] || null : null, generating: generationView(meta), status: meta.status, owner: meta.owner === account, me, version: meta.version, head: meta.head,
       custodians: Object.entries(meta.custodians).map(([id, c]) => custodianView(id, c, meta.owner === account)),
       checked_in_at: meta.checkins?.[me] || null, created_at: meta.created_at,
-      anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account })),
+      anchors: Object.entries(meta.anchors || {}).map(([id, a]) => ({ id, name: a.name, mine: a.account === account, ...(a.senses ? { senses: true } : {}) })),
       procedure: current?.procedure || null,
       description: current ? describeProcedure(current.procedure, names) : null,
       my_shares: current ? current.shares.filter((s) => s.holder === visibleHolder(meta, me, auth) && !meta.disabled_keys?.includes(s.key_id)) : [],
@@ -213,7 +213,7 @@ export class SecretRecord {
    * @param {{anchor: string, name: string, key_id: string}} input
    * @param {any[]} ownKeys the owner's registered keys
    */
-  async addAnchor(account, device, { anchor, name, key_id }, ownKeys) {
+  async addAnchor(account, device, { anchor, name, key_id, senses = false }, ownKeys) {
     const meta = await this.meta();
     check(meta.owner === account, 'owner_only', 'Only the owner pairs an anchor');
     check(meta.status === 'draft', 'not_draft', 'Anchors are paired before the first version; later, adding one is a procedure change (phase 4)');
@@ -221,8 +221,9 @@ export class SecretRecord {
     check(typeof name === 'string' && name.trim() && name.length <= 80, 'bad_name', 'A name is 1–80 characters');
     const key = ownKeys.find((k) => k.key_id === key_id);
     check(key && key.label === `anchor-${anchor}` && key.device === device, 'bad_key', `Register a key labelled anchor-${anchor} from this device first`);
-    meta.anchors = { ...meta.anchors, [anchor]: { name: name.trim(), account, device, key_id, public_key: key.public_key } };
-    await this.log(meta, 'anchor.paired', { anchor, name: name.trim(), device });
+    check(senses === false || (senses === true && this.context.place_sensors), 'bad_anchor', 'Checks by camera and microphone are not turned on here');
+    meta.anchors = { ...meta.anchors, [anchor]: { name: name.trim(), account, device, key_id, public_key: key.public_key, ...(senses ? { senses } : {}) } };
+    await this.log(meta, 'anchor.paired', { anchor, name: name.trim(), device, ...(senses ? { senses } : {}) });
     await this.store.saveMeta(meta);
     return this.view(account);
   }

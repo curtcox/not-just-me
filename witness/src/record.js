@@ -9,7 +9,7 @@ import {
   releaseKey, requestDigest, validateRequest, requestState, changeRules, digestOf,
   receiptPayload, witnessReleasePayload, witnessSign,
 } from '../../packages/core/index.js';
-import { GATE_ID, GATE_REQUEST } from '../../packages/core/index.js';
+import { GATE_ID, GATE_REQUEST, WHEREABOUTS } from '../../packages/core/index.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { check } from '../../src/vault/errors.js';
 import { verifyEvidence } from '../../src/evidence.js';
@@ -115,7 +115,7 @@ export class WitnessRecord {
     const result = await verifyEvidence(evidence, { verifier: this.context.verifier, audience: this.context.audience, digest });
     if (!result.ok || doc.custodians[evidence.payload.person] !== result.account) return null;
     const agentDevice = doc.agents?.[evidence.payload.person];
-    if (agentDevice && (!sameAgent(agentDevice, result) || ['notjustme-place/1', 'notjustme-presence/1'].includes(evidence.payload.typ))) return null;
+    if (agentDevice && (!sameAgent(agentDevice, result) || WHEREABOUTS.includes(evidence.payload.typ))) return null;
     if (evidence.payload.typ === 'notjustme-answer/1' && result.device === r.request.requester_device) return null;
     return evidence.payload;
   }

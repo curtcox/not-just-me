@@ -14,6 +14,9 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { canonicalJson } from './audit.js';
 import { open, seal } from './hpke.js';
 
+/** Whether a place is proved by an anchor, which then holds a share: seen by it, or seen and heard. */
+export const anchored = (place) => place?.strength === 'witnessed' || place?.strength === 'sensed';
+
 /** Hex digits of a cell's name (128 bits). */
 export const CELL_HEX = 32;
 /** At most this many cells in one place. */

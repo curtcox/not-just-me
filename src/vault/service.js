@@ -88,7 +88,7 @@ export const VAULT_HANDLERS = {
   // statements' `aud`), and the vault's public key (for dealing).
   config: async ({ deps, env }) => {
     const { issuer, audience, namespace } = dbaSettings(env);
-    return { environment: env.ENVIRONMENT || 'production', dba_issuer: issuer, audience, namespace, vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, witnesses: deps.witness.list() };
+    return { environment: env.ENVIRONMENT || 'production', dba_issuer: issuer, audience, namespace, vault: { key_id: deps.vault.key_id, public_key: deps.vault.public_key }, witnesses: deps.witness.list(), ...(env.PLACE_SENSORS === 'on' ? { place_sensors: true } : {}) };
   },
 
   'me-get': async ({ auth, deps, env }) => {

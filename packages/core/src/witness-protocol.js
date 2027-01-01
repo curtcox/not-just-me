@@ -9,8 +9,8 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalJson } from './audit.js';
+import { b64url } from './base64url.js';
 
-const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 const bytesOf = (value) => utf8ToBytes(canonicalJson(value));
 
 /** base64url(SHA-256(canonical JSON)), the digest form used throughout. */

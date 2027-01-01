@@ -28,7 +28,7 @@ async function envelope(record, method, args) {
 
 export class SecretDO extends DurableObject {
   record() {
-    return new SecretRecord(this.ctx.storage, { now: () => Date.now(), audience: dbaSettings(this.env).audience, vault: vaultKey(this.env), witness: witnessClient(this.env) });
+    return new SecretRecord(this.ctx.storage, { now: () => Date.now(), audience: dbaSettings(this.env).audience, vault: vaultKey(this.env), witness: witnessClient(this.env), place_sensors: this.env.PLACE_SENSORS === 'on' });
   }
 
   /** @param {string} method @param {unknown[]} args */

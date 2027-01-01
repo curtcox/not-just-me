@@ -16,13 +16,11 @@ import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalJson } from './audit.js';
+import { b64url, unb64url } from './base64url.js';
 
 export const PREFIX = 'njm1:';
 export const ROTATE_MS = 5000;
 export const MAX_AGE_MS = 20000;
-
-const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-const unb64url = (text) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 
 /**
  * A challenge for the QR code.
