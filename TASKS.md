@@ -223,7 +223,7 @@ notjustme.us is deployed (F4).
   Face and voice compared on the device with random prompts (turn your head, say these words). A result is a strength with its measured error rates, never a certain yes. One signal among several: it cannot meet a requirement alone.
   Curt reserved biometric enrollment and recognition for a separate decision.
   Cancelled under Curt's decision in ^place-person-decide. The camera and microphone work is tracked in ^place-challenge.
-- [ ] A signed proof of place that another service can check ^place-proof needs:js,tests,docs after:place-senses-plan,dba-mp-gate-evidence
+- [/] A signed proof of place that another service can check ^place-proof needs:js,tests,docs after:place-senses-plan,dba-mp-gate-evidence who:claude
   A `notjustme-place-proof/1` statement: person, anchor, strength, method, time, and the digest of the request it is for, valid for minutes. Without a secret or a share. Carried as evidence in a DBA webhook gate answer (DBA `^mp-gate-evidence`). The service learns the place's name in its own terms, never coordinates.
 - [ ] A condition that someone else has confirmed who the person is ^identity-condition needs:js,tests,docs after:p2pmfa-identity-receipt
   In spec/procedure.md: `identity: { of, confirmed_by, at_least, methods }`, apart from those people's approval. Uses P2PMFA's signed receipt (`^identity-receipt` there). Adding it strengthens a procedure; removing it is a weakening (spec/changes.md).
