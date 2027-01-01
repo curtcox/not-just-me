@@ -1,6 +1,6 @@
 {
   "eslint": {
-    "frontend/js/app/anchor-view.js | complexity | const tick = async () =>": 22,
+    "frontend/js/app/anchor-view.js | complexity | const tick = async () =>": 21,
     "frontend/js/app/anchor-view.js | max-statements | const tick = async () =>": 50,
     "frontend/js/app/main.js | complexity | Async function 'showRoute'": 21,
     "frontend/js/app/request-view.js | complexity | Async function 'requestView'": 51,
@@ -13,9 +13,9 @@
     "src/vault/attestation.js | max-statements | Async function 'androidKey'": 34,
     "src/vault/in-place.js | complexity | Function 'signStatement'": 21,
     "src/vault/secret-requests.js | complexity | Async function 'open'": 27,
-    "src/vault/secret-requests.js | complexity | Async function 'statement'": 33,
+    "src/vault/secret-requests.js | complexity | Async function 'statement'": 23,
     "src/vault/secret-requests.js | max-statements | Async function 'open'": 37,
-    "src/vault/secret-requests.js | max-statements | Async function 'statement'": 34
+    "src/vault/secret-requests.js | max-statements | Async function 'statement'": 33
   },
   "jscpd": {},
   "knip": {

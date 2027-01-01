@@ -16,7 +16,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Watches until the check is decided, or `ended` gives a reason to stop. */
 async function watch(check, sensors, { answerTo, ended }) {
-  let jws = '';
+  let answer = null;
   let seen = '';
   let asked = -Infinity;
   while (!ended()) {
@@ -24,12 +24,12 @@ async function watch(check, sensors, { answerTo, ended }) {
     const samples = sensors.listen();
     seen = (await sensors.look()) || seen;
     // Not awaited: the microphone must be read again before the browser forgets what it heard.
-    if (!jws && seen && now - asked >= ASK_MS) {
+    if (!answer && seen && now - asked >= ASK_MS) {
       asked = now;
-      answerTo(check.nonce).then((answer) => { jws ||= answer; }, () => {});
+      answerTo(check.nonce).then((found) => { answer ||= found; }, () => {});
     }
-    const result = decideCheck(check, { jws, seen, samples, rate: sensors.rate, now });
-    if (!result.waiting) return result;
+    const result = decideCheck(check, { jws: answer?.jws || '', seen, samples, rate: sensors.rate, now });
+    if (!result.waiting) return { ...result, answer };
     await pause(LOOK_MS);
   }
   return { ok: false, reason: ended() };
@@ -63,9 +63,9 @@ async function observe(about, panel, { audio, cancel, stop, answerTo, ended }) {
  * Runs one check in `panel`, which the caller replaces afterwards.
  * @param {{secret: string, anchor: string, request: string, person: string, name: string, purpose: string}} about
  * @param {HTMLElement} panel
- * @param {{answerTo: (nonce: string) => Promise<string>, here: () => boolean}} ways
+ * @param {{answerTo: (nonce: string) => Promise<{jws: string, jti: string} | null>, here: () => boolean}} ways
  *   answerTo: the signed answer the vault holds for a challenge; here: whether the anchor screen is still open
- * @returns {Promise<{ok: boolean, reason?: string}>}
+ * @returns {Promise<{ok: boolean, reason?: string, answer?: {jws: string, jti: string} | null}>} answer: the person's statement
  */
 export async function senseCheck(about, panel, { answerTo, here }) {
   let stopped = '';

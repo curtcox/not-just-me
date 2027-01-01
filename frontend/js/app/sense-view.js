@@ -9,7 +9,7 @@ import { h, show } from './dom.js';
 import { api, sendSigned, signStatement } from './session.js';
 import { act } from './main.js';
 import { qrImage } from './qr-image.js';
-import { needsPlace } from './request-view.js';
+import { needsPlace, placeDone } from './request-view.js';
 import { playSamples } from './senses.js';
 
 /** The silence between one playing of the sound and the next. */
@@ -23,7 +23,7 @@ async function playAnswer(audio, samples, shown, { secret, request, anchor }) {
     await new Promise((resolve) => setTimeout(resolve, SOUND_MS + GAP_MS));
     if (round % 2) continue;
     const view = await api('GET', `/secrets/${secret}/requests/${request}`).catch(() => null);
-    if (view?.released_by.includes(`place:${anchor}`)) return true;
+    if (view && placeDone(view, anchor)) return true;
   }
   return false;
 }

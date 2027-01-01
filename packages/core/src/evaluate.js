@@ -47,14 +47,19 @@ export function checkTime(time, iso) {
   return { ok: true };
 }
 
+/** Why the place condition does not hold, or null. */
 function checkPlace(place, evidence, humans, name) {
-  if (anchored(place)) {
-    return evidence.place?.anchor === true ? null : `No proof from the device at ${place.anchor}`;
-  }
-  if (place?.strength !== 'weak') return null;
+  if (!place) return null;
+  const { anchor, seen, cells } = evidence.place || {};
+  // An anchor with a share proves it by releasing the share; one without says whom it saw.
+  if (anchored(place) && !seen) return anchor === true ? null : `No proof from the device at ${place.anchor}`;
   const { requester } = evidence;
   const who = place.who === 'requester' ? [requester] : place.who === 'each_approver' ? humans : [...new Set([requester, ...humans])];
-  const away = who.filter((p) => !place.weak.cells.includes(evidence.place?.cells?.[p] || ''));
+  if (anchored(place)) {
+    const unseen = who.filter((p) => !seen.includes(p));
+    return who.length && !unseen.length ? null : `Not seen at ${place.anchor} in the last minutes: ${unseen.map(name).join(', ') || 'anyone who approved'}`;
+  }
+  const away = who.filter((p) => !place.weak.cells.includes(cells?.[p] || ''));
   return away.length ? `Not at the chosen place: ${away.map(name).join(', ')}` : null;
 }
 
@@ -67,7 +72,7 @@ function checkPlace(place, evidence, humans, name) {
  * @property {{person: string, answer: 'approve' | 'deny', at: string}[]} [approvals] verified answers for this request
  * @property {{person: string, at: string}[]} [vetoes] vetoes during the wait
  * @property {string[]} [uses] times this secret was used under this procedure before
- * @property {{anchor?: boolean, cells?: Record<string, string>}} [place] verified place evidence: each person's cell (spec/procedure.md §3.1)
+ * @property {{anchor?: boolean, seen?: string[], cells?: Record<string, string>}} [place] verified place evidence: whether the anchor's share came, or for an anchor without one the people it saw; each person's cell (spec/procedure.md §3.1)
  * @property {Record<string, string>} [last_seen] when each person last checked in (for liveness)
  * @property {Record<string, string>} [names] display names for messages
  */

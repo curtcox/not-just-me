@@ -5,6 +5,7 @@ import { GATE_REQUEST, PROCEDURE_ONLY } from '../../packages/core/index.js';
 import { check } from './errors.js';
 import { postGateAnswer } from './gate-webhook.js';
 import { gateReceipt, witnessGateDecision } from './gate-procedure.js';
+import { evidenceToSend, placeEvidence } from './place-proofs.js';
 
 const MAX_PENDING_GATES = 2;
 const sameEntry = (gate, event) => gate?.gate === event.gate && gate.request === event.request && gate.entry === event.entry;
@@ -59,6 +60,8 @@ export async function releaseGate(record, meta, version, r) {
   check(now < expiresAt(version.procedure, r.request) * SECOND_MS, 'not_ready', 'The gate request expired');
   r.released_at = new Date(now).toISOString();
   if (witness) r.witness_release = witness;
+  const seen = placeEvidence(r, version.procedure.place, Math.floor(now / SECOND_MS));
+  if (seen) r.place_evidence = seen;
   meta.uses.push({ at: r.released_at, digest: r.digest });
   await record.store.saveRequest(r.digest, r);
   await record.log(meta, 'request.released', { digest: r.digest, target: r.request.target });
@@ -75,7 +78,7 @@ async function deliverGate(record, meta, r, options) {
   const { state, expires_at } = await record.stateOf(meta, r);
   const decision = meta.status === 'destroyed' ? 'deny' : terminal(state);
   if (!decision) return record.store.saveGateAlarm(r.digest, expires_at * SECOND_MS);
-  const settled = await postGateAnswer(r.gate, decision, (await record.store.gateKey()).private, { ...options, now });
+  const settled = await postGateAnswer(r.gate, decision, (await record.store.gateKey()).private, { ...options, now, evidence: evidenceToSend(r, decision, now) });
   if (settled) return record.store.clearGateAlarm(r.digest);
   // Back off across restarts and stop at the issuer's fail-closed deadline.
   const retries = r.gate_retries ?? 0;

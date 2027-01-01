@@ -165,7 +165,7 @@ async function setupForms(secret) {
   if (!['value', PROCEDURE_ONLY].includes(secret.type)) return [inviteForm(secret), keyBuilder(secret, procedureForm(secret, null))];
   const witness = (await getConfig()).witnesses?.[0]?.id;
   const labels = await keyLabels(secret.id).catch(() => ({}));
-  if (secret.type === PROCEDURE_ONLY) return [inviteForm(secret), await gateBuilder(secret, witness, labels)];
+  if (secret.type === PROCEDURE_ONLY) return [inviteForm(secret), pairForm(secret), await gateBuilder(secret, witness, labels)];
   return [inviteForm(secret), pairForm(secret), builder(secret, witness, labels)];
 }
 

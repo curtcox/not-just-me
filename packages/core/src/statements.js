@@ -11,6 +11,7 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalJson } from './audit.js';
 import { b64url } from './base64url.js';
 import { ACTION_DIGEST, GATE_REQUEST } from './gates.js';
+import { PLACE_PROOF, proofProblem } from './place-proof.js';
 import { NONCE, SENSED } from './sense.js';
 
 export const REQUEST_FORMAT = 'notjustme-request/1';
@@ -37,6 +38,8 @@ export const STATEMENT_TYPES = {
   'notjustme-presence/1': ['person', 'anchor', 'code'],
   // A phone's answer to an anchor's challenge, which the anchor then sees and hears (packages/core/src/sense.js).
   [SENSED]: ['person', 'anchor', 'nonce'],
+  // An anchor without a share says whose phone it observed; `seen` is the jti of that person's statement.
+  [PLACE_PROOF]: ['person', 'anchor', 'method', 'seen'],
 };
 /** Statements about where a person is, which only a person can make. */
 export const WHEREABOUTS = ['notjustme-place/1', 'notjustme-presence/1', SENSED];
@@ -115,6 +118,7 @@ export function matchingNumber(digest) {
 
 /** What is wrong with a statement about where a person is, or null. */
 function whereaboutsProblem(payload) {
+  if (payload.typ === PLACE_PROOF) return proofProblem(payload);
   const named = typeof payload.anchor === 'string' && payload.anchor.length <= 64;
   if (payload.typ === 'notjustme-place/1') {
     const { cell, accuracy_m: acc } = payload;

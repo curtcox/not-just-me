@@ -109,4 +109,5 @@ request-bound device response. Human recognition and approval remain independent
 | Live relay, deepfake or manipulated capture | Local checks raise the cost of replay. A live relay or compromised capture path may still give a misleading result. |
 | Stolen or moved anchor | A valid signature can come from the wrong place. Support suspension, unpairing and controlled re-enrollment. |
 | Visitor or child nearby | Capture starts locally with an indicator. Cancel when someone cannot avoid capture or give consent. Keep raw samples local and ephemeral. |
+| A service relies on a proof of place | The evidence names the requester's phone, a place id and a strength that is never `high`. It rests on the vault and the anchor (spec/anchors.md §6). A vault that lies can forge it, as it can forge the approval it comes with. |
 | Recognition or sensor failure | Refuse the check. Offer a different path only when the procedure already permits it. |

@@ -7,6 +7,14 @@ import { expect, test } from '@playwright/test';
 const DBA = 'http://127.0.0.1:8791';
 const run = Date.now().toString(36);
 
+/** The whole id of a test account: its own for each test and run. */
+export const accountOf = (account) => `${account}_${test.info().testId.slice(-8)}_${run}`;
+
+/** Calls one of the fake issuer's test endpoints. */
+export async function fakeDbaCall(path, body) {
+  return (await fetch(`${DBA}/test/${path}`, { method: 'POST', body: JSON.stringify(body) })).json();
+}
+
 /** Redraws the current screen. A reload would sign out: the test device lives only in the tab. */
 export async function refresh(page) {
   await page.evaluate(() => {
@@ -105,7 +113,7 @@ export async function person(browser, account, name, options = {}, { existing = 
   await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, defaultBackupEligibility: true, defaultBackupState: true },
   });
-  await page.getByLabel('Test account').fill(`${account}_${test.info().testId.slice(-8)}_${run}`);
+  await page.getByLabel('Test account').fill(accountOf(account));
   await page.getByRole('button', { name: 'Sign in' }).click();
   // Signed in: the next screen asks for a name, or greets. If neither comes, say what the app said.
   const next = page.getByLabel('Name', { exact: true }).or(page.getByRole('heading', { name: `Hello, ${name}` }));

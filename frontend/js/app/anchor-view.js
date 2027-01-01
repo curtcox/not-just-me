@@ -4,6 +4,7 @@
  * and releases the place share once everyone who must be there has typed a fresh code on their own
  * phone, or scanned the QR code beside it (packages/core/src/presence.js). Where the procedure asks for
  * phones to be seen and heard, it shows no codes: someone there starts a check (sense-check.js).
+ * For an approval gate it holds no share: it tells the vault whom it saw (spec/anchors.md §6).
  *
  * Asking the vault every few seconds all year would cost far more than the secret does, so an anchor
  * nobody has touched for a while rests: it shows no codes and asks rarely. A touch wakes it (P15).
@@ -15,6 +16,8 @@ import { rewrapForRequest } from '/lib/packages/core/vault-crypto.js';
 import { contribute } from '/lib/packages/core/reshare.js';
 import { openShare } from '/lib/packages/core/keys.js';
 import { ROTATE_MS, acceptPresence, everyonePresent, markPresent, mustBePresent, nearbyLink, newCode, newPresenceState, recordShown } from '/lib/packages/core/presence.js';
+import { OBSERVED, PLACE_PROOF } from '/lib/packages/core/place-proof.js';
+import { PROCEDURE_ONLY } from '/lib/packages/core/gates.js';
 import { SENSED } from '/lib/packages/core/sense.js';
 import { h, show } from './dom.js';
 import { api, getConfig, sendStatement, vaultOrigin } from './session.js';
@@ -67,21 +70,51 @@ function waitingRow(title, missing, { digest, code, check }) {
     h('p.small', null, missing.length ? `Waiting for ${missing.map((p) => p.name).join(', ')}` : 'Waiting for approvals'));
 }
 
-/** Runs one check in place of the list, whose buttons are hidden meanwhile. Resolves with whether it passed. */
+/** Remembers which of a person's statements this anchor found good, until it says so. */
+const observe = (observed, digest, { person, jti }) => observed.set(`${digest} ${person}`, jti);
+
+/** Checks the codes people sent since the last round. */
+function acceptCodes(view, { state, seen, observed, anchor, now }) {
+  for (const a of view.answers.filter((x) => x.typ === 'notjustme-presence/1' && !seen.has(x.jti))) {
+    seen.add(a.jti);
+    if (acceptPresence(state, { ...a, request: view.digest }, { anchor, now }).ok) observe(observed, view.digest, a);
+  }
+}
+
+/** An approval gate's request: tells the vault who was seen, and shows who still must be. */
+async function gateRow(title, view, required, { secretId, anchor, place, names, observed, code, check }) {
+  let proofs = view.place_proofs;
+  for (const person of required) {
+    const seen = observed.get(`${view.digest} ${person}`);
+    if (!seen) continue;
+    observed.delete(`${view.digest} ${person}`);
+    ({ place_proofs: proofs } = await sendStatement(secretId, view.digest, { typ: PLACE_PROOF, person, anchor, method: OBSERVED[place.strength].method, seen }));
+  }
+  const missing = required.filter((p) => !proofs[p]).map((id) => ({ id, name: names[id] || id }));
+  return required.length && !missing.length ? h('li', null, `${title} — seen here`) : waitingRow(title, missing, { digest: view.digest, code, check });
+}
+
+/** The place's shares, wrapped to the requester's one-time key. */
+function rewrapped(secretId, view, shares, secretKey) {
+  const where = { secret: secretId, version: view.request.procedure_version, digest: view.digest };
+  return Object.fromEntries(shares.map((share) => [share.path, rewrapForRequest({ ...where, share, secretKey, ephemeralKey: view.request.ephemeral_key, commitments: view.commitments })]));
+}
+
+/** Runs one check in place of the list, whose buttons are hidden meanwhile. Resolves with the person's answer if it passed. */
 async function checkPhone(about, { list, panel, here }) {
   list.hidden = true;
-  const { ok, reason } = await senseCheck(about, panel, { here, answerTo: (nonce) => answerFor(about.secret, about, nonce) });
+  const { ok, reason, answer } = await senseCheck(about, panel, { here, answerTo: (nonce) => answerFor(about.secret, about, nonce) });
   list.hidden = false;
   panel.replaceChildren(ok
     ? h('p#sense-result', { role: 'status' }, `${about.name}'s phone was seen and heard.`)
     : h('p.warn#sense-result', { role: 'status' }, `${about.name} was not checked: ${reason}. You can start again.`));
-  return ok;
+  return ok ? answer : null;
 }
 
-/** The signed answer the vault holds to one challenge, or ''. */
+/** The signed answer the vault holds to one challenge, or null. */
 async function answerFor(secretId, { request, person }, nonce) {
   const view = await api('GET', `/secrets/${secretId}/requests/${request}`);
-  return view.answers.find((a) => a.typ === SENSED && a.person === person && a.nonce === nonce)?.jws || '';
+  return view.answers.find((a) => a.typ === SENSED && a.person === person && a.nonce === nonce) || null;
 }
 
 /** The owner's form, on the device that will stay at the place. */
@@ -102,7 +135,9 @@ export function pairForm(secret) {
     location.hash = `#/anchor/${secret.id}/${id.value}`;
   } },
   h('h3', null, 'Use this device as an anchor'),
-  h('p.small', null, 'Do this on an old phone or tablet that will stay at the place, signed in as you. It will hold the place\'s piece of the key and show codes to people who are there.'),
+  h('p.small', null, 'Do this on an old phone or tablet that will stay at the place, signed in as you. ', secret.type === PROCEDURE_ONLY
+    ? 'It will say when people are there. The service behind the gate learns the short id below and which phone was there, never a name or where the place is.'
+    : 'It will hold the place\'s piece of the key and show codes to people who are there.'),
   h('label', { for: 'anchor-id' }, 'Short id for the place'), id,
   h('label', { for: 'anchor-name' }, 'Name of the place'), name, sensing,
   h('button', { type: 'submit' }, 'Pair this device'));
@@ -130,6 +165,7 @@ export async function anchorView(secretId, anchor) {
   const state = newPresenceState();
   const codes = new Map(); // request digest -> {code, at}
   const seen = new Set();
+  const observed = new Map(); // request digest and person -> the jti of their good answer, until told to the vault
   const released = new Map(); // request digest -> what was done, shown while the request is open
   let shownLink = '';
   navigator.wakeLock?.request('screen').catch(() => {});
@@ -186,11 +222,14 @@ export async function anchorView(secretId, anchor) {
       }
       const code = sensed ? '' : codeFor(codes, state, r.digest, now);
       const view = await api('GET', `/secrets/${secretId}/requests/${r.digest}`);
-      for (const a of view.answers.filter((x) => x.typ === 'notjustme-presence/1' && !seen.has(x.jti))) {
-        seen.add(a.jti);
-        acceptPresence(state, { ...a, request: r.digest }, { anchor, now });
-      }
+      acceptCodes(view, { state, seen, observed, anchor, now });
       const required = mustBePresent(current.procedure.place, { requester: view.request.requester, approved: view.approved.filter((p) => !current.custodians.some((c) => c.id === p && c.role === 'agent')) });
+      const title = `${names[r.requester]}: ${r.purpose}`;
+      const ask = sensed ? (p) => check(r, p) : null;
+      if (current.type === PROCEDURE_ONLY) {
+        rows.push(await gateRow(title, view, required, { secretId, anchor, place: current.procedure.place, names, observed, code, check: ask }));
+        continue;
+      }
       const placeShares = view.my_shares.filter((s) => s.holder === `place:${anchor}`);
       // A change is re-shared: the anchor passes its share on under the proposal instead (L2).
       if (view.reshare && everyonePresent(state, r.digest, required) && !placeShares.every((s) => view.contributed_by.includes(s.path))) {
@@ -198,22 +237,18 @@ export async function anchorView(secretId, anchor) {
         const version = view.request.procedure_version;
         const contributions = placeShares.map((share) => contribute({ secret: secretId, version: version + 1, from: share.path, share: openShare(secretKey, share, { secret: secretId, version }), procedure: view.proposal.procedure, keys }));
         await sendStatement(secretId, r.digest, { typ: 'notjustme-contribution/1', holder: `place:${anchor}`, contributions });
-        released.set(r.digest, `${names[r.requester]}: ${r.purpose} — seen here, passed on`);
+        released.set(r.digest, `${title} — seen here, passed on`);
         rows.push(h('li', null, released.get(r.digest)));
         continue;
       }
       if (!view.reshare && everyonePresent(state, r.digest, required) && !view.released_by.includes(`place:${anchor}`)) {
-        const wrapped = {};
-        for (const share of placeShares) {
-          wrapped[share.path] = rewrapForRequest({ secret: secretId, version: view.request.procedure_version, share, secretKey, ephemeralKey: view.request.ephemeral_key, digest: r.digest, commitments: view.commitments });
-        }
-        await sendStatement(secretId, r.digest, { typ: 'notjustme-release/1', holder: `place:${anchor}`, wrapped });
-        released.set(r.digest, `${names[r.requester]}: ${r.purpose} — seen here, released`);
+        await sendStatement(secretId, r.digest, { typ: 'notjustme-release/1', holder: `place:${anchor}`, wrapped: rewrapped(secretId, view, placeShares, secretKey) });
+        released.set(r.digest, `${title} — seen here, released`);
         rows.push(h('li', null, released.get(r.digest)));
         continue;
       }
       const missing = required.filter((p) => !state.present.get(r.digest)?.has(p)).map((id) => ({ id, name: names[id] || id }));
-      rows.push(waitingRow(`${names[r.requester]}: ${r.purpose}`, missing, { digest: r.digest, code, check: sensed ? (p) => check(r, p) : null }));
+      rows.push(waitingRow(title, missing, { digest: r.digest, code, check: ask }));
     }
     const live = open.filter((r) => !sensed && !released.has(r.digest)).map((r) => ({ request: r.digest, code: codes.get(r.digest).code }));
     const link = (via) => nearbyLink({ origin: vaultOrigin(), via, secret: secretId, anchor, codes: live });
@@ -238,8 +273,10 @@ export async function anchorView(secretId, anchor) {
   };
   const check = async (r, { id: person, name }) => {
     const about = { secret: secretId, anchor, request: r.digest, person, name, purpose: r.purpose };
-    if (!(await checkPhone(about, { list, panel, here }))) return;
+    const answer = await checkPhone(about, { list, panel, here });
+    if (!answer) return;
     markPresent(state, about);
+    observe(observed, r.digest, answer);
     if (!busy) round();
   };
   const touched = () => {

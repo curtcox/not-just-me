@@ -6,6 +6,8 @@ import { check } from './errors.js';
 
 const EVENT = 'dba-gate+jwt';
 const ANSWER = 'dba-gate-answer+jwt';
+/** What the gate saw, for the service DBA answers (DBA spec/events.md §6). */
+const EVIDENCE = 'dba-gate-evidence+jwt';
 export const GATE_BODY_LIMIT = 8192;
 const GATE_REQUEST_ID = /^gtr_[A-Za-z0-9]{16}$/;
 const CALLBACK_PATH = /^\/api\/v1\/gate-links\/[A-Za-z0-9_.-]+\/callback$/;
@@ -64,14 +66,18 @@ function protectedEvent(event, issuer) {
 }
 
 /** Sends a previously settled decision to this issuer. Only retries transient delivery failures. */
-export async function postGateAnswer(event, decision, key, { issuer, now, fetcher = fetch }) {
+export async function postGateAnswer(event, decision, key, { issuer, now, evidence = [], fetcher = fetch }) {
   if (event.exp * SECOND_MS <= now || !gateCallback(event.callback, issuer)) return true;
   const { gate, request, entry } = event;
-  const body = await signJws({ typ: ANSWER }, { gate, request, entry, decision, iat: Math.floor(now / SECOND_MS) }, await importJwk(key));
+  const signer = await importJwk(key);
+  const pieces = await Promise.all(evidence.map((claims) => signJws({ typ: EVIDENCE }, claims, signer)));
+  const body = await signJws({ typ: ANSWER }, { gate, request, entry, decision, iat: Math.floor(now / SECOND_MS), ...(pieces.length ? { evidence: pieces } : {}) }, signer);
   let response;
   try {
-    response = await fetcher(event.callback, { method: 'POST', headers: { 'content-type': 'application/jwt' }, body, redirect: 'error', signal: AbortSignal.timeout(5 * SECOND_MS) });
+    // Never followed. Workers refuse `redirect: 'error'` with an exception, so it is checked below.
+    response = await fetcher(event.callback, { method: 'POST', headers: { 'content-type': 'application/jwt' }, body, redirect: 'manual', signal: AbortSignal.timeout(5 * SECOND_MS) });
   } catch { return false; }
   await response.body?.cancel().catch(() => {});
-  return response.status < 500 && response.status !== 429;
+  const { status } = response;
+  return (status >= 200 && status < 300) || (status >= 400 && status < 500 && status !== 429);
 }

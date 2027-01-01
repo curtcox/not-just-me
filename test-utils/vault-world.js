@@ -36,7 +36,7 @@ export async function world(procedure = twoOfThree, start = '2026-12-07T16:00:00
   const tally = fakeTally({ now: () => clock });
   const ledger = tallyClient({ TALLY: tally, TALLY_KEY: FAKE_TALLY_KEY });
   const deps = {
-    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault, witness: witness.client }),
+    secret: (id) => new SecretRecord(store(`s:${id}`), { now: () => clock, audience: 'notjustme.us', vault, witness: witness.client, place_sensors: true }),
     person: (account) => new PersonRecord(store(`p:${account}`), { tally: ledger, meter: ledger.meter(store(`p:${account}`), () => clock) }),
     vault,
     witness: witness.client,

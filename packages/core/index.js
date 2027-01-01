@@ -6,6 +6,7 @@ export { DAY_MS, DAY_SECONDS, HOUR_MS, HOUR_SECONDS, MINUTE_MS, SECOND_MS, YEAR_
 export { generateKeyPair } from './src/hpke.js';
 export { deriveLeafKey, openShare, unwrapShare, wrapShare } from './src/keys.js';
 export { anchored, cellAt, openPlace, placeDefinition, placeDigest, sealPlace, weakPlace } from './src/place.js';
+export { EVIDENCE_S, OBSERVED, PLACE_PROOF, PROOF_S } from './src/place-proof.js';
 export { proveShare, verifyPossession } from './src/possession.js';
 export { acceptPresence, everyonePresent, mustBePresent, newCode, newPresenceState, recordShown } from './src/presence.js';
 export { approverHolders, approversOf, describeProcedure, effectiveTree, replacePerson, validateProcedure } from './src/procedure.js';

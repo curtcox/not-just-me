@@ -194,4 +194,5 @@ The protected service still has to obtain DBA's approval for that exact action.
 Procedure changes use the existing strengthening and weakening classifier, waits, and vetoes.
 The gate ID and secret kind are fixed for the lifetime of the secret. A different gate requires
 its own new procedure-only secret and DBA registration. Time witnesses and weak places work
-without shares. Witnessed places whose anchors hold a share are unavailable on this kind.
+without shares. So do places with an anchor, which then says whom it saw instead of releasing a share,
+and the service gets that as signed evidence (spec/anchors.md §6).

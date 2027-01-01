@@ -7,7 +7,7 @@ import { parseNearby } from '/lib/packages/core/presence.js';
 import { h, show } from './dom.js';
 import { api, sendStatement } from './session.js';
 import { act } from './main.js';
-import { needsPlace } from './request-view.js';
+import { needsPlace, placeDone } from './request-view.js';
 
 const HOW = { nfc: 'tapped', ble: 'found by Bluetooth', qr: 'scanned' };
 
@@ -24,7 +24,7 @@ export async function nearbyView(parts) {
   const rows = [];
   for (const { request, code } of link.codes) {
     const view = await api('GET', `/secrets/${link.secret}/requests/${request}`).catch(() => null);
-    if (!view || view.released_by.includes(`place:${link.anchor}`)) continue;
+    if (!view || placeDone(view, link.anchor)) continue;
     if (!needsPlace(info.procedure.place, view, view.request.requester === view.me, 'witnessed')) continue;
     rows.push(h('li', null,
       h('p', null, `${names[view.request.requester] || view.request.requester}: ${view.request.purpose}`),

@@ -145,3 +145,47 @@ and sound both ways still does. So does a phone handed to somebody else: nothing
 The vault says whose device signed, so a vault working with a requester could misattribute an answer.
 A device that cannot check, or a room too dark or loud, fails the check; it is never counted as a weaker
 success. Give the procedure another way in for that.
+
+## 6. Proof of place for an approval gate
+
+A procedure-only gate (spec/requests.md §9) has no value, so its anchor holds no share. The anchor says whom it
+observed instead, and the service behind the gate can get that as signed evidence. Codes (§2) and checks by camera and microphone
+(§5) both work. `packages/core/src/place-proof.js` and `src/vault/place-proofs.js` implement it.
+
+**The anchor's word.** When the anchor has accepted a person's code, or seen and heard their phone, it
+signs `notjustme-place-proof/1 { person, anchor, method, seen }` for that request (spec/statements.md):
+
+| `place.strength` | `method` | `seen` is the `jti` of the person's | Told to services as |
+|---|---|---|---|
+| `witnessed` | `code` | `notjustme-presence/1` | `low` |
+| `sensed` | `camera-sound` | `notjustme-sensed/1` | `medium` |
+
+The vault accepts it only from the paired anchor's own device, by the method the procedure asks for, and
+about that person's own statement to that anchor for this request, at most five minutes old and not used
+before. It counts for 10 minutes. The place condition holds while everyone `who` names has a proof that
+counts. If the decision is not released by then, they must be seen again. Changing or destroying the gate
+needs the same.
+
+**What the service gets.** When the requester releases the decision, the vault signs one piece of DBA gate evidence
+(`dba-gate-evidence+jwt`, DBA's spec/events.md §6) with the gate's registered key, and sends it in the `allow`:
+
+| Claim | Value |
+|---|---|
+| `kind` | `place.<anchor>`: the short id the owner gave the anchor in this gate |
+| `sub` | The DBA device id of the requester's phone that answered at the anchor. It may not be the device that asked DBA |
+| `method`, `strength` | As in the table above |
+| `iat`, `exp` | When the anchor observed it, and 20 minutes later |
+| `req` | DBA's id of the gate request |
+
+DBA allows no other claims. So the service learns no name, code, picture, sound, coordinates or address, and nobody
+else's device: when approvers must be there too, or only they must, the condition is checked and no evidence names them.
+If the evidence has run out before a delayed answer is delivered, the answer goes without it.
+
+**Relying on it.** The service checks the evidence with the gate's public key, which it must have got from
+the owner and not from DBA, and compares `req` and `kind` with what it expects. It refuses evidence that is missing or weaker than it
+needs. `high` is never used, since a live relay can pass both checks. The signature is the vault's: the service
+trusts the vault to have checked the anchor's word, and the anchor to be where its owner says. The
+anchor's own signed statement stays with the request in the vault.
+
+**A lost or stolen anchor.** Revoke its device in DBA. It can then prove nothing. Its gate cannot be satisfied,
+changed or destroyed any more, so remove the gate from the DBA account too and set up a new one.

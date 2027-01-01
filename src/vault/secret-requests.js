@@ -2,7 +2,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   SECOND_MS, describeProcedure, checkStatement, matchingNumber, requestDigest, validateRequest, FINAL,
-  requestState, digestOf, SENSED, WHEREABOUTS,
+  requestState, digestOf, PLACE_PROOF, SENSED, WHEREABOUTS,
 } from '../../packages/core/index.js';
 import { check } from './errors.js';
 import { duressView, withDuress } from './duress.js';
@@ -15,6 +15,7 @@ import { groupOf } from './util.js';
 import { checkPossession } from './health.js';
 import { applyReceipt } from './witnessing.js';
 import { gateView, scheduleGate } from './gate-requests.js';
+import { acceptProof, proofsView, seenAt } from './place-proofs.js';
 
 const HEX = /^[0-9a-f]+$/;
 /** Open requests one person may have on one secret at a time (prompt fatigue, R3.10). */
@@ -95,9 +96,10 @@ export async function stateOf(record, meta, r) {
   // The anchor proves presence by releasing its share, or for a change by contributing it (L2).
   const placeHolder = `place:${v.procedure.place?.anchor}`;
   const anchored = Object.values(r.releases).some((x) => x.holder === placeHolder) || v.shares.some((s) => s.holder === placeHolder && r.contributed?.[s.path]);
+  const now = Math.floor(record.context.now() / SECOND_MS);
   const judged = judging(v.procedure, r, r.statements.map((s) => s.payload));
   const names = Object.fromEntries(Object.entries(meta.custodians).map(([id, c]) => [id, c.name]));
-  const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored }, now: Math.floor(record.context.now() / SECOND_MS), uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names });
+  const result = requestState({ procedure: judged.procedure, request: r.request, statements: judged.statements, place: { anchor: anchored, ...seenAt(meta, r, now) }, now, uses, released: !!r.released_at, cancelled: !!r.cancelled_at, last_seen, names });
   // A duress answer holds the request and lets the people it alerted stop it (src/vault/duress.js).
   return { ...withDuress(result, r, record.context.now(), names), version: v };
 }
@@ -129,6 +131,7 @@ export async function requestView(record, account, digest, auth) {
     failures: failures.map(({ requirement, code, message }) => ({ requirement, code, message })),
     answers: r.statements.filter((s) => s.payload.person).map((s) => ({ typ: s.payload.typ, person: s.payload.person, answer: s.payload.answer, at: s.payload.iat, ...(s.payload.typ === 'notjustme-presence/1' ? { anchor: s.payload.anchor, code: s.payload.code, via: s.payload.via || 'typed', jti: s.payload.jti } : {}), ...sensedView(meta, account, s) })),
     released_by: Object.values(r.releases).map((x) => x.holder).filter((h, i, all) => all.indexOf(h) === i),
+    ...proofsView(meta, r, version.procedure.place, Math.floor(record.context.now() / SECOND_MS)),
     description: describeProcedure(version.procedure, names),
     proposal: proposalView(r.proposal, names), ...(version.gate ? { procedure_gate: version.gate } : {}),
     commitments: version.commitments || null, fingerprint: version.fingerprint || null, reshare: reshares(version, r), contributed_by: Object.keys(r.contributed || {}), proven: Object.keys(r.proven || {}), drill: r.drill || null,
@@ -138,7 +141,16 @@ export async function requestView(record, account, digest, auth) {
 
 /** An answer to an anchor's challenge, whole, for the account whose anchor checks it. */
 function sensedView(meta, account, { payload, statement: jws }) {
-  return payload.typ === SENSED && meta.anchors?.[payload.anchor]?.account === account ? { anchor: payload.anchor, nonce: payload.nonce, jws } : {};
+  return payload.typ === SENSED && meta.anchors?.[payload.anchor]?.account === account ? { anchor: payload.anchor, nonce: payload.nonce, jti: payload.jti, jws } : {};
+}
+
+/** Statements kept beside the request, not among those that people are judged by. */
+const KEPT_APART = ['notjustme-contribution/1', PLACE_PROOF];
+
+/** Whether the caller may use a holder's shares: their own, or those of an anchor on its own device. */
+function holds(meta, wanted, { holder, account, device }) {
+  const anchor = wanted?.startsWith('place:') ? meta.anchors?.[wanted.slice(6)] : null;
+  return wanted === holder || (anchor?.account === account && anchor.device === device);
 }
 
 function checkAnswer(payload, { me, holder, requestedBy, device }) {
@@ -163,15 +175,14 @@ export async function statement(record, account, auth, digest, payload, { duress
   const r = await record.loadRequest(digest);
   const { state, version } = await record.stateOf(meta, r);
   check(!FINAL.includes(state), 'request_closed', `The request is ${state}`);
-  const seen = new Set([...r.statements.map((s) => s.payload.jti), ...Object.values(r.contributed || {})]);
+  const seen = new Set([...r.statements.map((s) => s.payload.jti), ...Object.values(r.contributed || {}), ...(r.proofs || []).map((p) => p.payload.jti)]);
   const result = checkStatement(payload, { digest, audience: record.context.audience, now: Math.floor(record.context.now() / SECOND_MS), seen });
   check(result.ok, 'bad_statement', result.reason);
   check(payload.device === auth.device, 'bad_statement', 'The statement names another device');
   if (payload.typ === 'notjustme-release/1') {
     // Shares go to the requester only for a reveal or a decryption; a change is re-shared (L2).
     check(['reveal', 'decrypt'].includes(r.request.kind), 'no_release', `Nothing is released for a ${r.request.kind} request`);
-    const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
-    check(payload.holder === holder || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can release only your own shares');
+    check(holds(meta, payload.holder, { holder, account, device: auth.device }), 'not_your_share', 'You can release only your own shares');
     const mine = new Set(version.shares.filter((s) => s.holder === payload.holder).map((s) => s.path));
     const paths = Object.keys(payload.wrapped || {});
     check(paths.length && paths.every((p) => mine.has(p) && HEX.test(payload.wrapped[p]) && payload.wrapped[p].length < 512), 'bad_release', 'wrapped must map your leaf paths to hex');
@@ -185,17 +196,18 @@ export async function statement(record, account, auth, digest, payload, { duress
     (meta.health ||= {})[payload.holder] = new Date(record.context.now()).toISOString();
   } else if (payload.typ === 'notjustme-contribution/1') {
     // Large, so each is kept on its own, with its evidence; it does not count towards judging.
-    const anchor = payload.holder?.startsWith('place:') ? meta.anchors?.[payload.holder.slice(6)] : null;
-    check(payload.holder === holder || (anchor?.account === account && anchor.device === auth.device), 'not_your_share', 'You can contribute only your own shares');
+    check(holds(meta, payload.holder, { holder, account, device: auth.device }), 'not_your_share', 'You can contribute only your own shares');
     for (const c of checkContributions({ r, version, holder: payload.holder, payload, group: groupOf(meta) })) {
       await record.store.saveContribution(digest, c.from, { holder: payload.holder, contribution: c, evidence: { payload, credential: auth.credential, statement: auth.statement } });
       (r.contributed ||= {})[c.from] = payload.jti;
     }
+  } else if (payload.typ === PLACE_PROOF) {
+    acceptProof({ meta, r, version, account, auth, payload });
   } else {
     checkAnswer(payload, { me, holder, requestedBy: r.request.requester_device, device: auth.device });
     if (duress && payload.typ === 'notjustme-answer/1' && payload.answer === 'approve') await record.markDuress(meta, r, me);
   }
-  if (payload.typ !== 'notjustme-contribution/1') r.statements.push({ payload, credential: auth.credential, statement: auth.statement });
+  if (!KEPT_APART.includes(payload.typ)) r.statements.push({ payload, credential: auth.credential, statement: auth.statement });
   // Once approvals and nonce commitments allow it, the vault fixes the signing session (spec/inplace.md §3).
   if (r.request.kind === 'sign') await record.advanceSigning(meta, r, digest);
   await finishStatement(record, { meta, r, digest, payload, me, holder, auth });

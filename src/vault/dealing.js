@@ -12,7 +12,6 @@ import {
 import { groupOf } from './util.js';
 import { apiError, check } from './errors.js';
 
-import { PROCEDURE_ONLY } from '../../packages/core/index.js';
 
 const HEX = /^[0-9a-f]+$/;
 const MAX_VALUE_HEX = 2 * 8192;
@@ -28,7 +27,6 @@ export function checkProcedureFor(meta, procedure) {
   const problems = validateProcedure(procedure, { allowAgents: true });
   check(!problems.length, 'bad_procedure', 'The procedure is not valid', { problems });
   if (anchored(procedure.place)) {
-    check(meta.type !== PROCEDURE_ONLY, 'bad_procedure', 'Procedure-only gates cannot use anchors that hold a share');
     const anchor = meta.anchors?.[procedure.place.anchor];
     check(anchor, 'unknown_anchor', `Pair the anchor ${procedure.place.anchor} first`);
     check(procedure.place.strength !== 'sensed' || anchor.senses, 'bad_procedure', `The anchor ${procedure.place.anchor} was not paired to use its camera and microphone`);
